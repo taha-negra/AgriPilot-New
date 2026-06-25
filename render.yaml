@@ -1,0 +1,51 @@
+services:
+  - type: web
+    name: agripilot-backend
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: main
+    rootDir: agrisense-backend
+    dockerfilePath: ./agrisense-backend/Dockerfile
+    dockerContext: ./agrisense-backend
+    healthCheckPath: /api-docs
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: DB_SSL
+        value: true
+      - key: DB_SSL_REJECT_UNAUTHORIZED
+        value: false
+      - key: CORS_ORIGIN
+        value: "*"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRATION
+        value: 7d
+      - key: SENSOR_API_ENCRYPTION_KEY
+        generateValue: true
+      - key: DEFAULT_SENSOR_API_TIMEOUT
+        value: 10000
+      - key: OPEN_METEO_URL
+        value: https://api.open-meteo.com/v1/forecast
+      - key: PDG_API_KEY
+        sync: false
+      - key: PDG_API_BASE_URL
+        value: https://api.visiogreenafrica.com/api/clients/pdg
+      - key: PDG_FARM_ID
+        value: 18
+      - key: PDG_API_TIMEOUT
+        value: 30000
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: OPENROUTER_MODEL
+        value: openai/gpt-oss-20b:free
+      - key: OPENROUTER_BASE_URL
+        value: https://openrouter.ai/api/v1
+      - key: OPENROUTER_HTTP_REFERER
+        value: https://agripilot-backend.onrender.com
+      - key: OPENROUTER_APP_TITLE
+        value: AgriPilot
