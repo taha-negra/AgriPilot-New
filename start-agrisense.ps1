@@ -97,10 +97,34 @@ function Ensure-Postgres {
   }
 }
 
+function Get-BackendEnvValue {
+  param([string]$Key)
+
+  $envFile = Join-Path $backend ".env"
+  if (-not (Test-Path $envFile)) {
+    return $null
+  }
+
+  $line = Get-Content $envFile |
+    Where-Object { $_ -match "^$([regex]::Escape($Key))=" } |
+    Select-Object -First 1
+
+  if (-not $line) {
+    return $null
+  }
+
+  return $line.Substring($line.IndexOf("=") + 1).Trim()
+}
+
 Write-Host ""
 Write-Host "=== Demarrage AgriPilot ==="
 
-Ensure-Postgres
+$databaseUrl = Get-BackendEnvValue "DATABASE_URL"
+if ($databaseUrl) {
+  Write-Host "Base de donnees cloud detectee via DATABASE_URL. PostgreSQL local n'est pas demarre."
+} else {
+  Ensure-Postgres
+}
 
 Write-Host "Arret des anciens serveurs AgriPilot..."
 Stop-Port 3002
