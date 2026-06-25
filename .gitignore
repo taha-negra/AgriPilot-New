@@ -28,3 +28,4 @@ agrisense_mobile_clean/*.log
 captures-agripilot-mobile/
 captures-agrisense-mobile/
 exports-superviseur/
+tools/cloudflared/*.exe
