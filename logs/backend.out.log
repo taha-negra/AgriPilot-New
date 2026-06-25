@@ -1,0 +1,393 @@
+
+> agrisense-backend@1.0.0 start:prod
+> node dist/main.js
+
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:35 PM [32m    LOG[39m [38;5;3m[NestFactory] [39m[32mStarting Nest application...[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:35 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mTypeOrmModule dependencies initialized[39m[38;5;3m +32ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:35 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mConfigHostModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:35 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mDiscoveryModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:35 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mAppModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:35 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mGeoModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:35 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mConfigModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:35 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mConfigModule dependencies initialized[39m[38;5;3m +2ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:35 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mScheduleModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:35 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mJwtModule dependencies initialized[39m[38;5;3m +209ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:35 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mPdgSensorsModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mTypeOrmCoreModule dependencies initialized[39m[38;5;3m +515ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mMainOeuvreModule dependencies initialized[39m[38;5;3m +4ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mOperationEquipementModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mMeteoModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mDashboardModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mExploitantModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mExploitationModule dependencies initialized[39m[38;5;3m +2ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mParcelleModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mCultureModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mItineraireModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mParcelleCultureModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mPlanModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mRecolteModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mFournisseurModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mEquipementModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mStockModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mSemenceModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mFertilisantModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mProduitPhytoModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mProductionModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mClientModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mAnalyseEconomiqueModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mLotRecolteModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mChatbotModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mOperationMainOeuvreModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mOperationIntrantModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mSensorApiSourceModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mOperationModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mVenteModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mAppController {/}:[39m[38;5;3m +118ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/, GET} route[39m[38;5;3m +4ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mExploitantController {/exploitants}:[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/exploitants, POST} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/exploitants/login, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/exploitants, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/exploitants/:id, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/exploitants/:id, PUT} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/exploitants/:id, DELETE} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mExploitationController {/exploitations}:[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/exploitations, POST} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/exploitations, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/exploitations/exploitant/:idExploitant, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/exploitations/:id, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/exploitations/:id, PUT} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/exploitations/:id, DELETE} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mParcelleController {/parcelles}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/parcelles, POST} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/parcelles, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/parcelles/exploitation/:idExploitation, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/parcelles/:id, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/parcelles/:id/superficie-postgis, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/parcelles/:id, PUT} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/parcelles/:id, DELETE} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mCultureController {/cultures}:[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/cultures, POST} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/cultures, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/cultures/:id, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/cultures/:id, PUT} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/cultures/:id, DELETE} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mItineraireController {/itineraires}:[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/itineraires, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/itineraires, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/itineraires/:id, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/itineraires/:id, PUT} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/itineraires/:id, DELETE} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mParcelleCultureController {/parcelle-cultures}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/parcelle-cultures, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/parcelle-cultures, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/parcelle-cultures/parcelle/:idParcelle, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/parcelle-cultures/:id, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/parcelle-cultures/:id/diagnostic-cloture, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/parcelle-cultures/:id/cloturer, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/parcelle-cultures/:id/reouvrir, POST} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/parcelle-cultures/:id/recalculer-resultats, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/parcelle-cultures/:id, PUT} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/parcelle-cultures/:id, DELETE} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mPlanController {/plans}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/plans, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/plans, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/plans/generer, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/plans/generer-itineraire-suggere, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/plans/proposer-itineraire, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/plans/date-optimale, POST} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/plans/parcelle/:idParcelle/actif, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/plans/exploitation/:id/operations-a-faire, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/plans/manuels, POST} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/plans/creer-itineraire-manuel, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/plans/operations/:id, PATCH} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/plans/operations/:id/dates, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/plans/operations/:id/contexte-execution, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/plans/operations/:id/retirer, PATCH} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/plans/operations/:id/reinitialiser, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/plans/operations-manuelles/:id, PATCH} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/plans/operations-manuelles/:id, DELETE} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/plans/parcelle-culture/:idParcelleCulture, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/plans/:id/operations, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/plans/:id/operations/:operationId, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/plans/:id/operations-suggerees-ajout, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/plans/:id/options-operations-ajout, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/plans/:id/operations, POST} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/plans/:id/operations-ajoutees, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/plans/:id/operations-manuelles, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/plans/:id/stades, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/plans/:id, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/plans/:id, PUT} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/plans/:id, DELETE} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mOperationController {/operations}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/operations, POST} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/operations, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/operations/parcelle/:idParcelle, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/operations/exploitation/:idExploitation, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/operations/exploitation/:idExploitation/calendrier-reel, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/operations/exploitation/:idExploitation/historique, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/operations/plan/:idPlan, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/operations/:id/calculate-cost, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/operations/:id, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/operations/:id, PUT} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/operations/:id, DELETE} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mRecolteController {/recoltes}:[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/recoltes, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/recoltes, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/recoltes/:id, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/recoltes/parcelle/:idParcelle, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/recoltes/exploitation/:idExploitation, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/recoltes/:id, PUT} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/recoltes/:id, DELETE} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mMainOeuvreController {/main-oeuvre}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/main-oeuvre, POST} route[39m[38;5;3m +2ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/main-oeuvre, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/main-oeuvre/exploitation/:idExploitation, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/main-oeuvre/:cin, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/main-oeuvre/:cin/active, PUT} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/main-oeuvre/:cin, PUT} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/main-oeuvre/:cin, DELETE} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mFournisseurController {/fournisseurs}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/fournisseurs, POST} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/fournisseurs, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/fournisseurs/:id, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/fournisseurs/:id, PUT} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/fournisseurs/:id, DELETE} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mEquipementController {/equipements}:[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/equipements, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/equipements, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/equipements/referentiel, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/equipements/referentiel/compatibles/:categorieOperation, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/equipements/referentiel/:id, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/equipements/exploitation/:idExploitation, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/equipements/:id, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/equipements/:id, PUT} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/equipements/:id, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/equipements/:id/statut, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/equipements/:id, DELETE} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mStockController {/stocks}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/stocks, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/stocks, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/stocks/alertes, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/stocks/fertilisants/references, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/stocks/fertilisants/references/grouped, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/stocks/exploitation/:idExploitation, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/stocks/exploitation/:idExploitation/fertilisants, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/stocks/exploitation/:idExploitation/produits-phyto, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/stocks/exploitation/:idExploitation/semences-plants, GET} route[39m[38;5;3m +2ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/stocks/exploitation/:idExploitation/carburants, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/stocks/exploitation/:idExploitation/autres, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/stocks/intrants/exploitation/:idExploitation, GET} route[39m[38;5;3m +2ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/stocks/intrants/:categorie/:idIntrant/mouvements, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/stocks/intrants/achat, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/stocks/achats/fertilisant, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/stocks/achats/produit-phyto, POST} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/stocks/achats/semence-plant, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/stocks/achats/carburant, POST} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/stocks/achats/autre, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/stocks/articles/:idStock/mouvements, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/stocks/intrants/demo/:idExploitation, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/stocks/intrants/demo, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/stocks/:id, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/stocks/:id, PUT} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/stocks/:id, DELETE} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mSemenceController {/semences}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/semences, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/semences, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/semences/:id, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/semences/:id, PUT} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/semences/:id, DELETE} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mFertilisantController {/fertilisants}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/fertilisants, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/fertilisants, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/fertilisants/:id, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/fertilisants/:id, PUT} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/fertilisants/:id, DELETE} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mProduitPhytoController {/produits-phyto}:[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/produits-phyto, POST} route[39m[38;5;3m +2ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/produits-phyto, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/produits-phyto/:id, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/produits-phyto/:id, PUT} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/produits-phyto/:id, DELETE} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mProductionController {/productions}:[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/productions, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/productions, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/productions/parcelle-culture/:idParcelleCulture/calculate-cost, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/productions/parcelle-culture/:idParcelleCulture, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/productions/:id/calculate-rendement, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/productions/:id, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/productions/:id, PUT} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/productions/:id, DELETE} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mClientController {/clients}:[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/clients, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/clients, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/clients/:id, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/clients/:id, PUT} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/clients/:id, DELETE} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mVenteController {/ventes}:[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/ventes, POST} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/ventes, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/ventes/production/:idProduit/chiffre-affaires, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/ventes/production/:idProduit, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/ventes/parcelle/:idParcelle/resume, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/ventes/exploitation/:idExploitation/resume, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/ventes/exploitation/:idExploitation, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/ventes/parcelle/:idParcelle, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/ventes/lot-recolte/:idLotRecolte/resume, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/ventes/lot-recolte/:idLotRecolte, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/ventes/lot-recolte/:idLotRecolte/cout-revient, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/ventes/:id/chiffre-affaires, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/ventes/:id, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/ventes/:id, PUT} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/ventes/:id, DELETE} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mAnalyseEconomiqueController {/analyses-economiques}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/analyses-economiques, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/analyses-economiques, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/analyses-economiques/production/:idProduit/calculate, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/analyses-economiques/exploitation/:idExploitation/comparaison-parcelles, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/analyses-economiques/exploitation/:idExploitation/main-oeuvre/repartition-salaires, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/analyses-economiques/main-oeuvre-permanente/referentiel-heures, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/analyses-economiques/exploitation/:idExploitation/main-oeuvre/effort-previsionnel, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/analyses-economiques/exploitation/:idExploitation/main-oeuvre/effort-ratio, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/analyses-economiques/exploitation/:idExploitation/main-oeuvre/imputation-mensuelle, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/analyses-economiques/exploitation/:idExploitation/main-oeuvre/ecarts-mensuels, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/analyses-economiques/exploitation/:idExploitation/main-oeuvre/ecarts-annuels, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/analyses-economiques/exploitation/:idExploitation/main-oeuvre/comparaison-campagne, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/analyses-economiques/exploitation/:idExploitation/main-oeuvre/comparaison-prevu-realise, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/analyses-economiques/exploitation/:idExploitation/main-oeuvre/ajustement-final, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/analyses-economiques/exploitation/:idExploitation/main-oeuvre/recalculer-imputation, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/analyses-economiques/parcelle/:idParcelle/cout-fixe-mo, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/analyses-economiques/:id, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/analyses-economiques/:id, PUT} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/analyses-economiques/:id, DELETE} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mAnalyseEconomiqueAliasController {/analyses}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/analyses/parcelle/:idParcelle/cout-fixe-mo, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/analyses/exploitation/:idExploitation/main-oeuvre/repartition-salaires, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/analyses/main-oeuvre-permanente/referentiel-heures, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/analyses/exploitation/:idExploitation/main-oeuvre/effort-previsionnel, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/analyses/exploitation/:idExploitation/main-oeuvre/effort-ratio, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/analyses/exploitation/:idExploitation/main-oeuvre/imputation-mensuelle, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/analyses/exploitation/:idExploitation/main-oeuvre/ecarts-mensuels, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/analyses/exploitation/:idExploitation/main-oeuvre/ecarts-annuels, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/analyses/exploitation/:idExploitation/main-oeuvre/comparaison-campagne, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/analyses/exploitation/:idExploitation/main-oeuvre/comparaison-prevu-realise, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/analyses/exploitation/:idExploitation/main-oeuvre/ajustement-final, POST} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/analyses/exploitation/:idExploitation/main-oeuvre/recalculer-imputation, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mMainOeuvrePermanenteController {/main-oeuvre-permanente}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/main-oeuvre-permanente/referentiel-heures, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/main-oeuvre-permanente/effort-previsionnel, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/main-oeuvre-permanente/effort-ratio, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/main-oeuvre-permanente/imputation-mensuelle, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/main-oeuvre-permanente/comparaison-prevu-realise, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/main-oeuvre-permanente/ajustement-final, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mGestionEconomiqueMargesController {/gestion-economique/marges}:[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/gestion-economique/marges/parcelle, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/gestion-economique/marges/culture, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/gestion-economique/marges/campagne, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/gestion-economique/marges/mensuelles, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/gestion-economique/marges/cumulees, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mGestionEconomiqueParcellesController {/gestion-economique/parcelles}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/gestion-economique/parcelles/:idParcelle/marge-details, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/gestion-economique/parcelles/:idParcelle/bilan-final, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/gestion-economique/parcelles/:idParcelle/historique, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mLotRecolteController {/lots-recolte}:[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/lots-recolte, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/lots-recolte/:id, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/lots-recolte/parcelle/:idParcelle, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/lots-recolte/exploitation/:idExploitation, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/lots-recolte/:id/ventes, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/lots-recolte/:id/resume, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mChatbotController {/chatbot}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/chatbot, POST} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/chatbot, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/chatbot/exploitant/:idExploitant/conversations, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/chatbot/conversations/:conversationId, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/chatbot/context/parcelle/:idParcelle, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/chatbot/context/economique/:idParcelle, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/chatbot/exploitant/:idExploitant, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/chatbot/:id, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/chatbot/:id, PUT} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/chatbot/:id, DELETE} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mOperationMainOeuvreController {/operation-main-oeuvre}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/operation-main-oeuvre, POST} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/operation-main-oeuvre, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/operation-main-oeuvre/operation/:idOperation, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/operation-main-oeuvre/ligne/:id, PUT} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/operation-main-oeuvre/ligne/:id, DELETE} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/operation-main-oeuvre/:idOperation/:cin, PUT} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/operation-main-oeuvre/:idOperation/:cin, DELETE} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mOperationEquipementController {/operation-equipement}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/operation-equipement, POST} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/operation-equipement, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/operation-equipement/operation/:idOperation, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/operation-equipement/:idOperation/:idEm, PUT} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/operation-equipement/:idOperation/:idEm, DELETE} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mOperationIntrantController {/operation-intrant}:[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/operation-intrant, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/operation-intrant, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/operation-intrant/operation/:idOperation, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/operation-intrant/:id, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/operation-intrant/:id, PUT} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/operation-intrant/:id, DELETE} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mMeteoController {/meteo}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/meteo/import/:idExploitation, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/meteo/exploitation/:idExploitation/historique, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/meteo/exploitation/:idExploitation/latest, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/meteo/exploitation/:idExploitation/previsions, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/meteo/exploitation/:idExploitation/alertes, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mDashboardController {/dashboard}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/dashboard/exploitation/:idExploitation, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/dashboard/summary/:idExploitation, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/dashboard/exploitation/:idExploitation/comparaison-parcelles, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/dashboard/stocks/exploitation/:idExploitation, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/dashboard/parcelle/:idParcelle, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/dashboard/parcelle/:idParcelle/couts-detail, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/dashboard/parcelle/:idParcelle/repartition-couts, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/dashboard/parcelle/:idParcelle/ventes, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/dashboard/parcelle/:idParcelle/marges, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mGeoController {/geo}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/geo/search, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mSensorApiSourceController {/sensor-api-sources}:[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/sensor-api-sources, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/sensor-api-sources, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/sensor-api-sources/:id, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/sensor-api-sources/:id, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/sensor-api-sources/:id, DELETE} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/sensor-api-sources/test-connection, POST} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/sensor-api-sources/:id/sensors, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/sensor-api-sources/:id/latest, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/sensor-api-sources/:id/readings, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/sensor-api-sources/:id/reading-values, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/sensor-api-sources/:id/sync-latest, POST} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mPdgSensorsController {/pdg-sensors}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/pdg-sensors/sensors, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/pdg-sensors/latest, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/pdg-sensors/readings, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/pdg-sensors/reading-values, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:36 PM [32m    LOG[39m [38;5;3m[NestApplication] [39m[32mNest application successfully started[39m[38;5;3m +23ms[39m
+AgriPilot API running on http://localhost:3002/api-docs
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:48 PM [32m    LOG[39m [38;5;3m[ExploitantService] [39m[32mLogin reussi: id=3[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:56:59 PM [32m    LOG[39m [38;5;3m[PdgSensorsService] [39m[32mVisioGreen request /sensors/[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:57:12 PM [32m    LOG[39m [38;5;3m[PdgSensorsService] [39m[32mVisioGreen request /readings/[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:57:14 PM [32m    LOG[39m [38;5;3m[PdgSensorsService] [39m[32mVisioGreen request /reading-values/[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:57:22 PM [32m    LOG[39m [38;5;3m[PdgSensorsService] [39m[32mVisioGreen request /readings/[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:57:25 PM [32m    LOG[39m [38;5;3m[PdgSensorsService] [39m[32mVisioGreen request /reading-values/[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:57:28 PM [32m    LOG[39m [38;5;3m[PdgSensorsService] [39m[32mVisioGreen request /reading-values/[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:57:29 PM [32m    LOG[39m [38;5;3m[PdgSensorsService] [39m[32mVisioGreen request /reading-values/[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:57:33 PM [32m    LOG[39m [38;5;3m[PdgSensorsService] [39m[32mVisioGreen request /readings/[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:57:35 PM [32m    LOG[39m [38;5;3m[PdgSensorsService] [39m[32mVisioGreen request /readings/[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:57:41 PM [32m    LOG[39m [38;5;3m[PdgSensorsService] [39m[32mVisioGreen request /reading-values/[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:57:53 PM [32m    LOG[39m [38;5;3m[PdgSensorsService] [39m[32mVisioGreen request /reading-values/[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:57:58 PM [32m    LOG[39m [38;5;3m[PdgSensorsService] [39m[32mVisioGreen request /reading-values/[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:58:01 PM [32m    LOG[39m [38;5;3m[PdgSensorsService] [39m[32mVisioGreen request /reading-values/[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:58:04 PM [32m    LOG[39m [38;5;3m[PdgSensorsService] [39m[32mVisioGreen request /reading-values/[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:58:06 PM [32m    LOG[39m [38;5;3m[PdgSensorsService] [39m[32mVisioGreen request /reading-values/[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:58:06 PM [32m    LOG[39m [38;5;3m[PdgSensorsService] [39m[32mVisioGreen request /reading-values/[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:58:13 PM [32m    LOG[39m [38;5;3m[PdgSensorsService] [39m[32mVisioGreen request /readings/[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:58:21 PM [32m    LOG[39m [38;5;3m[PdgSensorsService] [39m[32mVisioGreen request /reading-values/[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:58:26 PM [32m    LOG[39m [38;5;3m[PdgSensorsService] [39m[32mVisioGreen request /reading-values/[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:58:35 PM [32m    LOG[39m [38;5;3m[PdgSensorsService] [39m[32mVisioGreen request /reading-values/[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:58:46 PM [32m    LOG[39m [38;5;3m[PdgSensorsService] [39m[32mVisioGreen request /reading-values/[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:58:52 PM [32m    LOG[39m [38;5;3m[PdgSensorsService] [39m[32mVisioGreen request /reading-values/[39m
+[32m[Nest] 13280  - [39m06/25/2026, 8:58:56 PM [32m    LOG[39m [38;5;3m[PdgSensorsService] [39m[32mVisioGreen request /reading-values/[39m
+[32m[Nest] 13280  - [39m06/25/2026, 9:00:23 PM [32m    LOG[39m [38;5;3m[MeteoService] [39m[32mImport meteo automatique termine: 18/18 exploitations[39m

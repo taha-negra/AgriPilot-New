@@ -1,0 +1,197 @@
+[31m[Nest] 6160  - [39m05/25/2026, 11:30:02 AM [31m  ERROR[39m [38;5;3m[NestApplication] [39m[31mError: listen EADDRINUSE: address already in use :::3002[39m[38;5;3m +3ms[39m
+node:net:1940
+    const ex = new UVExceptionWithHostPort(err, 'listen', address, port);
+               ^
+
+Error: listen EADDRINUSE: address already in use :::3002
+    at Server.setupListenHandle [as _listen2] (node:net:1940:16)
+    at listenInCluster (node:net:1997:12)
+    at Server.listen (node:net:2102:7)
+    at ExpressAdapter.listen (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\@nestjs\platform-express\adapters\express-adapter.js:115:32)
+    at C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\@nestjs\core\nest-application.js:188:30
+    at new Promise (<anonymous>)
+    at NestApplication.listen (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\@nestjs\core\nest-application.js:178:16)
+    at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    at async bootstrap (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\src\main.ts:46:3) {
+  code: 'EADDRINUSE',
+ node:net:1940
+    const ex = new UVExceptionWithHostPort(err, 'listen', address, port);
+   [31m[Nest] 16720  - [39m05/25/2026, 11:34:08 AM [31m  ERROR[39m [38;5;3m[NestApplication] [39m[31mError: listen EADDRINUSE: address already in use :::3002[39m[38;5;3m +5ms[39m
+node:net:1940
+    const ex = new UVExceptionWithHostPort(err, 'listen', address, port);
+               ^
+
+Error: listen EADDRINUSE: address already in use :::3002
+    at Server.setupListenHandle [as _listen2] (node:net:1940:16)
+    at listenInCluster (node:net:1997:12)
+    at Server.listen (node:net:2102:7)
+    at ExpressAdapter.listen (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\@nestjs\platform-express\adapters\express-adapter.js:115:32)
+    at C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\@nestjs\core\nest-application.js:188:30
+    at new Promise (<anonymous>)
+    at NestApplication.listen (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\@nestjs\core\nest-application.js:178:16)
+    at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    at async bootstrap (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\src\main.ts:46:3) {
+  code: 'EADDRINUSE',
+  errno: -4091,
+  syscall: 'listen',
+  address: '::',
+  port: 3002
+}
+
+Node.js v24.11.0
+node:internal/modules/cjs/loader:1423
+  throw err;
+  ^
+
+Error: Cannot find module 'C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\dist\main'
+    at Module._resolveFilename (node:internal/modules/cjs/loader:1420:15)
+    at defaultResolveImpl (node:internal/modules/cjs/loader:1058:19)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1063:22)
+    at Module._load (node:internal/modules/cjs/loader:1226:37)
+    at TracingChannel.traceSync (node:diagnostics_channel:328:14)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:244:24)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)
+    at node:internal/main/run_main_module:33:47 {
+  code: 'MODULE_NOT_FOUND',
+  requireStack: []
+}
+
+Node.js v24.11.0
+[31m[Nest] 5928  - [39m05/25/2026, 11:54:02 AM [31m  ERROR[39m [38;5;3m[HttpExceptionFilter] [39m[31mPOST /parcelle-cultures -> 500 QueryFailedError[39m
+QueryFailedError: null value in column "id_parcelle" of relation "parcelle_culture" violates not-null constraint
+    at PostgresQueryRunner.query (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\typeorm\driver\src\driver\postgres\PostgresQueryRunner.ts:325:19)
+    at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    at async DataSource.query (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\typeorm\data-source\src\data-source\DataSource.ts:541:20)
+    at async ParcelleCultureService.create (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\src\parcelle-culture\parcelle-culture.service.ts:99:20)
+    at async C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\@nestjs\core\router\router-execution-context.js:46:28
+    at async C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\@nestjs\core\router\router-proxy.js:9:17
+[31m[Nest] 5928  - [39m05/25/2026, 11:54:02 AM [31m  ERROR[39m [38;5;3m[HttpExceptionFilter] [39m[31mPOST /parcelle-cultures -> 500 QueryFailedError[39m
+QueryFailedError: null value in column "id_parcelle" of relation "parcelle_culture" violates not-null constraint
+    at PostgresQueryRunner.query (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\typeorm\driver\src\driv[31m[Nest] 13624  - [39m05/25/2026, 11:57:05 AM [31m  ERROR[39m [38;5;3m[NestApplication] [39m[31mError: listen EADDRINUSE: address already in use :::3002[39m[38;5;3m +3ms[39m
+node:net:1940
+    const ex = new UVExceptionWithHostPort(err, 'listen', address, port);
+               ^
+
+Error: listen EADDRINUSE: address already in use :::3002
+    at Server.setupListenHandle [as _listen2] (node:net:1940:16)
+    at listenInCluster (node:net:1997:12)
+    at Server.listen (node:net:2102:7)
+    at ExpressAdapter.listen (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\@nestjs\platform-express\adapters\express-adapter.js:115:32)
+    at C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\@nestjs\core\nest-application.js:188:30
+    at new Promise (<anonymous>)
+    at NestApplication.listen (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\@nestjs\core\nest-application.js:178:16)
+    at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    at async bootstrap (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\src\main.ts:50:3) {
+  code: 'EADDRINUSE',
+  errno: -4091,
+  syscall: 'listen',
+  address: '::',
+  port: 3002
+}
+
+Node.js v24.11.0
+[31m[Nest] 17668  - [39m05/25/2026, 12:03:37 PM [31m  ERROR[39m [38;5;3m[HttpExceptionFilter] [39m[31mGET /ventes -> 500 QueryFailedError[39m
+QueryFailedError: column r.produit_vendu_snapshot does not exist
+    at PostgresQueryRunner.query (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\typeorm\driver\src\driver\postgres\PostgresQueryRunner.ts:325:19)
+    at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    at async DataSource.query (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\typeorm\data-source\src\data-source\DataSource.ts:541:20)
+    at async C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\@nestjs\core\router\router-execution-context.js:46:28
+    at async C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\@nestjs\core\router\router-proxy.js:9:17
+[31m[Nest] 21376  - [39m05/25/2026, 12:05:01 PM [31m  ERROR[39m [38;5;3m[NestApplication] [39m[31mError: listen EADDRINUSE: address already in use :::3002[39m[38;5;3m +4ms[39m
+node:net:1940
+    const ex = new UVExceptionWithHostPort(err, 'listen', address, port);
+               ^
+
+Error: listen EADDRINUSE: address already in use :::3002
+    at Server.setupListenHandle [as _listen2] (node:net:1940:16)
+    at listenInCluster (node:net:1997:12)
+    at Server.listen (node:net:2102:7)
+    at ExpressAdapter.listen (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\@nestjs\platform-express\adapters\express-adapter.js:115:32)
+    at C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\@nestjs\core\nest-application.js:188:30
+    at new Promise (<anonymous>)
+    at NestApplication.listen (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\@nestjs\core\nest-application.js:178:16)
+    at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    at async bootstrap (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\src\main.ts:50:3) {
+  code: 'EADDRINUSE',
+  errno: -4091,
+  syscall: 'listen',
+  address: '::',
+  port: 3002
+}
+
+Node.js v24.11.0
+^Cisten EADDRINUSE: address already in use :::3002
+    at Server.setupListenHandle [as _listen2] (node:net:1940:16)
+    at listenInCluster (node:net:1997:12)
+    at Server.listen (node:net:2102:7)
+    at ExpressAdapter.listen (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\@nestjs\platform-express\adapters\express-adapter.js:115:32)
+    at C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\@nestjs\core\nest-application.js:188:30
+    at new Promise (<anonymous>)
+    at NestApplication.listen (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\@nestjs\core\nest-application.js:178:16)
+    at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    at async bootstrap (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\src\main.ts:50:3) {
+  code: 'EADDRINUSE',
+  errno: -4091,
+  syscall: 'listen',
+  address: '::',
+  port: 3002
+}
+
+Node.js v24.11.0
+[31m[Nest] 17616  - [39m05/25/2026, 11:57:25 AM [31m  ERROR[39m [38;5;3m[HttpExceptionFilter] [39m[31mPOST /plans/generer -> 500 QueryFailedError[39m
+QueryFailedError: invalid input syntax for type integer: "NaN"
+    at PostgresQueryRunner.query (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\typeorm\driver\src\driver\postgres\PostgresQueryRunner.ts:325:19)
+    at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    at async DataSource.query (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\typeorm\data-source\src\data-source\DataSource.ts:541:20)
+    at async PlanService.findParcelPlanningContext (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\src\plan\plan.service.ts:1292:18)
+    at async PlanService.generateTechnicalPlan (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\src\plan\plan.service.ts:162:20)
+    at async C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\@nestjs\core\router\router-execution-context.js:46:28
+    at async C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\@nestjs\core\router\router-proxy.js:9:17
+[31m[Nest] 17616  - [39m05/25/2026, 11:57:25 AM [31m  ERROR[39m [38;5;3m[HttpExceptionFilter] [39m[31mPOST /plans/generer -> 500 QueryFailedError[39m
+QueryFailedError: invalid input syntax for type integer: "NaN"
+    at PostgresQueryRunner.query (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\typeorm\driver\src\driver\postgres\PostgresQueryRunner.ts:325:19)
+    at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    at async DataSource.query (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\typeorm\data-source\src\data-source\DataSource.ts:541:20)
+    at async PlanService.findParcelPlanningContext (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\src\plan\plan.service.ts:1292:18)
+    at async PlanService.generateTechnicalPlan (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\src\plan\plan.service.ts:162:20)
+    at async C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\@nestjs\core\router\router-execution-context.js:46:28
+    at async C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\@nestjs\core\router\router-proxy.js:9:17
+[31m[Nest] 17616  - [39m05/25/2026, 11:57:25 AM [31m  ERROR[39m [38;5;3m[HttpExceptionFilter] [39m[31mPOST /plans/generer -> 500 QueryFailedError[39m
+QueryFailedError: invalid input syntax for type integer: "NaN"
+    at PostgresQueryRunner.query (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\typeorm\driver\src\driver\postgres\PostgresQueryRunner.ts:325:19)
+    at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    at async DataSource.query (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\typeorm\data-source\src\data-source\DataSource.ts:541:20)
+    at async PlanService.findParcelPlanningContext (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\src\plan\plan.service.ts:1292:18)
+    at async PlanService.generateTechnicalPlan (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\src\plan\plan.service.ts:162:20)
+    at async C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\@nestjs\core\router\router-execution-context.js:46:28
+    at async C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\@nestjs\core\router\router-proxy.js:9:17
+[31m[Nest] 17616  - [39m05/25/2026, 12:00:47 PM [31m  ERROR[39m [38;5;3m[HttpExceptionFilter] [39m[31mGET /ventes -> 500 QueryFailedError[39m
+QueryFailedError: missing FROM-clause entry for table "r"
+    at PostgresQueryRunner.query (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\typeorm\driver\src\driver\postgres\PostgresQueryRunner.ts:325:19)
+    at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    at async DataSource.query (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\typeorm\data-source\src\data-source\DataSource.ts:541:20)
+    at async C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\@nestjs\core\router\router-execution-context.js:46:28
+    at async C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\@nestjs\core\router\router-proxy.js:9:17
+[31m[Nest] 10184  - [39m05/25/2026, 12:02:37 PM [31m  ERROR[39m [38;5;3m[NestApplication] [39m[31mError: listen EADDRINUSE: address already in use :::3002[39m[38;5;3m +3ms[39m
+node:net:1940
+    const ex = new UVExceptionWithHostPort(err, 'listen', address, port);
+               ^
+
+Error: listen EADDRINUSE: address already in use :::3002
+    at Server.setupListenHandle [as _listen2] (node:net:1940:16)
+    at listenInCluster (node:net:1997:12)
+    at Server.listen (node:net:2102:7)
+    at ExpressAdapter.listen (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\@nestjs\platform-express\adapters\express-adapter.js:115:32)
+    at C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\@nestjs\core\nest-application.js:188:30
+    at new Promise (<anonymous>)
+    at NestApplication.listen (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\node_modules\@nestjs\core\nest-application.js:178:16)
+    at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    at async bootstrap (C:\Users\tahan\Documents\Codex\2026-05-06\je-veux-reconstruire-compl-tement-un-2\agrisense-backend\src\main.ts:50:3) {
+  code: 'EADDRINUSE',
+  errno: -4091,
+  syscall: 'listen',
+  address: '::',
+  port: 3002
+}
+
+Node.js v24.11.0

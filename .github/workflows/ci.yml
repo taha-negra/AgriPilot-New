@@ -1,0 +1,103 @@
+name: CI AgriSense
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  backend:
+    name: Backend (NestJS)
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: 01102003
+          POSTGRES_DB: AgriSense
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    defaults:
+      run:
+        working-directory: ./agrisense-backend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: agrisense-backend/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Lint / Prettier check
+        run: npx prettier --check "src/**/*.ts"
+        continue-on-error: true
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
+
+      - name: Apply migrations
+        env:
+          PGPASSWORD: 01102003
+        run: |
+          for f in migrations/*.sql; do
+            echo "--> $f"
+            psql -h localhost -U postgres -d AgriSense -v ON_ERROR_STOP=1 --quiet -f "$f"
+          done
+
+      - name: Unit tests
+        run: npm test
+
+      - name: E2E auth flow
+        env:
+          DB_HOST: localhost
+          DB_PORT: 5432
+          DB_USERNAME: postgres
+          DB_PASSWORD: 01102003
+          DB_DATABASE: AgriSense
+          PORT: 3002
+        run: npm run test:e2e
+
+  frontend:
+    name: Frontend (Flutter)
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: ./agrisense_mobile_clean
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.x"
+          channel: "stable"
+
+      - name: Pub get
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Widget tests
+        run: flutter test
+
+      - name: Web build (release)
+        run: flutter build web --release --dart-define=API_BASE_URL=http://localhost:3002

@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <!--
+    If you are serving your web app in a path other than the root, change the
+    href value below to reflect the base path you are serving from.
+
+    The path provided below has to start and end with a slash "/" in order for
+    it to work correctly.
+
+    For more details:
+    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
+
+    This is a placeholder for base href that will be replaced by the value of
+    the `--base-href` argument provided to `flutter build`.
+  -->
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="Pilotez votre exploitation, maîtrisez votre rentabilité.">
+
+  <!-- iOS meta tags & icons -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="AgriPilot">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <title>AgriPilot</title>
+  <link rel="manifest" href="manifest.json">
+</head>
+<body>
+  <script>
+    (function () {
+      const guardKey = 'agrisenseBackGuard';
+      const eventName = 'agrisense-browser-back';
+      const minGuardDepth = 3;
+      let guardDepth = 0;
+      let lastBackEventAt = 0;
+      let exitRequested = false;
+
+      function pushGuardEntry() {
+        if (exitRequested) {
+          return;
+        }
+        try {
+          history.pushState(
+            {
+              [guardKey]: true,
+              guardDepth: guardDepth + 1,
+              createdAt: Date.now(),
+            },
+            document.title,
+            location.href
+          );
+          guardDepth += 1;
+        } catch (_) {
+          // Navigation history may be unavailable in rare embedded browsers.
+        }
+      }
+
+      function ensureGuardEntries() {
+        if (exitRequested) {
+          return;
+        }
+        while (guardDepth < minGuardDepth) {
+          pushGuardEntry();
+        }
+      }
+
+      function notifyFlutterBack() {
+        const now = Date.now();
+        if (now - lastBackEventAt < 250) {
+          return;
+        }
+        lastBackEventAt = now;
+        window.dispatchEvent(new CustomEvent(eventName));
+      }
+
+      window.__agrisenseEnsureBackGuard = ensureGuardEntries;
+      ensureGuardEntries();
+
+      window.addEventListener('agrisense-ensure-back-guard', function () {
+        ensureGuardEntries();
+      });
+
+      window.addEventListener('agrisense-allow-browser-exit', function () {
+        window.__agrisenseAllowBrowserExit = true;
+      });
+
+      window.addEventListener('agrisense-exit-app', function () {
+        exitRequested = true;
+        window.__agrisenseAllowBrowserExit = true;
+        const stepsToLeave = Math.max(guardDepth + 1, minGuardDepth + 1);
+        guardDepth = 0;
+        try {
+          history.go(-stepsToLeave);
+        } catch (_) {
+          try {
+            history.back();
+          } catch (_) {}
+        }
+        window.setTimeout(function () {
+          try {
+            window.close();
+          } catch (_) {}
+        }, 120);
+      });
+
+      window.addEventListener('popstate', function () {
+        if (exitRequested) {
+          return;
+        }
+        if (window.__agrisenseAllowBrowserExit === true) {
+          window.__agrisenseAllowBrowserExit = false;
+          return;
+        }
+        guardDepth = Math.max(0, guardDepth - 1);
+        ensureGuardEntries();
+        notifyFlutterBack();
+      });
+
+      window.addEventListener('pageshow', function () {
+        if (window.__agrisenseAllowBrowserExit === true) {
+          return;
+        }
+        ensureGuardEntries();
+      });
+
+      window.addEventListener('focus', function () {
+        if (window.__agrisenseAllowBrowserExit === true) {
+          return;
+        }
+        ensureGuardEntries();
+      });
+
+    })();
+  </script>
+  <!--
+    You can customize the "flutter_bootstrap.js" script.
+    This is useful to provide a custom configuration to the Flutter loader
+    or to give the user feedback during the initialization process.
+
+    For more details:
+    * https://docs.flutter.dev/platform-integration/web/initialization
+  -->
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>
