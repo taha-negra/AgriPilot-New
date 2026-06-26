@@ -1258,12 +1258,12 @@ class _OperationFormScreenState extends State<_OperationFormScreen> {
                     ],
                     const SizedBox(height: 14),
                     _SectionCard(
-                      title: 'Ressources et coÃ»ts',
+                      title: 'Ressources et coûts',
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           _ResourceGroup(
-                            title: "Main-d'Å“uvre occasionnelle",
+                            title: "Main-d'œuvre occasionnelle",
                             actionLabel: 'Ajouter',
                             onAdd: _addLaborLine,
                             children: _laborLines
@@ -1271,7 +1271,7 @@ class _OperationFormScreenState extends State<_OperationFormScreen> {
                                 .entries
                                 .map(
                                   (entry) => _ResourceLineTile(
-                                    title: 'Main-dâ€™Å“uvre occasionnelle',
+                                    title: 'Main-d’œuvre occasionnelle',
                                     subtitle:
                                         '${_formatNumber(entry.value.hours)} h - ${_formatNumber(entry.value.totalPaid)} MAD',
                                     trailing:
@@ -1315,7 +1315,7 @@ class _OperationFormScreenState extends State<_OperationFormScreen> {
                               if (line.typeUsage == 'permanent') {
                                 subtitle =
                                     '${_formatNumber(line.hours)} h @ ${_formatNumber(line.hourlyCost)} MAD/h'
-                                    '${line.fuelQuantity > 0 ? ' â€” carburant ${_formatNumber(line.fuelQuantity)} L' : ''}';
+                                    '${line.fuelQuantity > 0 ? ' — carburant ${_formatNumber(line.fuelQuantity)} L' : ''}';
                               } else {
                                 subtitle =
                                     '${line.billingMode == 'forfait'
@@ -1325,8 +1325,8 @@ class _OperationFormScreenState extends State<_OperationFormScreen> {
                                         : line.billingMode == 'hectare'
                                         ? 'Par hectare'
                                         : 'Par heure'}'
-                                    '${line.fuelQuantity > 0 ? ' â€” carburant ${_formatNumber(line.fuelQuantity)} L' : ''}'
-                                    '${line.operatorCostValue > 0 ? ' â€” opÃ©rateur ${_formatNumber(line.operatorCostValue)} MAD' : ''}';
+                                    '${line.fuelQuantity > 0 ? ' — carburant ${_formatNumber(line.fuelQuantity)} L' : ''}'
+                                    '${line.operatorCostValue > 0 ? ' — opérateur ${_formatNumber(line.operatorCostValue)} MAD' : ''}';
                               }
                               return _ResourceLineTile(
                                 title: line.name,
@@ -1550,7 +1550,7 @@ class _CostSummary extends StatelessWidget {
       ),
       child: Column(
         children: [
-          _SummaryRow(label: "Main-d'Å“uvre occasionnelle", value: labor),
+          _SummaryRow(label: "Main-d'œuvre occasionnelle", value: labor),
           _SummaryRow(label: 'Intrants', value: intrants),
           _SummaryRow(label: 'Equipements et materiels', value: equipment),
           _SummaryRow(label: 'Carburant', value: fuel),
@@ -1952,7 +1952,7 @@ class _IntrantCostSheetState extends State<_IntrantCostSheet> {
             label: 'Article du stock',
             value: item?.name ?? 'Choisir un article',
             subtitle: item == null
-                ? 'RecommandÃ©s en haut, tous les articles restent disponibles'
+                ? 'Recommandés en haut, tous les articles restent disponibles'
                 : '${item.categoryLabel} - ${_formatNumber(item.stockQuantity)} ${item.unit} disponibles',
             onTap: _pickItem,
           ),
@@ -2156,14 +2156,14 @@ class _EquipmentCostSheetState extends State<_EquipmentCostSheet> {
       options: widget.items.map((item) {
         final disabled = !item.active;
         final costWarning = item.hourlyCostWithoutFuel <= 0
-            ? 'CoÃ»t horaire nul ou incomplet : le coÃ»t peut Ãªtre sous-estimÃ©.'
+            ? 'Coût horaire nul ou incomplet : le coût peut être sous-estimé.'
             : null;
         return SmartSelectionOption<EquipmentItem>(
           value: item,
           title: item.internalName,
           subtitle: '${item.referenceName} - ${item.family}',
           meta:
-              'CoÃ»t : ${_formatNumber(item.hourlyCostWithoutFuel)} MAD/h${item.consumesFuel ? ' | Carburant : ${item.fuelType ?? 'Ã  prÃ©ciser'}' : ''}',
+              'Coût : ${_formatNumber(item.hourlyCostWithoutFuel)} MAD/h${item.consumesFuel ? ' | Carburant : ${item.fuelType ?? 'à préciser'}' : ''}',
           icon: Icons.precision_manufacturing_outlined,
           recommended: _isEquipmentRecommended(item),
           disabled: disabled,
@@ -2313,7 +2313,7 @@ class _EquipmentCostSheetState extends State<_EquipmentCostSheet> {
       if (item == null || hours <= 0) {
         AgriSnackBar.show(
           context,
-          'Veuillez sÃ©lectionner un Ã©quipement.',
+          'Veuillez sélectionner un équipement.',
           type: AgriSnackType.warning,
         );
         return;
@@ -2322,7 +2322,7 @@ class _EquipmentCostSheetState extends State<_EquipmentCostSheet> {
         if (!_fuelRealQuantity && _estimatedFuelQuantity == null) {
           AgriSnackBar.show(
             context,
-            'Impossible d\'estimer le carburant : renseignez la durÃ©e et la consommation horaire.',
+            'Impossible d\'estimer le carburant : renseignez la durée et la consommation horaire.',
             type: AgriSnackType.warning,
           );
           return;
@@ -2330,7 +2330,7 @@ class _EquipmentCostSheetState extends State<_EquipmentCostSheet> {
         if (fuelQty <= 0) {
           AgriSnackBar.show(
             context,
-            'La quantitÃ© de carburant doit Ãªtre supÃ©rieure Ã  0.',
+            'La quantité de carburant doit être supérieure à 0.',
             type: AgriSnackType.warning,
           );
           return;
@@ -2338,7 +2338,7 @@ class _EquipmentCostSheetState extends State<_EquipmentCostSheet> {
         if (_selectedFuelStock == null) {
           AgriSnackBar.show(
             context,
-            'Veuillez sÃ©lectionner un carburant.',
+            'Veuillez sélectionner un carburant.',
             type: AgriSnackType.warning,
           );
           return;
@@ -2432,7 +2432,7 @@ class _EquipmentCostSheetState extends State<_EquipmentCostSheet> {
       if (!_fuelRealQuantity && _estimatedFuelQuantity == null) {
         AgriSnackBar.show(
           context,
-          'Impossible d\'estimer le carburant : renseignez la durÃ©e et vÃ©rifiez la consommation de rÃ©fÃ©rence.',
+          'Impossible d\'estimer le carburant : renseignez la durée et vérifiez la consommation de référence.',
           type: AgriSnackType.warning,
         );
         return;
@@ -2440,7 +2440,7 @@ class _EquipmentCostSheetState extends State<_EquipmentCostSheet> {
       if (fuelQty <= 0) {
         AgriSnackBar.show(
           context,
-          'La quantitÃ© de carburant doit Ãªtre supÃ©rieure Ã  0.',
+          'La quantité de carburant doit être supérieure à 0.',
           type: AgriSnackType.warning,
         );
         return;
@@ -2448,7 +2448,7 @@ class _EquipmentCostSheetState extends State<_EquipmentCostSheet> {
       if (_selectedFuelStock == null) {
         AgriSnackBar.show(
           context,
-          'Veuillez sÃ©lectionner un carburant.',
+          'Veuillez sélectionner un carburant.',
           type: AgriSnackType.warning,
         );
         return;
@@ -2476,7 +2476,7 @@ class _EquipmentCostSheetState extends State<_EquipmentCostSheet> {
       if (fuelCost <= 0) {
         AgriSnackBar.show(
           context,
-          'Le montant carburant payÃ© sÃ©parÃ©ment doit Ãªtre supÃ©rieur Ã  0.',
+          'Le montant carburant payé séparément doit être supérieur à 0.',
           type: AgriSnackType.warning,
         );
         return;
@@ -2490,7 +2490,7 @@ class _EquipmentCostSheetState extends State<_EquipmentCostSheet> {
       if (operatorTariff <= 0) {
         AgriSnackBar.show(
           context,
-          'Saisissez le tarif de l\'opÃ©rateur.',
+          'Saisissez le tarif de l\'opérateur.',
           type: AgriSnackType.warning,
         );
         return;
@@ -2499,8 +2499,8 @@ class _EquipmentCostSheetState extends State<_EquipmentCostSheet> {
         AgriSnackBar.show(
           context,
           _operatorBillingMode == 'jour'
-              ? 'Saisissez le nombre de jours de l\'opÃ©rateur.'
-              : 'Saisissez la durÃ©e rÃ©elle pour calculer l\'opÃ©rateur.',
+              ? 'Saisissez le nombre de jours de l\'opérateur.'
+              : 'Saisissez la durée réelle pour calculer l\'opérateur.',
           type: AgriSnackType.warning,
         );
         return;
@@ -2549,7 +2549,7 @@ class _EquipmentCostSheetState extends State<_EquipmentCostSheet> {
           label: 'Equipement permanent',
           value: item?.internalName ?? 'Choisir un equipement',
           subtitle: item == null
-              ? 'RecommandÃ©s en haut, tous les Ã©quipements restent visibles'
+              ? 'Recommandés en haut, tous les équipements restent visibles'
               : '${item.referenceName} - ${item.family}',
           onTap: _pickPermanentEquipment,
         ),
@@ -2620,7 +2620,7 @@ class _EquipmentCostSheetState extends State<_EquipmentCostSheet> {
           label: 'Type de materiel',
           value: ref?.name ?? 'Choisir un type de materiel',
           subtitle: ref == null
-              ? 'RecommandÃ©s en haut, catalogue complet accessible'
+              ? 'Recommandés en haut, catalogue complet accessible'
               : ref.family,
           onTap: _pickRentedReference,
         ),
@@ -2728,9 +2728,9 @@ class _EquipmentCostSheetState extends State<_EquipmentCostSheet> {
         const SizedBox(height: 10),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('OpÃ©rateur inclus dans le prix'),
+          title: const Text('Opérateur inclus dans le prix'),
           subtitle: const Text(
-            'Si non inclus, saisissez son tarif pour l\'ajouter au coÃ»t de main-d\'Å“uvre occasionnelle.',
+            'Si non inclus, saisissez son tarif pour l\'ajouter au coût de main-d\'œuvre occasionnelle.',
           ),
           value: _operatorIncluded,
           onChanged: (v) => setState(() => _operatorIncluded = v),
@@ -2753,7 +2753,7 @@ class _EquipmentCostSheetState extends State<_EquipmentCostSheet> {
       const SizedBox(height: 8),
       DropdownButtonFormField<String>(
         initialValue: _operatorBillingMode,
-        decoration: _decoration('Mode de tarif opÃ©rateur'),
+        decoration: _decoration('Mode de tarif opérateur'),
         items: const [
           DropdownMenuItem(value: 'heure', child: Text('Par heure')),
           DropdownMenuItem(value: 'jour', child: Text('Par jour')),
@@ -2767,10 +2767,10 @@ class _EquipmentCostSheetState extends State<_EquipmentCostSheet> {
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
         decoration: _decoration(
           _operatorBillingMode == 'jour'
-              ? 'Tarif opÃ©rateur MAD/jour'
+              ? 'Tarif opérateur MAD/jour'
               : _operatorBillingMode == 'forfait'
-              ? 'Forfait opÃ©rateur MAD'
-              : 'Tarif opÃ©rateur MAD/h',
+              ? 'Forfait opérateur MAD'
+              : 'Tarif opérateur MAD/h',
         ),
         onChanged: (_) => setState(() {}),
       ),
@@ -2779,18 +2779,18 @@ class _EquipmentCostSheetState extends State<_EquipmentCostSheet> {
         TextField(
           controller: _operatorQty,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: _decoration('Nombre de jours opÃ©rateur'),
+          decoration: _decoration('Nombre de jours opérateur'),
           onChanged: (_) => setState(() {}),
         ),
       ] else if (_operatorBillingMode == 'heure') ...[
         const SizedBox(height: 8),
         const _WarningText(
-          'Le coÃ»t de l\'opÃ©rateur sera calculÃ© avec la durÃ©e rÃ©elle d\'utilisation du matÃ©riel.',
+          'Le coût de l\'opérateur sera calculé avec la durée réelle d\'utilisation du matériel.',
         ),
       ],
       const SizedBox(height: 8),
       Text(
-        'CoÃ»t opÃ©rateur estimÃ© : ${_formatNumber(_rentedOperatorCost)} MAD',
+        'Coût opérateur estimé : ${_formatNumber(_rentedOperatorCost)} MAD',
         style: const TextStyle(
           color: AppColors.primaryDark,
           fontWeight: FontWeight.w900,
@@ -2807,15 +2807,15 @@ class _EquipmentCostSheetState extends State<_EquipmentCostSheet> {
       TextField(
         controller: _outOfStockFuelAmount,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        decoration: _decoration('Montant carburant payÃ© sÃ©parÃ©ment (MAD)'),
+        decoration: _decoration('Montant carburant payé séparément (MAD)'),
         onChanged: (_) => setState(() {}),
       ),
       const SizedBox(height: 8),
-      const _WarningText('Carburant payÃ© sÃ©parÃ©ment, sans sortie de stock.'),
+      const _WarningText('Carburant payé séparément, sans sortie de stock.'),
       if (amount > 0) ...[
         const SizedBox(height: 8),
         Text(
-          'CoÃ»t carburant : ${_formatNumber(amount)} MAD',
+          'Coût carburant : ${_formatNumber(amount)} MAD',
           style: const TextStyle(
             color: AppColors.primaryDark,
             fontWeight: FontWeight.w800,
@@ -4207,7 +4207,7 @@ class _ErrorView extends StatelessWidget {
             const SizedBox(height: 10),
             Text(message, textAlign: TextAlign.center),
             const SizedBox(height: 14),
-            FilledButton(onPressed: onRetry, child: const Text('RÃ©essayer')),
+            FilledButton(onPressed: onRetry, child: const Text('Réessayer')),
           ],
         ),
       ),
@@ -4773,15 +4773,15 @@ String _normalizeCategory(String value) {
 String _normalizeSearchText(String value) {
   return value
       .toLowerCase()
-      .replaceAll(RegExp(r'[Ã Ã¡Ã¢Ã£Ã¤Ã¥]'), 'a')
-      .replaceAll(RegExp(r'[Ã§]'), 'c')
-      .replaceAll(RegExp(r'[Ã¨Ã©ÃªÃ«]'), 'e')
-      .replaceAll(RegExp(r'[Ã¬Ã­Ã®Ã¯]'), 'i')
-      .replaceAll(RegExp(r'[Ã²Ã³Ã´ÃµÃ¶]'), 'o')
-      .replaceAll(RegExp(r'[Ã¹ÃºÃ»Ã¼]'), 'u')
-      .replaceAll(RegExp(r'[Ã¿]'), 'y')
-      .replaceAll(RegExp(r'[Å“]'), 'oe')
-      .replaceAll(RegExp(r'[Ã¦]'), 'ae');
+      .replaceAll(RegExp(r'[àáâãäå]'), 'a')
+      .replaceAll(RegExp(r'[ç]'), 'c')
+      .replaceAll(RegExp(r'[èéêë]'), 'e')
+      .replaceAll(RegExp(r'[ìíîï]'), 'i')
+      .replaceAll(RegExp(r'[òóôõö]'), 'o')
+      .replaceAll(RegExp(r'[ùúûü]'), 'u')
+      .replaceAll(RegExp(r'[ÿ]'), 'y')
+      .replaceAll(RegExp(r'[œ]'), 'oe')
+      .replaceAll(RegExp(r'[æ]'), 'ae');
 }
 
 String _cleanType(String value, String category) {
