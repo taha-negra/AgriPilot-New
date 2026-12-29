@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/app_colors.dart';
+import '../../utils/sky_label.dart';
 
 class AgriWeatherIcon extends StatelessWidget {
   const AgriWeatherIcon({
@@ -68,7 +69,7 @@ class AgriWeatherIcon extends StatelessWidget {
           _WeatherVisualType.cloud => _CloudIcon(
             // Code 3 : ciel couvert, rien ne dépasse du nuage.
             hidden: code == null || code == 3,
-            daylight: _isDayWeather(dateTime, isDay),
+            daylight: isDaylight(dateTime, isDay),
             size: size,
             compact: compact,
             onDarkBackground: onDarkBackground,
@@ -86,7 +87,7 @@ _WeatherVisualType _weatherVisualType(
   DateTime? dateTime,
   bool? isDay,
 ) {
-  final daylight = _isDayWeather(dateTime, isDay);
+  final daylight = isDaylight(dateTime, isDay);
   if (code == 0) {
     return daylight
         ? _WeatherVisualType.clearDay
@@ -99,13 +100,6 @@ _WeatherVisualType _weatherVisualType(
     return _WeatherVisualType.rain;
   }
   return _WeatherVisualType.cloud;
-}
-
-bool _isDayWeather(DateTime? dateTime, bool? explicitIsDay) {
-  if (explicitIsDay != null) return explicitIsDay;
-  final localDate = dateTime?.toLocal();
-  if (localDate == null) return true;
-  return localDate.hour >= 6 && localDate.hour < 20;
 }
 
 class _ClearDayIcon extends StatelessWidget {

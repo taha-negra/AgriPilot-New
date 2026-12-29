@@ -321,7 +321,7 @@ class _MarginsScreenState extends State<MarginsScreen> with LiveServerData {
     return [
       AgriFigures([
         AgriFigure(
-          label: 'Produits',
+          label: 'Recettes',
           value: formatMoney(margin.revenue, decimals: 0),
           note: countLabel(margin.salesCount, 'vente'),
         ),
@@ -418,7 +418,7 @@ class _MarginsScreenState extends State<MarginsScreen> with LiveServerData {
           ),
         ),
         AgriTableColumn(
-          label: 'Produits',
+          label: 'Recettes',
           numeric: true,
           cell: (row) => AgriTextCell(formatMoney(row.revenue, decimals: 0)),
         ),
@@ -461,7 +461,7 @@ class _MarginsScreenState extends State<MarginsScreen> with LiveServerData {
         leading: thumbnail(row),
         title: row.parcelName,
         subtitle:
-            'Produits ${formatNumber(row.revenue, decimals: 0)}, charges ${formatNumber(row.directCosts, decimals: 0)}',
+            'Recettes ${formatNumber(row.revenue, decimals: 0)}, charges ${formatNumber(row.directCosts, decimals: 0)}',
         value: formatMoney(row.grossMargin, decimals: 0),
         valueColor: lossColor(row.grossMargin),
         menu: menu(row),
@@ -481,7 +481,7 @@ class _MarginStatus extends StatelessWidget {
   Widget build(BuildContext context) {
     final (label, tone) = switch (margin.status) {
       'FINALE' => ('Marge finale', AgriBadgeTone.success),
-      'PROVISOIRE' => ('Marge provisoire', AgriBadgeTone.neutral),
+      'PROVISOIRE' => ('Marge provisoire', AgriBadgeTone.info),
       'SANS_RECETTE' => ('Aucune vente enregistrée', AgriBadgeTone.warning),
       'SANS_COUT' => ('Aucun coût enregistré', AgriBadgeTone.warning),
       'COUT_FIXE_NON_DISPONIBLE' => (

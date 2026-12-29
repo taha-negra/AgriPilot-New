@@ -325,7 +325,7 @@ class _ValueLine extends StatelessWidget {
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 180),
             child: Text(
-              value,
+              negative ? value.replaceFirst('-', '−') : value,
               textAlign: TextAlign.end,
               style: AppTextStyles.figure.copyWith(
                 fontSize: 15,

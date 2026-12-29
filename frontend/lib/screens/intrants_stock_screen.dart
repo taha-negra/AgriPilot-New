@@ -539,15 +539,6 @@ class _MovementsTable extends StatelessWidget {
   Color? _color(IntrantStockMovement movement) =>
       movement.isPositive ? AppColors.success : null;
 
-  static String? _origin(IntrantStockMovement movement) {
-    final origin = [
-      ?(movement.supplier ?? movement.note ?? movement.source),
-      ?movement.conditionnement,
-      if (movement.lot != null) 'lot ${movement.lot}',
-    ].join(', ');
-    return origin.isEmpty ? null : withAccents(origin);
-  }
-
   @override
   Widget build(BuildContext context) {
     return AgriDataTable<IntrantStockMovement>(
@@ -557,7 +548,7 @@ class _MovementsTable extends StatelessWidget {
           label: 'Mouvement',
           flex: 5,
           cell: (movement) =>
-              AgriNameCell(movement.typeLabel, detail: _origin(movement)),
+              AgriNameCell(movement.typeLabel, detail: movement.origin),
         ),
         AgriTableColumn(
           label: 'Date',
@@ -588,10 +579,9 @@ class _MovementsTable extends StatelessWidget {
       compact: (movement) => AgriListRow(
         title: movement.typeLabel,
         subtitle: [
-          formatStockDate(movement.date),
-          formatMoney(movement.totalPrice),
-          ?_origin(movement),
-        ].join(', '),
+          ?movement.origin,
+          '${formatStockDate(movement.date)}, ${formatMoney(movement.totalPrice)}',
+        ].join('\n'),
         value: _quantity(movement),
         valueColor: _color(movement),
       ),

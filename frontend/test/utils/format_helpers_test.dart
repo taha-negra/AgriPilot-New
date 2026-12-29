@@ -100,6 +100,15 @@ void main() {
       expect(withAccents('Requete refusee par X'), 'Requête refusée par X');
       expect(withAccents('Équipement récolté'), 'Équipement récolté');
     });
+
+    test('remplace l’apostrophe droite, pas les minutes ni les guillemets', () {
+      expect(withAccents("Irrigation d'appoint"), 'Irrigation d’appoint');
+      expect(
+        withAccents("Aucune vente n'est faite"),
+        'Aucune vente n’est faite',
+      );
+      expect(withAccents("10' de pause"), "10' de pause");
+    });
   });
 
   test(
@@ -114,8 +123,9 @@ void main() {
   );
 
   test('formatNumber garde le signe moins collé au nombre', () {
-    expect(formatNumber(-900, decimals: 0), '-900');
-    expect(formatNumber(-1234.5), '-1 234,5');
-    expect(formatNumber(-123456, decimals: 0), '-123 456');
+    expect(formatNumber(-900, decimals: 0), '−900');
+    expect(formatNumber(-1234.5), '−1 234,5');
+    expect(formatNumber(-123456, decimals: 0), '−123 456');
+    expect(formatNumber(-0.4, decimals: 0), '0');
   });
 }

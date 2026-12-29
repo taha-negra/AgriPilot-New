@@ -116,7 +116,10 @@ class _WorkerDetailScreenState extends State<WorkerDetailScreen> {
       );
     }
 
-    if (worker.usualTask != null && worker.usualTask!.isNotEmpty) {
+    // Souvent la même que le rôle : l'écrire deux fois n'apprend rien.
+    if (worker.usualTask != null &&
+        worker.usualTask!.isNotEmpty &&
+        worker.usualTask != worker.role) {
       rows.add(
         DetailInfoRow(
           icon: Icons.handyman_outlined,

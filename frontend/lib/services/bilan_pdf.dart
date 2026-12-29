@@ -249,9 +249,7 @@ pw.Widget _statement(EconomicFinalBilan bilan) => pw.Column(
     for (final group in MarginStatement.closedCampaign(bilan).groups) ...[
       _row(
         group.title,
-        group.total == null
-            ? 'Non disponible'
-            : '${group.sign}${formatMoney(group.total)}',
+        group.amount,
         bold: true,
         color: group.isResult && (group.total ?? 0) < 0 ? _red : null,
         fill: group.isResult ? _fill : null,

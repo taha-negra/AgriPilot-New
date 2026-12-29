@@ -70,12 +70,12 @@ class MarginStatement extends StatelessWidget {
   /// Les blocs du calcul, dans l'ordre. Le bilan en PDF reprend les mêmes.
   List<StatementGroup> get groups => [
     StatementGroup(
-      title: 'Produits',
+      title: 'Recettes',
       total: revenue,
       rows: [(countLabel(salesCount, 'vente'), revenue)],
     ),
     StatementGroup(
-      sign: '− ',
+      sign: '−',
       title: 'Charges variables',
       total: directCosts,
       rows: [
@@ -88,13 +88,13 @@ class MarginStatement extends StatelessWidget {
     ),
     StatementGroup(title: 'Marge brute', total: grossMargin, isResult: true),
     StatementGroup(
-      sign: '− ',
+      sign: '−',
       title: 'Charges de vente',
       total: salesCharges,
       rows: [('Transport, emballage, commission', salesCharges)],
     ),
     StatementGroup(
-      sign: '− ',
+      sign: '−',
       title: 'Charges fixes',
       total: permanentLabor,
       rows: [('Main-d’œuvre permanente', permanentLabor)],
@@ -122,6 +122,13 @@ class StatementGroup extends StatelessWidget {
   final String sign;
   final List<(String, double?)> rows;
 
+  /// Total à afficher, avec son signe. Zéro n'en a pas.
+  String get amount => switch (total) {
+    null => 'Non disponible',
+    0 => formatMoney(0),
+    final total => '$sign${formatMoney(total)}',
+  };
+
   /// Une marge : le résultat des lignes du dessus.
   final bool isResult;
 
@@ -140,7 +147,7 @@ class StatementGroup extends StatelessWidget {
             children: [
               Expanded(child: Text(title, style: style)),
               Text(
-                total == null ? 'Non disponible' : '$sign${formatMoney(total)}',
+                amount,
                 style: style.copyWith(
                   color: total == null
                       ? AppColors.muted

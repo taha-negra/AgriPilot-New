@@ -6,6 +6,7 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../../theme/crop_colors.dart';
 import '../../utils/format_helpers.dart';
+import '../../utils/french_text.dart';
 import '../agri_panel.dart';
 import '../calendar/month_grid.dart';
 import '../parcel_plan/parcel_thumbnail.dart';
@@ -20,8 +21,9 @@ String? _text(dynamic value) {
 }
 
 extension on OperationData {
-  String get name =>
-      _text(this['type_operation'] ?? this['type_detaille']) ?? 'Opération';
+  String get name => withAccents(
+    _text(this['type_operation'] ?? this['type_detaille']) ?? 'Opération',
+  );
   String? get parcel => _text(this['nom_parcelle']);
   DateTime? get date => DateTime.tryParse(_text(this['date_operation']) ?? '');
   double? get cost => double.tryParse('${this['cout_total_operation']}');

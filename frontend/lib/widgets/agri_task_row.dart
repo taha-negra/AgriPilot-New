@@ -16,7 +16,7 @@ class AgriTaskRow extends StatelessWidget {
     required this.leading,
     required this.title,
     required this.when,
-    required this.status,
+    this.status,
     this.place,
     this.note,
     this.onOpen,
@@ -30,7 +30,9 @@ class AgriTaskRow extends StatelessWidget {
 
   /// Date ou période prévue.
   final String when;
-  final TaskStatus status;
+
+  /// Absent quand toute la liste a le même.
+  final TaskStatus? status;
 
   /// Parcelle, quand la liste en mélange plusieurs.
   final String? place;
@@ -50,6 +52,7 @@ class AgriTaskRow extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final labelled = constraints.maxWidth >= _labelledFrom;
+        final status = this.status;
         return InkWell(
           onTap: onOpen,
           child: Padding(
@@ -66,8 +69,8 @@ class AgriTaskRow extends StatelessWidget {
                 Expanded(
                   child: _Description(task: this, inline: labelled),
                 ),
-                if (labelled) ...[
-                  const SizedBox(width: 12),
+                const SizedBox(width: 8),
+                if (labelled && status != null) ...[
                   TaskStatusBadge(status),
                   const SizedBox(width: 12),
                 ],
@@ -97,7 +100,8 @@ class _Description extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final place = task.place;
-    if (AppSpacing.isPhone(context)) return _onPhone(place);
+    final status = task.status;
+    if (AppSpacing.isPhone(context)) return _onPhone(place, status);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -111,9 +115,9 @@ class _Description extends StatelessWidget {
             style: AppTextStyles.bodySmall.copyWith(color: AppColors.warning),
           ),
         ],
-        if (!inline) ...[
+        if (!inline && status != null) ...[
           const SizedBox(height: 6),
-          TaskStatusBadge(task.status),
+          TaskStatusBadge(status),
         ],
       ],
     );
@@ -121,7 +125,7 @@ class _Description extends StatelessWidget {
 
   /// La parcelle sur sa ligne, la date sur la suivante. Le statut ne s'ajoute
   /// que s'il dit plus que la date.
-  Widget _onPhone(String? place) {
+  Widget _onPhone(String? place, TaskStatus? status) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 2,
@@ -139,8 +143,8 @@ class _Description extends StatelessWidget {
                 color: AppColors.textSecondary,
               ),
             ),
-            if (task.status != TaskStatus.upcoming)
-              TaskStatusBadge(task.status),
+            if (status != null && status != TaskStatus.upcoming)
+              TaskStatusBadge(status),
           ],
         ),
         if (task.note != null)
@@ -163,7 +167,7 @@ class AgriTaskActions extends StatelessWidget {
     this.onCancel,
   });
 
-  /// Le bouton porte son nom ; sinon, seulement une coche.
+  /// Le bouton porte son nom entier ; sinon, seulement « Fait ».
   final bool labelled;
   final VoidCallback? onComplete;
   final VoidCallback? onModify;
@@ -179,24 +183,17 @@ class AgriTaskActions extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (onComplete != null)
-          labelled
-              ? OutlinedButton(
-                  onPressed: onComplete,
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 36),
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                  ),
-                  child: const Text('Marquer terminée'),
-                )
-              : IconButton(
-                  tooltip: 'Marquer terminée',
-                  onPressed: onComplete,
-                  icon: const Icon(Icons.check_circle_outline),
-                  color: AppColors.primary,
-                  style: AppSpacing.isPhone(context)
-                      ? AgriRowMenu.tightStyle
-                      : null,
-                ),
+          Tooltip(
+            message: labelled ? '' : 'Marquer terminée',
+            child: OutlinedButton(
+              onPressed: onComplete,
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 36),
+                padding: EdgeInsets.symmetric(horizontal: labelled ? 14 : 12),
+              ),
+              child: Text(labelled ? 'Marquer terminée' : 'Fait'),
+            ),
+          ),
         if (others.isEmpty) const SizedBox(width: 8) else AgriRowMenu(others),
       ],
     );

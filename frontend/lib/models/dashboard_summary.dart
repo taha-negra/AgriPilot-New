@@ -1,3 +1,5 @@
+import '../utils/french_text.dart';
+
 class DashboardSummary {
   const DashboardSummary({
     required this.exploitationName,
@@ -125,7 +127,7 @@ class DashboardOperation {
   factory DashboardOperation.fromJson(Map<String, dynamic> json) {
     return DashboardOperation(
       id: _int(json['id_operation_planifiee']),
-      name: _text(json['nom_operation'], 'Opération planifiée'),
+      name: withAccents(_text(json['nom_operation'], 'Opération planifiée')),
       parcel: _text(json['nom_parcelle'], 'Parcelle'),
       culture: _text(json['culture'], 'Culture'),
       category: _text(json['categorie_operation'], 'Opération'),

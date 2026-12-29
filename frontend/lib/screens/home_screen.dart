@@ -18,6 +18,8 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
 import '../utils/format_helpers.dart';
+import '../utils/french_text.dart';
+import '../utils/sky_label.dart';
 import '../widgets/agri_app_bar.dart';
 import '../widgets/agri_columns.dart';
 import '../widgets/agri_data_table.dart';
@@ -286,6 +288,10 @@ class _HomeScreenState extends State<HomeScreen> with LiveServerData {
             for (final other in _parcels)
               if (other.farmParcel?.id != farmParcel.id) ?other.farmParcel,
           ],
+          nextTask: switch (_nextTaskOf(parcel)) {
+            final task? => '${task.title}, ${task.dateLabel}',
+            null => null,
+          },
         ),
       ),
     );
@@ -466,8 +472,11 @@ class _HomeScreenState extends State<HomeScreen> with LiveServerData {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final wide = constraints.maxWidth >= 820;
-        final map = _buildMap(height: wide ? 440 : 372, showZoom: wide);
+        final wide = constraints.maxWidth >= _wideFrom;
+        final map = _buildMap(
+          height: _mapHeight(constraints.maxWidth),
+          showZoom: wide,
+        );
         final parcels = _buildParcels();
         if (!wide) {
           return Column(
@@ -586,6 +595,11 @@ class _HomeScreenState extends State<HomeScreen> with LiveServerData {
   }
 }
 
+/// À partir de cette largeur, la carte et les tâches sont côte à côte.
+const _wideFrom = 820.0;
+
+double _mapHeight(double width) => width >= _wideFrom ? 440 : 372;
+
 /// Partie de la page : son titre, puis son contenu.
 class _Block extends StatelessWidget {
   const _Block({required this.header, required this.child});
@@ -668,7 +682,13 @@ class _WeatherRow extends StatelessWidget {
               isDay: snapshot.isDay,
               size: 40,
             ),
-      title: snapshot?.skyLabel ?? error ?? 'Météo indisponible',
+      title: snapshot == null
+          ? error ?? 'Météo indisponible'
+          : skyLabel(
+              snapshot.code,
+              dateTime: snapshot.measuredAt,
+              isDay: snapshot.isDay,
+            ),
       subtitle: snapshot == null
           ? 'Ouvrir la météo pour réessayer'
           : snapshot.windLabel,
@@ -937,9 +957,14 @@ class _HomeLoading extends StatelessWidget {
         child: AgriSkeleton(width: 110, height: 14),
       ),
     );
-    return const AgriSplit(
-      main: _Block(header: title, child: AgriSkeleton(height: 440)),
-      side: _Block(header: title, child: AgriListSkeleton()),
+    return LayoutBuilder(
+      builder: (_, constraints) => AgriSplit(
+        main: _Block(
+          header: title,
+          child: AgriSkeleton(height: _mapHeight(constraints.maxWidth)),
+        ),
+        side: const _Block(header: title, child: AgriListSkeleton()),
+      ),
     );
   }
 }
@@ -1025,7 +1050,7 @@ class _HomePlannedOperation {
     return _HomePlannedOperation(
       id: _int(json['id_operation_planifiee']),
       parcelId: _int(json['id_parcelle']),
-      title: _clean(json['nom_operation'], fallback: 'Opération'),
+      title: withAccents(_clean(json['nom_operation'], fallback: 'Opération')),
       parcel: _clean(json['nom_parcelle'], fallback: 'Parcelle'),
       plannedDate: _optionalText(
         json['date_planifiee_utilisateur'] ??
@@ -1067,17 +1092,6 @@ class _WeatherSnapshot {
   String get windLabel => windSpeed == null
       ? 'Vent non renseigné'
       : 'Vent à ${windSpeed!.round()} km/h';
-
-  String get skyLabel {
-    if (code == 0) return 'Ciel dégagé';
-    if ([1, 2, 3].contains(code)) return 'Partiellement nuageux';
-    if ([45, 48].contains(code)) return 'Brouillard';
-    if ([51, 53, 55, 61, 63, 65, 80, 81, 82].contains(code)) {
-      return 'Risque de pluie';
-    }
-    if ([95, 96, 99].contains(code)) return 'Orage possible';
-    return 'Météo agricole';
-  }
 
   factory _WeatherSnapshot.fromJson(Map<String, dynamic> json) {
     final payload = _payloadMap(json['payload']);

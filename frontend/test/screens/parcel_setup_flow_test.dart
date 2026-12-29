@@ -477,6 +477,27 @@ void main() {
       expect(sent['type_sol'], 'Tirs');
     });
 
+    testWidgets('la fiche mène au suivi, largeur ${size.width}', (
+      tester,
+    ) async {
+      _useSize(tester, size);
+      final server = _Server()..addClosedParcel();
+      await _openClosed(tester, server);
+      double top(String text) => tester.getTopLeft(find.text(text)).dy;
+      expect(top('Voir le bilan de campagne'), lessThan(top('Suivi')));
+      for (final entry in ['Travaux', 'Coûts', 'Marge']) {
+        expect(find.text(entry), findsOneWidget);
+        expect(top(entry), lessThan(top('Nom de la parcelle')));
+      }
+
+      // Rien n'a changé : ni question, ni envoi, on revient à la liste.
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      expect(find.text('Modifier une campagne clôturée ?'), findsNothing);
+      expect(server.sent('PUT', '/parcelles/40'), isEmpty);
+      expect(find.text('Liste des parcelles'), findsOneWidget);
+    });
+
     testWidgets('clôturer ouvre le bilan, largeur ${size.width}', (
       tester,
     ) async {

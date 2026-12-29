@@ -232,7 +232,7 @@ class _Charges extends StatelessWidget {
         AgriPanel(
           children: [
             AgriValueRow('Intrants', formatMoney(summary.intrants)),
-            AgriValueRow('Équipements', formatMoney(summary.equipment)),
+            AgriValueRow('Équipement', formatMoney(summary.equipment)),
             AgriValueRow('Carburant', formatMoney(summary.fuel)),
             AgriValueRow(
               'Main-d’œuvre occasionnelle',
@@ -327,7 +327,7 @@ class _Costs extends StatelessWidget {
     final parts = [
       for (final (label, amount) in [
         ('intrants', cost.inputCost),
-        ('équipements', cost.equipmentCost),
+        ('équipement', cost.equipmentCost),
         ('carburant', cost.fuelCost),
         ('main-d’œuvre', cost.laborCost),
         ('autres', cost.otherCost),

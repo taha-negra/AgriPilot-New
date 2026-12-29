@@ -2,6 +2,8 @@ import 'package:agrisense_mobile_clean/services/economic_margin_api.dart';
 import 'package:agrisense_mobile_clean/utils/format_helpers.dart';
 import 'package:agrisense_mobile_clean/widgets/agri_data_table.dart';
 import 'package:agrisense_mobile_clean/widgets/agri_figures.dart';
+import 'package:agrisense_mobile_clean/widgets/agri_panel.dart';
+import 'package:agrisense_mobile_clean/widgets/agri_task_row.dart';
 import 'package:agrisense_mobile_clean/widgets/agri_filter_chips.dart';
 import 'package:agrisense_mobile_clean/widgets/agri_row_menu.dart';
 import 'package:agrisense_mobile_clean/widgets/agri_sheet.dart';
@@ -67,6 +69,53 @@ Widget _table({
 }
 
 void main() {
+  testWidgets('les valeurs d’un panneau restent alignées à droite', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      _phone,
+      const Column(
+        children: [
+          AgriValueRow('Intrants', '40 597,74 MAD'),
+          AgriValueRow('Main-d’œuvre permanente', '37 587,48 MAD'),
+          AgriValueRow(
+            'Adresse',
+            'Plaine du Saïss, route de Meknès, près du grand canal',
+          ),
+        ],
+      ),
+    );
+    double right(String text) => tester.getTopRight(find.text(text)).dx;
+    expect(right('37 587,48 MAD'), right('40 597,74 MAD'));
+    expect(right('37 587,48 MAD'), _phone - 16);
+    expect(tester.getTopLeft(find.text('Main-d’œuvre permanente')).dx, 16);
+    // Une valeur longue ne réduit pas l'intitulé à une lettre par ligne.
+    expect(tester.getSize(find.text('Adresse')).height, lessThan(30));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('une tâche se termine avec le bouton « Fait »', (tester) async {
+    var done = 0;
+    await _pump(
+      tester,
+      _phone,
+      AgriTaskRow(
+        leading: const SizedBox.square(dimension: 40),
+        title: 'Irrigation à la tubérisation',
+        place: 'Parcelle de la Source',
+        when: '29 décembre',
+        onComplete: () => done++,
+        onModify: () {},
+        onCancel: () {},
+      ),
+    );
+    await tester.tap(find.text('Fait'));
+    expect(done, 1);
+    expect(find.byTooltip('Marquer terminée'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final (name, width) in [
     ('téléphone', _phone),
     ('ordinateur', _computer),

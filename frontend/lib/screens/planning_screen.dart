@@ -21,6 +21,8 @@ import '../widgets/agri_snackbar.dart';
 import '../widgets/smart_selection_sheet.dart';
 import 'agricultural_operation_entry_screen.dart';
 import '../utils/format_helpers.dart';
+import '../utils/french_text.dart';
+import '../widgets/agri_row_menu.dart';
 import '../theme/app_spacing.dart';
 import '../widgets/agri_columns.dart';
 import '../widgets/agri_error_state.dart';
@@ -1622,7 +1624,7 @@ class _PlanningCalendarEditorScreenState
       );
       return;
     }
-    final choice = await askPostponeOrRemove(context, operation.title);
+    final choice = await askPostponeOrRemove(context, operation.label);
     if (choice == null) return;
     if (choice == PlannedCancelChoice.postpone) {
       await _postponeOperation(operation);
@@ -1860,7 +1862,7 @@ class _PlanningCalendarEditorScreenState
         for (final operation in operations)
           SmartSelectionOption(
             value: operation,
-            title: operation.title,
+            title: operation.label,
             subtitle: _categoryLabel(operation.category),
             meta: longDate(operation.startDate),
             leading: _CategoryIcon(operation.category),
@@ -1952,7 +1954,7 @@ class _PlanningCalendarEditorScreenState
         final realId = operation.realOperationId;
         return AgriSheet(
           leading: _CategoryIcon(operation.category),
-          title: operation.title,
+          title: operation.label,
           subtitle: _categoryLabel(operation.category),
           trailing: operation.isExecuted
               ? const AgriStatusBadge(
@@ -2457,7 +2459,7 @@ class _PreStartNotice extends StatelessWidget {
     final hidden = summary.operations.length - shown;
     final tasks = [
       for (final operation in summary.operations.take(shown))
-        '${operation.title}, le ${longDate(operation.startDate)}',
+        '${operation.label}, le ${longDate(operation.startDate)}',
       if (hidden > 0) 'et ${countLabel(hidden, 'autre')}',
     ].join('\n');
     if (summary.hasPastOperations) {
@@ -2529,7 +2531,7 @@ class _SavedCalendarOverview extends StatelessWidget {
     return AgriPanel(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
           child: Row(
             children: [
               const Expanded(
@@ -2542,6 +2544,13 @@ class _SavedCalendarOverview extends StatelessWidget {
                 countLabel(operationCount, 'opération'),
                 style: AppTextStyles.bodySmall,
               ),
+              AgriRowMenu([
+                AgriRowAction(
+                  'Supprimer le calendrier',
+                  onDeleteCalendar,
+                  danger: true,
+                ),
+              ]),
             ],
           ),
         ),
@@ -2562,22 +2571,12 @@ class _SavedCalendarOverview extends StatelessWidget {
           ),
         Padding(
           padding: const EdgeInsets.all(16),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              FilledButton(
-                onPressed: deleting ? null : onOpenCalendar,
-                child: const Text('Ouvrir le calendrier'),
-              ),
-              TextButton(
-                onPressed: deleting ? null : onDeleteCalendar,
-                style: TextButton.styleFrom(foregroundColor: AppColors.error),
-                child: Text(
-                  deleting ? 'Suppression…' : 'Supprimer le calendrier',
-                ),
-              ),
-            ],
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: FilledButton(
+              onPressed: deleting ? null : onOpenCalendar,
+              child: Text(deleting ? 'Suppression…' : 'Ouvrir le calendrier'),
+            ),
           ),
         ),
       ],
@@ -2627,8 +2626,8 @@ class _NextOperationInline extends StatelessWidget {
               const SizedBox(height: 3),
               Text(
                 active
-                    ? '${operation.title}, ${_operationWindowStatusLabel(window)}'
-                    : '${operation.title}, le ${longDate(operation.startDate)}',
+                    ? '${operation.label}, ${_operationWindowStatusLabel(window)}'
+                    : '${operation.label}, le ${longDate(operation.startDate)}',
                 style: AppTextStyles.titleLarge,
               ),
             ],
@@ -2733,7 +2732,7 @@ class _ActiveOperationWindowCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(operation.title, style: AppTextStyles.titleLarge),
+          Text(operation.label, style: AppTextStyles.titleLarge),
           const SizedBox(height: 2),
           Text(
             window == null
@@ -3011,7 +3010,7 @@ class _NextOperationCard extends StatelessWidget {
                       isLate ? 'Dernière tâche prévue' : 'Prochaine tâche',
                       style: AppTextStyles.bodySmall,
                     ),
-                    Text(operation.title, style: AppTextStyles.titleLarge),
+                    Text(operation.label, style: AppTextStyles.titleLarge),
                     const SizedBox(height: 2),
                     Text(
                       'Prévue le ${longDate(operation.startDate)}',
@@ -3811,6 +3810,9 @@ class _PlanningOperation {
 
   final String id;
   final String title;
+
+  /// Titre à afficher ; [title] repart au serveur tel quel.
+  String get label => withAccents(title);
   final DateTime startDate;
   final DateTime? endDate;
   final String intervalLabel;
@@ -5175,7 +5177,7 @@ PlannedTask _plannedTask(_PlanningOperation operation) {
   final hasWindow = window != null && !window.isSingleDay;
   return PlannedTask(
     id: operation.id,
-    title: operation.title,
+    title: operation.label,
     category: _categoryLabel(operation.category),
     icon: _iconForOperationAdvisory(
       advisoryForOperationCode(operation.operationCode),

@@ -6,6 +6,7 @@ import 'api_client.dart';
 import 'auth_api.dart';
 
 import '../utils/format_helpers.dart';
+import '../utils/french_text.dart';
 
 enum StockCategory {
   fertilizer('fertilisant', 'Fertilisants'),
@@ -397,6 +398,8 @@ class IntrantStockMovement {
     this.lot,
     this.conditionnement,
     this.expirationDate,
+    this.operation,
+    this.parcel,
   });
 
   final String id;
@@ -412,18 +415,47 @@ class IntrantStockMovement {
   final String? conditionnement;
   final DateTime? expirationDate;
 
+  /// Travail qui a utilisé l'article, et la parcelle où il a eu lieu.
+  final String? operation;
+  final String? parcel;
+
+  /// Une opération supprimée rend au stock ce qu'elle avait pris.
+  bool get _isReturned => type.toLowerCase().contains('annulation');
+
   bool get isPositive {
     final normalized = type.toLowerCase();
-    return normalized.contains('entree') || normalized.contains('ajustement');
+    return normalized.contains('entree') ||
+        normalized.contains('ajustement') ||
+        _isReturned;
   }
+
+  /// D'où vient l'article, ou à quoi il a servi. Les notes écrites par le
+  /// serveur lui-même n'apprennent rien.
+  String? get origin {
+    final parts = [
+      if (supplier != null)
+        supplier!
+      else if (operation != null) ...[
+        operation!,
+        ?parcel,
+      ] else if (note != null && !_automaticNote.hasMatch(note!))
+        note!,
+      ?conditionnement,
+      if (lot != null) 'lot $lot',
+    ];
+    return parts.isEmpty ? null : withAccents(parts.join(', '));
+  }
+
+  static final _automaticNote = RegExp('automatique|reconstruit');
 
   String get typeLabel {
     final normalized = type.toLowerCase();
+    if (_isReturned) return 'Retour en stock';
     if (normalized.contains('utilisation')) return 'Utilisation';
     if (normalized.contains('perte')) return 'Perte';
     if (normalized.contains('transfert')) return 'Transfert';
     if (normalized.contains('ajustement')) return 'Ajustement';
-    if (normalized.contains('sortie')) return 'Sortie';
+    if (normalized.contains('sortie')) return 'Utilisation';
     return 'Achat';
   }
 
@@ -443,6 +475,8 @@ class IntrantStockMovement {
       lot: _nullableText(json['lot']),
       conditionnement: _nullableText(json['conditionnement']),
       expirationDate: _dateValue(json['date_expiration']),
+      operation: _nullableText(json['nom_operation']),
+      parcel: _nullableText(json['nom_parcelle']),
     );
   }
 }

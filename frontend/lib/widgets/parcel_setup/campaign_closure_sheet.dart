@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../../utils/format_helpers.dart';
 import '../../utils/french_text.dart';
@@ -71,15 +72,20 @@ class _CampaignClosureSheetState extends State<CampaignClosureSheet> {
         ),
         AgriPanel(
           children: [
-            AgriValueRow('Marge actuelle', formatMoney(margin), strong: true),
+            AgriValueRow(
+              'Marge brute actuelle',
+              formatMoney(margin, decimals: 0),
+              strong: true,
+              valueColor: margin < 0 ? AppColors.error : null,
+            ),
             AgriValueRow('Opérations réalisées', count('operationsRealisees')),
             AgriValueRow('Opérations prévues', count('operationsPlanifiees')),
             AgriValueRow('Ventes', count('ventesEnregistrees')),
           ],
         ),
         if (warnings.isNotEmpty)
-          AgriNotice(
-            warnings.join('\n'),
+          AgriNotice.points(
+            warnings,
             title: 'À vérifier avant de clôturer',
             tone: AgriNoticeTone.warning,
           ),

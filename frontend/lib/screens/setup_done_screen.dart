@@ -65,7 +65,6 @@ class SetupDoneScreen extends StatelessWidget {
         ),
         const SizedBox(height: 22),
         FilledButton(
-          autofocus: true,
           onPressed: () => _enter(context),
           style: FilledButton.styleFrom(
             backgroundColor: AppColors.white,

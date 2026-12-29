@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../utils/french_text.dart';
+
 import 'api_client.dart';
 import 'auth_api.dart';
 
@@ -288,9 +290,11 @@ class OperationCost {
     return OperationCost(
       id: int.tryParse('${json['id_operation'] ?? ''}') ?? 0,
       date: _text(json['date_operation'], ''),
-      name: _text(
-        json['type_operation'] ?? json['categorie_operation'],
-        'Opération',
+      name: withAccents(
+        _text(
+          json['type_operation'] ?? json['categorie_operation'],
+          'Opération',
+        ),
       ),
       parcelName: _optionalText(json['nom_parcelle']),
       laborCost: labor,

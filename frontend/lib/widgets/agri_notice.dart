@@ -15,10 +15,20 @@ class AgriNotice extends StatelessWidget {
     this.title,
     this.tone = AgriNoticeTone.info,
     this.action,
-  });
+  }) : points = const [];
+
+  /// Plusieurs messages, un par ligne.
+  const AgriNotice.points(
+    this.points, {
+    super.key,
+    this.title,
+    this.tone = AgriNoticeTone.info,
+    this.action,
+  }) : text = '';
 
   final String? title;
   final String text;
+  final List<String> points;
   final AgriNoticeTone tone;
 
   /// Bouton placé sous le texte.
@@ -26,6 +36,10 @@ class AgriNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final style = AppTextStyles.bodyMedium.copyWith(
+      color: AppColors.text,
+      height: 1.4,
+    );
     final (icon, color, background) = switch (tone) {
       AgriNoticeTone.info => (
         Icons.info_outline,
@@ -67,13 +81,15 @@ class AgriNotice extends StatelessWidget {
               children: [
                 if (title != null)
                   Text(title!, style: AppTextStyles.titleMedium),
-                Text(
-                  text,
-                  style: AppTextStyles.bodyMedium.copyWith(
-                    color: AppColors.text,
-                    height: 1.4,
+                if (text.isNotEmpty) Text(text, style: style),
+                for (final point in points)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ExcludeSemantics(child: Text('•  ', style: style)),
+                      Expanded(child: Text(point, style: style)),
+                    ],
                   ),
-                ),
                 ?action,
               ],
             ),

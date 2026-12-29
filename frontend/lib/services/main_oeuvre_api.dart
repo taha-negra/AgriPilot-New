@@ -177,8 +177,8 @@ class WorkforcePerson {
 
   String get fullName {
     final parts = [
-      name,
       firstName,
+      name,
     ].whereType<String>().where((e) => e.isNotEmpty);
     return parts.join(' ').trim();
   }

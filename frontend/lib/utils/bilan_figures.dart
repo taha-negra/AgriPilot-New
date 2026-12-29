@@ -16,7 +16,7 @@ String bilanPeriod(EconomicFinalBilan bilan) {
   ].join(' ');
 }
 
-/// Ventes, charges et marge : intitulé, montant, précision.
+/// Recettes, charges et marge : intitulé, montant, précision.
 List<({String label, double amount, String? note})> bilanResult(
   EconomicFinalBilan bilan,
 ) {
@@ -26,7 +26,7 @@ List<({String label, double amount, String? note})> bilanResult(
   final surface = bilan.surface ?? 0;
   return [
     (
-      label: 'Ventes',
+      label: 'Recettes',
       amount: summary.revenue,
       note: countLabel(summary.salesCount, 'vente'),
     ),

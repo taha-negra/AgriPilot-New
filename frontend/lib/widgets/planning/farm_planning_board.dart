@@ -237,7 +237,7 @@ class _FarmPlanningBoardState extends State<FarmPlanningBoard> {
         title: item.task.title,
         place: item.parcel,
         when: taskDate(item.task.day),
-        status: item.task.status,
+        status: isDone ? null : item.task.status,
         onOpen: () => widget.onOpen(item),
         onComplete: isDone ? null : () => widget.onRealize(item),
         onModify: isDone ? null : () => widget.onModify(item),

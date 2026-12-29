@@ -5,6 +5,8 @@ import 'package:http/http.dart' as http;
 import 'api_client.dart';
 import 'auth_api.dart';
 
+import '../utils/french_text.dart';
+
 class EconomicMarginApi {
   EconomicMarginApi({http.Client? client}) : _client = client ?? ApiClient();
 
@@ -727,7 +729,7 @@ class EconomicMarginCostDetail {
   factory EconomicMarginCostDetail.fromJson(Map<String, dynamic> json) {
     return EconomicMarginCostDetail(
       date: _optionalText(json['date']),
-      operation: _text(json['operation'], 'Opération'),
+      operation: withAccents(_text(json['operation'], 'Opération')),
       inputCost: _asDouble(json['coutIntrants']),
       equipmentCost: _asDouble(json['coutEquipements']),
       fuelCost: _asDouble(json['coutCarburant']),

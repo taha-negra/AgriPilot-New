@@ -71,7 +71,10 @@ const _accentedWords = <String, String>{
   'verifiez': 'vérifiez',
 };
 
-/// Rend ses accents à un texte affiché, sans toucher à la valeur enregistrée.
+final _straightApostrophe = RegExp(r"(?<=[A-Za-zÀ-ÿ])'(?=[A-Za-zÀ-ÿœŒ])");
+
+/// Rend ses accents et ses apostrophes à un texte affiché, sans toucher à la
+/// valeur enregistrée.
 ///
 /// « Ouvrier recolte mecanisee » devient « Ouvrier récolte mécanisée ».
 String withAccents(String text) {
@@ -86,6 +89,7 @@ String withAccents(String text) {
             : accented;
       })
       .replaceAll('Engrais phosphates', 'Engrais phosphatés')
+      .replaceAll(_straightApostrophe, '’')
       .replaceAll(' · ', ', ')
       .replaceAll('goutte-a-goutte', 'goutte-à-goutte');
 }

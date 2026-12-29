@@ -17,7 +17,10 @@ import '../widgets/parcel_setup/outline_panel.dart';
 import '../widgets/parcel_setup/parcel_form.dart';
 import '../widgets/parcel_setup/setup_layout.dart';
 import '../widgets/parcel_setup/setup_map.dart';
+import 'cost_details_screen.dart';
 import 'final_campaign_bilan_screen.dart';
+import 'margins_screen.dart';
+import 'planning_screen.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/agri_panel.dart';
@@ -42,6 +45,7 @@ class ParcelDetailsScreen extends StatefulWidget {
     required this.exploitation,
     required this.parcel,
     this.neighbours = const [],
+    this.nextTask,
     this.api,
     this.locate,
     this.tileLayers,
@@ -53,6 +57,9 @@ class ParcelDetailsScreen extends StatefulWidget {
 
   /// Les autres parcelles, montrées autour de celle-ci.
   final List<FarmParcel> neighbours;
+
+  /// Prochain travail prévu et sa date, si la page précédente les connaît.
+  final String? nextTask;
 
   final ParcelleApi? api;
   final Locate? locate;
@@ -78,6 +85,7 @@ class _ParcelDetailsScreenState extends State<ParcelDetailsScreen> {
 
   /// Une campagne a changé : la page précédente doit se recharger.
   bool _hasSavedChange = false;
+  late String? _nextTask = widget.nextTask;
   String? _failure;
 
   bool get _isChanged => _form.isChanged || _draft.canUndo;
@@ -159,6 +167,8 @@ class _ParcelDetailsScreenState extends State<ParcelDetailsScreen> {
     final answers = _form.submit();
     if (answers == null) return;
     if (!_draft.isValid) return _setTracing(true);
+    // Rien à enregistrer : inutile de demander confirmation.
+    if (!_isChanged) return Navigator.of(context).pop(_hasSavedChange);
     if (!await _confirmClosedCampaignModification() || !mounted) return;
 
     FocusScope.of(context).unfocus();
@@ -409,6 +419,40 @@ class _ParcelDetailsScreenState extends State<ParcelDetailsScreen> {
     });
   }
 
+  Future<void> _openPage(Widget page) =>
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+
+  Future<void> _openPlanning() async {
+    await _openPage(
+      PlanningScreen(
+        user: widget.user,
+        exploitation: widget.exploitation,
+        initialParcelId: _parcel.backendId,
+      ),
+    );
+    if (!mounted) return;
+    // Le travail annoncé a pu être fait ou déplacé entre-temps.
+    setState(() => _nextTask = null);
+  }
+
+  void _openCosts() => _openPage(
+    CostDetailsScreen(
+      user: widget.user,
+      exploitation: widget.exploitation,
+      parcel: _parcel,
+      availableParcels: [_parcel],
+    ),
+  );
+
+  void _openMargin() => _openPage(
+    MarginsScreen(
+      user: widget.user,
+      exploitation: widget.exploitation,
+      parcel: _parcel,
+      availableParcels: [_parcel],
+    ),
+  );
+
   void _openPastBilan(ParcelCampaign campaign) => Navigator.of(context).push(
     MaterialPageRoute(
       builder: (_) => FinalCampaignBilanScreen(
@@ -486,6 +530,37 @@ class _ParcelDetailsScreenState extends State<ParcelDetailsScreen> {
     );
   }
 
+  /// Ce qu'on vient voir le plus souvent sur une parcelle.
+  Widget _followUp() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const AgriPanelTitle('Suivi'),
+      AgriPanel(
+        dividerIndent: AgriMenuRow.textIndent,
+        children: [
+          AgriMenuRow(
+            icon: Icons.event_note_outlined,
+            title: 'Travaux',
+            subtitle: _nextTask ?? 'Prévus et terminés sur cette parcelle',
+            onTap: _openPlanning,
+          ),
+          AgriMenuRow(
+            icon: Icons.receipt_long_outlined,
+            title: 'Coûts',
+            subtitle: 'Ce que chaque opération a coûté',
+            onTap: _openCosts,
+          ),
+          AgriMenuRow(
+            icon: Icons.trending_up_outlined,
+            title: 'Marge',
+            subtitle: 'Recettes, charges et résultat',
+            onTap: _openMargin,
+          ),
+        ],
+      ),
+    ],
+  );
+
   Widget _campaignPanel() => _CampaignStatusPanel(
     parcel: _parcel,
     busy: _isBusy,
@@ -526,6 +601,11 @@ class _ParcelDetailsScreenState extends State<ParcelDetailsScreen> {
                 if (_parcel.isCampaignClosed) ...[
                   _campaignPanel(),
                   const SizedBox(height: 28),
+                ],
+                if (_parcel.backendId != null) ...[
+                  _followUp(),
+                  const SizedBox(height: 28),
+                  const AgriPanelTitle('Informations'),
                 ],
                 ParcelForm(controller: _form),
                 if (_parcel.parcelleCultureId != null &&

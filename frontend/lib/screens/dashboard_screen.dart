@@ -212,7 +212,7 @@ class _DashboardScreenState extends State<DashboardScreen> with LiveServerData {
                           _ResponsivePair(
                             first: _DashboardSection(
                               title: 'À faire',
-                              actionLabel: 'Ouvrir le planning',
+                              actionLabel: 'Planification',
                               onAction: _openPlanning,
                               rows: _operationRows(summary.operations),
                             ),
@@ -746,7 +746,7 @@ List<Widget> _resourceRows(
       child: Builder(
         builder: (context) => AppSpacing.isPhone(context)
             ? _ActionGrid([
-                _SmallAction(label: 'Équipements', onTap: onEquipment),
+                _SmallAction(label: 'Équipement', onTap: onEquipment),
                 _SmallAction(label: 'Opérations', onTap: onWorkforce),
               ])
             : Wrap(

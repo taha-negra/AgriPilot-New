@@ -16,6 +16,7 @@ const _space = '\u00a0';
 /// Exemples :
 ///   formatNumber(1234.5)            -> "1 234,5"
 ///   formatNumber(1234.5, decimals: 2) -> "1 234,50"
+///   formatNumber(-1234, decimals: 0)  -> "−1 234"
 ///   formatNumber(null)              -> "--"
 String formatNumber(num? value, {int decimals = 1}) {
   if (value == null) return '--';
@@ -23,12 +24,14 @@ String formatNumber(num? value, {int decimals = 1}) {
   final fixed = decimals < 0
       ? value.toString()
       : value.toStringAsFixed(decimals);
-  final parts = fixed.split('.');
+  // Un vrai signe moins, et aucun devant un zéro arrondi.
+  final isNegative = fixed.startsWith('-') && fixed.contains(RegExp('[1-9]'));
+  final parts = fixed.replaceFirst('-', '').split('.');
   final intPart = parts[0];
   // Insere une espace tous les 3 chiffres en partant de la droite.
-  final buffer = StringBuffer();
+  final buffer = StringBuffer(isNegative ? '−' : '');
   for (var i = 0; i < intPart.length; i++) {
-    if (i > 0 && (intPart.length - i) % 3 == 0 && intPart[i - 1] != '-') {
+    if (i > 0 && (intPart.length - i) % 3 == 0) {
       buffer.write(_space);
     }
     buffer.write(intPart[i]);

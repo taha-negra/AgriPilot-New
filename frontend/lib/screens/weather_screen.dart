@@ -24,6 +24,7 @@ import '../widgets/weather/weather_format.dart';
 import '../widgets/weather/weather_group_title.dart';
 import '../theme/app_fonts.dart';
 import '../utils/format_helpers.dart';
+import '../utils/sky_label.dart';
 import '../widgets/agri_app_bar.dart';
 import '../widgets/agri_panel.dart';
 import '../widgets/live_server_data.dart';
@@ -360,6 +361,8 @@ class _TodayForecastCard extends StatelessWidget {
                   );
                   return ListView.separated(
                     scrollDirection: Axis.horizontal,
+                    // Les heures défilent jusqu'au bord de la carte.
+                    clipBehavior: Clip.none,
                     itemCount: count,
                     separatorBuilder: (_, _) => const SizedBox(width: gap),
                     itemBuilder: (context, index) {
@@ -404,7 +407,7 @@ class _CurrentSituationBanner extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  _weatherSituation(
+                  skyLabel(
                     current.code,
                     dateTime: current.measuredAt,
                     isDay: current.isDay,
@@ -525,8 +528,6 @@ class _WeatherAlertTile extends StatelessWidget {
               children: [
                 Text(
                   alert.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: AppColors.text,
                     fontSize: 14,
@@ -537,8 +538,6 @@ class _WeatherAlertTile extends StatelessWidget {
                   const SizedBox(height: 3),
                   Text(
                     alert.description,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       color: AppColors.muted,
                       fontSize: 12,
@@ -551,8 +550,6 @@ class _WeatherAlertTile extends StatelessWidget {
                   const SizedBox(height: 5),
                   Text(
                     alert.agriculturalAdvice,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       color: AppColors.primaryDark,
                       fontSize: 13,
@@ -883,11 +880,7 @@ class _HourTile extends StatelessWidget {
             compact: true,
           ),
           Text(
-            _weatherSituation(
-              row.code,
-              dateTime: row.dateTime,
-              isDay: row.isDay,
-            ),
+            skyLabel(row.code, dateTime: row.dateTime, isDay: row.isDay),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
@@ -936,7 +929,7 @@ class _DayForecastRow extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  _weatherSituation(day.code),
+                  skyLabel(day.code),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -985,10 +978,7 @@ class _ForecastDayButton extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(dayLabel(day.date), style: AppTextStyles.titleMedium),
-                  Text(
-                    _weatherSituation(day.code),
-                    style: AppTextStyles.bodySmall,
-                  ),
+                  Text(skyLabel(day.code), style: AppTextStyles.bodySmall),
                 ],
               ),
             ),
@@ -1111,11 +1101,7 @@ class _ForecastHourRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  _weatherSituation(
-                    row.code,
-                    dateTime: row.dateTime,
-                    isDay: row.isDay,
-                  ),
+                  skyLabel(row.code, dateTime: row.dateTime, isDay: row.isDay),
                   style: AppTextStyles.titleSmall,
                 ),
                 if (details.isNotEmpty)
@@ -1256,24 +1242,6 @@ class _TodayDetails {
   final num? humidity;
 }
 
-String _weatherSituation(int? code, {DateTime? dateTime, bool? isDay}) {
-  if (code == null) return 'Situation indisponible';
-  final daylight = _isDayWeather(dateTime, isDay);
-  if (code == 0) return daylight ? 'Ensoleillé' : 'Nuit claire';
-  if ([1, 2].contains(code)) {
-    return daylight ? 'Peu nuageux' : 'Nuit peu nuageuse';
-  }
-  if (code == 3) return 'Nuageux';
-  if ([45, 48].contains(code)) return 'Brouillard';
-  if ([51, 53, 55, 56, 57].contains(code)) return 'Bruine';
-  if ([61, 63, 65, 66, 67, 80, 81, 82].contains(code)) {
-    return 'Précipitations';
-  }
-  if ([71, 73, 75, 77, 85, 86].contains(code)) return 'Neige';
-  if ([95, 96, 99].contains(code)) return 'Orage';
-  return 'Nuageux';
-}
-
 Color _alertColor(WeatherAlert alert) {
   if (alert.isDanger) return AppColors.error;
   if (alert.isWarning) return AppColors.warning;
@@ -1290,13 +1258,6 @@ IconData _alertIcon(WeatherAlert alert) {
   }
   if (type.contains('sanitaire')) return Icons.health_and_safety_outlined;
   return Icons.warning_amber_rounded;
-}
-
-bool _isDayWeather(DateTime? dateTime, bool? explicitIsDay) {
-  if (explicitIsDay != null) return explicitIsDay;
-  final localDate = dateTime?.toLocal();
-  if (localDate == null) return true;
-  return localDate.hour >= 6 && localDate.hour < 20;
 }
 
 bool? _daylightValue(dynamic value) {

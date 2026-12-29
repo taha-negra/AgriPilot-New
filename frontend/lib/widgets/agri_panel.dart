@@ -90,7 +90,8 @@ class AgriMenuRow extends StatelessWidget {
 
 /// Ligne d'un [AgriPanel] : intitulé à gauche, valeur à droite.
 ///
-/// Si les deux ne tiennent pas côte à côte, la valeur passe dessous.
+/// Si les deux ne tiennent pas côte à côte, l'intitulé passe sur deux lignes et
+/// la valeur reste à droite, alignée avec les autres.
 class AgriValueRow extends StatelessWidget {
   const AgriValueRow(
     this.label,
@@ -111,24 +112,38 @@ class AgriValueRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 16,
-        children: [
-          Text(
-            label,
-            style: strong
-                ? AppTextStyles.titleMedium
-                : AppTextStyles.bodyMedium,
+      child: Table(
+        columnWidths: {
+          0: const FlexColumnWidth(),
+          // L'intitulé garde sa place, mais un montant ne se coupe jamais.
+          1: MinColumnWidth(
+            const IntrinsicColumnWidth(),
+            FractionColumnWidth(value.contains(' ') ? 0.6 : 0.8),
           ),
-          Text(
-            value,
-            style:
-                (strong
-                        ? AppTextStyles.figure.copyWith(fontSize: 18)
-                        : AppTextStyles.titleSmall)
-                    .copyWith(color: valueColor),
+        },
+        defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+        children: [
+          TableRow(
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(right: 16),
+                child: Text(
+                  label,
+                  style: strong
+                      ? AppTextStyles.titleMedium
+                      : AppTextStyles.bodyMedium,
+                ),
+              ),
+              Text(
+                value,
+                textAlign: TextAlign.end,
+                style:
+                    (strong
+                            ? AppTextStyles.figure.copyWith(fontSize: 18)
+                            : AppTextStyles.titleSmall)
+                        .copyWith(color: valueColor),
+              ),
+            ],
           ),
         ],
       ),

@@ -219,7 +219,7 @@ class AgriSheet extends StatelessWidget {
               ),
               child: Padding(
                 padding: EdgeInsets.fromLTRB(side, 14, side, 16),
-                child: _buildActions(),
+                child: _buildActions(context),
               ),
             ),
         ],
@@ -299,14 +299,18 @@ class AgriSheet extends StatelessWidget {
     );
   }
 
-  Widget _buildActions() {
+  Widget _buildActions(BuildContext context) {
     final action = this.action;
     Widget row(List<Widget> buttons) => Row(
       spacing: 10,
       children: [for (final button in buttons) Expanded(child: button)],
     );
     if (action == null) return row(others);
-    if (others.length < 2) return row([...others, action]);
+    // Texte agrandi : côte à côte, les mots seraient coupés.
+    final largeText = MediaQuery.textScalerOf(context).scale(10) > 11.5;
+    if (others.isEmpty || (others.length < 2 && !largeText)) {
+      return row([...others, action]);
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
