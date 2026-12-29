@@ -8,6 +8,7 @@ import {
   Put,
 } from "@nestjs/common";
 import { ApiBody, ApiTags } from "@nestjs/swagger";
+import { OwnedList, RequireOwned } from "../common/auth/access.decorators";
 import { CreateOperationEquipementDto } from "./dto/create-operation-equipement.dto";
 import { UpdateOperationEquipementDto } from "./dto/update-operation-equipement.dto";
 import { OperationEquipementService } from "./operation-equipement.service";
@@ -20,12 +21,14 @@ export class OperationEquipementController {
   ) {}
 
   @Post()
+  @RequireOwned("body", "id_operation")
   @ApiBody({ type: CreateOperationEquipementDto })
   create(@Body() dto: CreateOperationEquipementDto) {
     return this.operationEquipementService.create(dto);
   }
 
   @Get()
+  @OwnedList("operation", "id_operation")
   findAll() {
     return this.operationEquipementService.findAll();
   }

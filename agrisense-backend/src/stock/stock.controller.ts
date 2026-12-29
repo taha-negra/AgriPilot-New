@@ -9,6 +9,13 @@ import {
   Put,
 } from "@nestjs/common";
 import { ApiBody, ApiTags } from "@nestjs/swagger";
+import {
+  AdminOnly,
+  OwnedList,
+  OwnedParams,
+  RequireOwned,
+  SharedData,
+} from "../common/auth/access.decorators";
 import { CreateIntrantPurchaseDto } from "./dto/create-intrant-purchase.dto";
 import { CreateStockDto } from "./dto/create-stock.dto";
 import { UpdateStockDto } from "./dto/update-stock.dto";
@@ -16,31 +23,37 @@ import { StockService } from "./stock.service";
 
 @ApiTags("stocks")
 @Controller("stocks")
+@OwnedParams({ id: "stock" })
 export class StockController {
   constructor(private readonly stockService: StockService) {}
 
   @Post()
+  @RequireOwned("body", "id_exploitation")
   @ApiBody({ type: CreateStockDto })
   create(@Body() dto: CreateStockDto) {
     return this.stockService.create(dto);
   }
 
   @Get()
+  @OwnedList("exploitation", "id_exploitation")
   findAll() {
     return this.stockService.findAll();
   }
 
   @Get("alertes")
+  @OwnedList("exploitation", "id_exploitation")
   findAlertes() {
     return this.stockService.findAlertes();
   }
 
   @Get("fertilisants/references")
+  @SharedData()
   findFertilizerReferences() {
     return this.stockService.findFertilizerReferences();
   }
 
   @Get("fertilisants/references/grouped")
+  @SharedData()
   findFertilizerReferencesGrouped() {
     return this.stockService.findFertilizerReferencesGrouped();
   }
@@ -104,36 +117,42 @@ export class StockController {
   }
 
   @Post("intrants/achat")
+  @RequireOwned("body", "id_exploitation")
   @ApiBody({ type: CreateIntrantPurchaseDto })
   createIntrantPurchase(@Body() dto: CreateIntrantPurchaseDto) {
     return this.stockService.createIntrantPurchase(dto);
   }
 
   @Post("achats/fertilisant")
+  @RequireOwned("body", "id_exploitation")
   @ApiBody({ type: CreateIntrantPurchaseDto })
   createFertilizerPurchase(@Body() dto: CreateIntrantPurchaseDto) {
     return this.stockService.createPurchaseForCategory("fertilisant", dto);
   }
 
   @Post("achats/produit-phyto")
+  @RequireOwned("body", "id_exploitation")
   @ApiBody({ type: CreateIntrantPurchaseDto })
   createPhytoPurchase(@Body() dto: CreateIntrantPurchaseDto) {
     return this.stockService.createPurchaseForCategory("produit_phyto", dto);
   }
 
   @Post("achats/semence-plant")
+  @RequireOwned("body", "id_exploitation")
   @ApiBody({ type: CreateIntrantPurchaseDto })
   createSeedPurchase(@Body() dto: CreateIntrantPurchaseDto) {
     return this.stockService.createPurchaseForCategory("semence", dto);
   }
 
   @Post("achats/carburant")
+  @RequireOwned("body", "id_exploitation")
   @ApiBody({ type: CreateIntrantPurchaseDto })
   createFuelPurchase(@Body() dto: CreateIntrantPurchaseDto) {
     return this.stockService.createPurchaseForCategory("carburant", dto);
   }
 
   @Post("achats/autre")
+  @RequireOwned("body", "id_exploitation")
   @ApiBody({ type: CreateIntrantPurchaseDto })
   createOtherPurchase(@Body() dto: CreateIntrantPurchaseDto) {
     return this.stockService.createPurchaseForCategory("autre", dto);
@@ -150,6 +169,7 @@ export class StockController {
   }
 
   @Post("intrants/demo")
+  @AdminOnly()
   seedDemoDataForAllExploitations() {
     return this.stockService.seedDemoDataForAllExploitations();
   }

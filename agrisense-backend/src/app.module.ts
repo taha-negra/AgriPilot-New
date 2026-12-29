@@ -5,6 +5,8 @@ import { TypeOrmModule } from "@nestjs/typeorm";
 import { envValidationSchema } from "./config/env.validation";
 import { AppController } from "./app.controller";
 import { AppService } from "./app.service";
+import { AccessControlModule } from "./common/auth/access-control.module";
+import { readDateColumnsAsText } from "./common/utils/date-columns";
 import { ExploitantModule } from "./exploitant/exploitant.module";
 import { ExploitationModule } from "./exploitation/exploitation.module";
 import { ParcelleModule } from "./parcelle/parcelle.module";
@@ -36,6 +38,17 @@ import { GeoModule } from "./geo/geo.module";
 import { SensorApiSourceModule } from "./sensor-api-source/sensor-api-source.module";
 import { PdgSensorsModule } from "./pdg-sensors/pdg-sensors.module";
 
+/**
+ * Garde les connexions ouvertes deux minutes au lieu de dix secondes : en ouvrir
+ * une vers la base distante coute plus d'une demi-seconde a chaque clic. Elles se
+ * ferment ensuite, pour que la base puisse se mettre en veille.
+ */
+const OPEN_CONNECTIONS = {
+  max: 10,
+  idleTimeoutMillis: 2 * 60 * 1000,
+  keepAlive: true,
+};
+
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -46,6 +59,7 @@ import { PdgSensorsModule } from "./pdg-sensors/pdg-sensors.module";
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => {
+        readDateColumnsAsText();
         const logger = new Logger("DatabaseConfig");
         const databaseUrl = config.get<string>("DATABASE_URL")?.trim();
         const dbSsl = config.get<boolean>("DB_SSL") === true;
@@ -64,6 +78,7 @@ import { PdgSensorsModule } from "./pdg-sensors/pdg-sensors.module";
               : false,
             synchronize: false,
             autoLoadEntities: false,
+            extra: OPEN_CONNECTIONS,
           };
         }
 
@@ -85,10 +100,12 @@ import { PdgSensorsModule } from "./pdg-sensors/pdg-sensors.module";
           database: config.get<string>("DB_DATABASE"),
           synchronize: false,
           autoLoadEntities: false,
+          extra: OPEN_CONNECTIONS,
         };
       },
     }),
     ScheduleModule.forRoot(),
+    AccessControlModule,
     ExploitantModule,
     ExploitationModule,
     ParcelleModule,

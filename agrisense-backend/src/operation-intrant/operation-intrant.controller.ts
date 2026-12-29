@@ -9,24 +9,32 @@ import {
   Put,
 } from "@nestjs/common";
 import { ApiBody, ApiTags } from "@nestjs/swagger";
+import {
+  OwnedList,
+  OwnedParams,
+  RequireOwned,
+} from "../common/auth/access.decorators";
 import { CreateOperationIntrantDto } from "./dto/create-operation-intrant.dto";
 import { UpdateOperationIntrantDto } from "./dto/update-operation-intrant.dto";
 import { OperationIntrantService } from "./operation-intrant.service";
 
 @ApiTags("operation-intrant")
 @Controller("operation-intrant")
+@OwnedParams({ id: "operationIntrant" })
 export class OperationIntrantController {
   constructor(
     private readonly operationIntrantService: OperationIntrantService,
   ) {}
 
   @Post()
+  @RequireOwned("body", "id_operation")
   @ApiBody({ type: CreateOperationIntrantDto })
   create(@Body() dto: CreateOperationIntrantDto) {
     return this.operationIntrantService.create(dto);
   }
 
   @Get()
+  @OwnedList("operation", "id_operation")
   findAll() {
     return this.operationIntrantService.findAll();
   }

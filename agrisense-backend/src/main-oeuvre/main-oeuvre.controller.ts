@@ -9,6 +9,11 @@ import {
   Query,
 } from "@nestjs/common";
 import { ApiBody, ApiTags } from "@nestjs/swagger";
+import {
+  IgnoreOwnedFields,
+  OwnedList,
+  RequireOwned,
+} from "../common/auth/access.decorators";
 import { CreateMainOeuvreDto } from "./dto/create-main-oeuvre.dto";
 import { UpdateMainOeuvreDto } from "./dto/update-main-oeuvre.dto";
 import { MainOeuvreService } from "./main-oeuvre.service";
@@ -19,12 +24,15 @@ export class MainOeuvreController {
   constructor(private readonly mainOeuvreService: MainOeuvreService) {}
 
   @Post()
+  @RequireOwned("body", "id_exploitation")
+  @IgnoreOwnedFields("cin")
   @ApiBody({ type: CreateMainOeuvreDto })
   create(@Body() dto: CreateMainOeuvreDto) {
     return this.mainOeuvreService.create(dto);
   }
 
   @Get()
+  @OwnedList("exploitation", "id_exploitation")
   findAll(
     @Query("type") type?: string,
     @Query("id_exploitation") idExploitation?: string,

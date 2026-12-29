@@ -6,14 +6,17 @@ import {
   Query,
 } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
+import { OwnedList, OwnedParams } from "../common/auth/access.decorators";
 import { LotRecolteService } from "./lot-recolte.service";
 
 @ApiTags("lots-recolte")
 @Controller("lots-recolte")
+@OwnedParams({ id: "lotRecolte" })
 export class LotRecolteController {
   constructor(private readonly lotRecolteService: LotRecolteService) {}
 
   @Get()
+  @OwnedList("exploitation", "id_exploitation")
   findAll(
     @Query("statut") statut?: string,
     @Query("id_exploitation") idExploitation?: string,

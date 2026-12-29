@@ -1,9 +1,12 @@
 import { Controller, Get, Query } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
+import { countryCode } from "../common/utils/country";
+import { SharedData } from "../common/auth/access.decorators";
 import { GeoService } from "./geo.service";
 
 @ApiTags("geo")
 @Controller("geo")
+@SharedData()
 export class GeoController {
   constructor(private readonly geoService: GeoService) {}
 
@@ -13,11 +16,13 @@ export class GeoController {
     @Query("lat") latitude?: string,
     @Query("lon") longitude?: string,
     @Query("limit") limit?: string,
+    @Query("pays") country?: string,
   ) {
     return this.geoService.searchPlaces(query, {
       latitude: this.toOptionalNumber(latitude),
       longitude: this.toOptionalNumber(longitude),
       limit: this.toOptionalNumber(limit),
+      country: countryCode(country),
     });
   }
 

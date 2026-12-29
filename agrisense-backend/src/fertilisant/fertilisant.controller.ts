@@ -9,22 +9,30 @@ import {
   Put,
 } from "@nestjs/common";
 import { ApiBody, ApiTags } from "@nestjs/swagger";
+import {
+  OwnedList,
+  OwnedParams,
+  RequireOwned,
+} from "../common/auth/access.decorators";
 import { CreateFertilisantDto } from "./dto/create-fertilisant.dto";
 import { UpdateFertilisantDto } from "./dto/update-fertilisant.dto";
 import { FertilisantService } from "./fertilisant.service";
 
 @ApiTags("fertilisants")
 @Controller("fertilisants")
+@OwnedParams({ id: "fertilisant" })
 export class FertilisantController {
   constructor(private readonly fertilisantService: FertilisantService) {}
 
   @Post()
+  @RequireOwned("body", "id_stock")
   @ApiBody({ type: CreateFertilisantDto })
   create(@Body() dto: CreateFertilisantDto) {
     return this.fertilisantService.create(dto);
   }
 
   @Get()
+  @OwnedList("stock", "id_stock")
   findAll() {
     return this.fertilisantService.findAll();
   }

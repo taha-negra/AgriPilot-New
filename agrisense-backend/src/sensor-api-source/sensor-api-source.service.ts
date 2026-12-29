@@ -1,3 +1,4 @@
+import { prepareAtStart, runOnce } from "../common/utils/once";
 import {
   BadRequestException,
   Injectable,
@@ -18,6 +19,7 @@ import {
   TestSensorApiSourceDto,
   UpsertSensorApiSourceDto,
 } from "./dto/sensor-api-source.dto";
+import { returnedRows } from "../common/utils/returned-rows";
 
 type SourceInput = {
   user_id: number | null;
@@ -75,10 +77,10 @@ export class SensorApiSourceService {
     this.encryptionSecret =
       this.config.get<string>("SENSOR_API_ENCRYPTION_KEY") ||
       "agri-pilot-dev-sensor-api-key";
-    void this.ensureSchema();
+    prepareAtStart(this.logger, () => this.ensureSchema());
   }
 
-  async ensureSchema() {
+  readonly ensureSchema = runOnce(async () => {
     await this.dataSource.query(`
       CREATE TABLE IF NOT EXISTS sensor_api_source (
         id SERIAL PRIMARY KEY,
@@ -158,7 +160,7 @@ export class SensorApiSourceService {
       `CREATE INDEX IF NOT EXISTS idx_iot_sensor_value_sensor
        ON iot_sensor_value(sensor_id, measured_at DESC)`,
     );
-  }
+  });
 
   async create(dto: UpsertSensorApiSourceDto) {
     await this.ensureSchema();
@@ -168,7 +170,7 @@ export class SensorApiSourceService {
 
     const apiKey = this.cleanText(dto.api_key);
     if (!apiKey) {
-      throw new BadRequestException("La cle API est obligatoire");
+      throw new BadRequestException("La clé API est obligatoire");
     }
 
     const rows = await this.dataSource.query(
@@ -254,8 +256,9 @@ export class SensorApiSourceService {
       ? this.encryptSecret(apiKey)
       : current.api_key_encrypted;
 
-    const rows = await this.dataSource.query(
-      `UPDATE sensor_api_source
+    const rows = returnedRows(
+      await this.dataSource.query(
+        `UPDATE sensor_api_source
        SET user_id = $1,
            exploitation_id = $2,
            source_name = $3,
@@ -275,34 +278,37 @@ export class SensorApiSourceService {
            updated_at = CURRENT_TIMESTAMP
        WHERE id = $17
        RETURNING *`,
-      [
-        input.user_id,
-        input.exploitation_id,
-        input.source_name,
-        input.provider_name,
-        input.base_url,
-        input.farm_external_id,
-        input.farm_param_name,
-        input.auth_type,
-        input.auth_header_name,
-        encrypted,
-        input.latest_endpoint,
-        input.sensors_endpoint,
-        input.readings_endpoint,
-        input.reading_values_endpoint,
-        JSON.stringify(input.parameter_names),
-        input.is_active,
-        id,
-      ],
+        [
+          input.user_id,
+          input.exploitation_id,
+          input.source_name,
+          input.provider_name,
+          input.base_url,
+          input.farm_external_id,
+          input.farm_param_name,
+          input.auth_type,
+          input.auth_header_name,
+          encrypted,
+          input.latest_endpoint,
+          input.sensors_endpoint,
+          input.readings_endpoint,
+          input.reading_values_endpoint,
+          JSON.stringify(input.parameter_names),
+          input.is_active,
+          id,
+        ],
+      ),
     );
 
     return this.sanitize(rows[0]);
   }
 
   async remove(id: number) {
-    const rows = await this.dataSource.query(
-      `DELETE FROM sensor_api_source WHERE id = $1 RETURNING id`,
-      [id],
+    const rows = returnedRows(
+      await this.dataSource.query(
+        `DELETE FROM sensor_api_source WHERE id = $1 RETURNING id`,
+        [id],
+      ),
     );
     if (!rows.length) throw new NotFoundException("Source API introuvable");
     return { deleted: true, id };
@@ -945,14 +951,14 @@ export class SensorApiSourceService {
     if (error.code === "ECONNABORTED") {
       return {
         status: "TIMEOUT",
-        message: "Delai d'attente depasse",
+        message: "Délai d'attente dépassé",
       };
     }
     const statusCode = error.response?.status;
     if (statusCode === 401 || statusCode === 403) {
       return {
         status: "INVALID_API_KEY",
-        message: "Cle API invalide ou authentification refusee",
+        message: "Clé API invalide ou authentification refusée",
       };
     }
     if (statusCode === 404) {
@@ -964,7 +970,7 @@ export class SensorApiSourceService {
     if (statusCode && statusCode >= 400) {
       return {
         status: "API_UNAVAILABLE",
-        message: `API indisponible ou requete refusee (HTTP ${statusCode})`,
+        message: `API indisponible ou requête refusée (HTTP ${statusCode})`,
       };
     }
     return {

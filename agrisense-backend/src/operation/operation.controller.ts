@@ -10,22 +10,30 @@ import {
   Query,
 } from "@nestjs/common";
 import { ApiBody, ApiTags } from "@nestjs/swagger";
+import {
+  OwnedList,
+  OwnedParams,
+  RequireOwned,
+} from "../common/auth/access.decorators";
 import { CreateOperationDto } from "./dto/create-operation.dto";
 import { UpdateOperationDto } from "./dto/update-operation.dto";
 import { OperationService } from "./operation.service";
 
 @ApiTags("operations")
 @Controller("operations")
+@OwnedParams({ id: "operation" })
 export class OperationController {
   constructor(private readonly operationService: OperationService) {}
 
   @Post()
+  @RequireOwned("body", "id_parcelle", "id_operation_planifiee")
   @ApiBody({ type: CreateOperationDto })
   create(@Body() dto: CreateOperationDto) {
     return this.operationService.create(dto);
   }
 
   @Get()
+  @OwnedList("parcelle", "id_parcelle")
   findAll() {
     return this.operationService.findAll();
   }

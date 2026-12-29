@@ -18,6 +18,7 @@ async function bootstrap() {
       ? corsOrigin.split(",").map((origin) => origin.trim())
       : corsOrigin,
     credentials: true,
+    exposedHeaders: ["WWW-Authenticate"],
   });
 
   // ValidationPipe sans `whitelist` ni `transform` global.
@@ -44,13 +45,20 @@ async function bootstrap() {
       "API REST agricole pour exploitations, parcelles, operations, stocks, meteo et chatbot.",
     )
     .setVersion("1.0.0")
+    .addBearerAuth()
+    .addSecurityRequirements("bearer")
     .build();
 
   const document = SwaggerModule.createDocument(app, swaggerConfig);
   SwaggerModule.setup("api-docs", app, document);
 
   const port = config.get<number>("PORT") ?? 3002;
-  await app.listen(port);
+  const server = await app.listen(port);
+  // Node coupe une connexion au bout de 5 s sans demande. L'application et les
+  // hébergeurs la réutilisent plus longtemps, et tombaient parfois sur une
+  // connexion déjà fermée.
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
   console.log(`AgriPilot API running on http://localhost:${port}/api-docs`);
 }
 

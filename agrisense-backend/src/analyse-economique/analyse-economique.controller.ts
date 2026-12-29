@@ -10,6 +10,12 @@ import {
   Put,
 } from "@nestjs/common";
 import { ApiBody, ApiOkResponse, ApiTags } from "@nestjs/swagger";
+import {
+  OwnedList,
+  OwnedParams,
+  RequireOwned,
+  SharedData,
+} from "../common/auth/access.decorators";
 import { CreateAnalyseEconomiqueDto } from "./dto/create-analyse-economique.dto";
 import { CoutFixeMainOeuvreMensuelDto } from "./dto/cout-fixe-main-oeuvre-mensuel.dto";
 import { RepartitionSalairesMainOeuvreDto } from "./dto/repartition-salaires-main-oeuvre.dto";
@@ -18,18 +24,21 @@ import { AnalyseEconomiqueService } from "./analyse-economique.service";
 
 @ApiTags("analyses-economiques")
 @Controller("analyses-economiques")
+@OwnedParams({ id: "analyseEconomique" })
 export class AnalyseEconomiqueController {
   constructor(
     private readonly analyseEconomiqueService: AnalyseEconomiqueService,
   ) {}
 
   @Post()
+  @RequireOwned("body", "id_produit", "id_vente")
   @ApiBody({ type: CreateAnalyseEconomiqueDto })
   create(@Body() dto: CreateAnalyseEconomiqueDto) {
     return this.analyseEconomiqueService.create(dto);
   }
 
   @Get()
+  @OwnedList("analyseEconomique", "id_analyse_eco")
   findAll() {
     return this.analyseEconomiqueService.findAll();
   }
@@ -59,6 +68,7 @@ export class AnalyseEconomiqueController {
   }
 
   @Get("main-oeuvre-permanente/referentiel-heures")
+  @SharedData()
   referentielHeuresMainOeuvre(
     @Query("culture") culture?: string,
     @Query("operation") operation?: string,
@@ -238,6 +248,7 @@ export class AnalyseEconomiqueAliasController {
   }
 
   @Get("main-oeuvre-permanente/referentiel-heures")
+  @SharedData()
   referentielHeuresMainOeuvre(
     @Query("culture") culture?: string,
     @Query("operation") operation?: string,
@@ -358,12 +369,14 @@ export class AnalyseEconomiqueAliasController {
 
 @ApiTags("main-oeuvre-permanente")
 @Controller("main-oeuvre-permanente")
+@RequireOwned("query", "idExploitation")
 export class MainOeuvrePermanenteController {
   constructor(
     private readonly analyseEconomiqueService: AnalyseEconomiqueService,
   ) {}
 
   @Get("referentiel-heures")
+  @SharedData()
   referentielHeuresMainOeuvre(
     @Query("culture") culture?: string,
     @Query("operation") operation?: string,
@@ -436,6 +449,7 @@ export class MainOeuvrePermanenteController {
 
 @ApiTags("gestion-economique-marges")
 @Controller("gestion-economique/marges")
+@RequireOwned("query", "idExploitation")
 export class GestionEconomiqueMargesController {
   constructor(
     private readonly analyseEconomiqueService: AnalyseEconomiqueService,

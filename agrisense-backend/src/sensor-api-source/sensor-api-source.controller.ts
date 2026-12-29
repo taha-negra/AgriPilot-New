@@ -11,6 +11,12 @@ import {
 } from "@nestjs/common";
 import { ApiBody, ApiTags } from "@nestjs/swagger";
 import {
+  OwnedList,
+  OwnedParams,
+  RequireOwned,
+  SharedData,
+} from "../common/auth/access.decorators";
+import {
   TestSensorApiSourceDto,
   UpsertSensorApiSourceDto,
 } from "./dto/sensor-api-source.dto";
@@ -18,16 +24,19 @@ import { SensorApiSourceService } from "./sensor-api-source.service";
 
 @ApiTags("sensor-api-sources")
 @Controller("sensor-api-sources")
+@OwnedParams({ id: "sourceCapteurs" })
 export class SensorApiSourceController {
   constructor(private readonly service: SensorApiSourceService) {}
 
   @Post()
+  @RequireOwned("body", "exploitation_id")
   @ApiBody({ type: UpsertSensorApiSourceDto })
   create(@Body() dto: UpsertSensorApiSourceDto) {
     return this.service.create(dto);
   }
 
   @Get()
+  @OwnedList("exploitation", "exploitation_id")
   findAll(
     @Query("exploitation_id") exploitationId?: string,
     @Query("user_id") userId?: string,
@@ -58,6 +67,7 @@ export class SensorApiSourceController {
   }
 
   @Post("test-connection")
+  @SharedData()
   @ApiBody({ type: TestSensorApiSourceDto })
   testConnection(@Body() dto: TestSensorApiSourceDto) {
     return this.service.testConnection(dto);

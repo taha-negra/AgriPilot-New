@@ -10,37 +10,49 @@ import {
   Put,
 } from "@nestjs/common";
 import { ApiBody, ApiTags } from "@nestjs/swagger";
+import {
+  OwnedList,
+  OwnedParams,
+  RequireOwned,
+  SharedData,
+} from "../common/auth/access.decorators";
 import { CreateEquipementDto } from "./dto/create-equipement.dto";
 import { UpdateEquipementDto } from "./dto/update-equipement.dto";
 import { EquipementService } from "./equipement.service";
 
 @ApiTags("equipements")
 @Controller("equipements")
+@OwnedParams({ id: "equipement" })
 export class EquipementController {
   constructor(private readonly equipementService: EquipementService) {}
 
   @Post()
+  @RequireOwned("body", "id_exploitation")
   @ApiBody({ type: CreateEquipementDto })
   create(@Body() dto: CreateEquipementDto) {
     return this.equipementService.create(dto);
   }
 
   @Get()
+  @OwnedList("exploitation", "id_exploitation")
   findAll() {
     return this.equipementService.findAll();
   }
 
   @Get("referentiel")
+  @SharedData()
   findReferences() {
     return this.equipementService.findReferences();
   }
 
   @Get("referentiel/compatibles/:categorieOperation")
+  @SharedData()
   findCompatibleReferences(@Param("categorieOperation") category: string) {
     return this.equipementService.findCompatibleReferences(category);
   }
 
   @Get("referentiel/:id")
+  @SharedData()
   findReference(@Param("id", ParseIntPipe) id: number) {
     return this.equipementService.findReference(Number(id));
   }

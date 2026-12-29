@@ -61,14 +61,37 @@ describe("HttpExceptionFilter", () => {
     ]);
   });
 
-  it("transforme une Error non-HTTP en 500 sans fuir de stack", () => {
+  it("transforme une Error non-HTTP en 500 sans rien dévoiler", () => {
     const { host, res } = makeHost();
     filter.catch(new Error("boom interne"), host);
     expect(res.status).toHaveBeenCalledWith(500);
     const body = res.json.mock.calls[0][0];
     expect(body.statusCode).toBe(500);
-    expect(body.message).toBe("boom interne");
+    expect(JSON.stringify(body)).not.toContain("boom interne");
+    expect(body.message).toContain("Réessayez");
     expect(body).not.toHaveProperty("stack");
+  });
+
+  it.each([
+    [{ code: "23505" }, 409, "déjà enregistrée"],
+    [
+      { code: "23505", constraint: "main_oeuvre_pkey" },
+      409,
+      "numéro d'identité",
+    ],
+    [{ code: "22003" }, 400, "trop grand"],
+    [{ statusCode: 413 }, 413, "trop volumineux"],
+  ])("explique un refus en français : %j", (cause, status, words) => {
+    const { host, res } = makeHost();
+    const refusal = Object.assign(
+      new Error('duplicate key value violates "main_oeuvre_pkey"'),
+      cause,
+    );
+    filter.catch(refusal, host);
+    expect(res.status).toHaveBeenCalledWith(status);
+    const body = res.json.mock.calls[0][0];
+    expect(body.message).toContain(words);
+    expect(JSON.stringify(body)).not.toContain("duplicate key");
   });
 
   it("gere une HttpException custom avec status arbitraire", () => {

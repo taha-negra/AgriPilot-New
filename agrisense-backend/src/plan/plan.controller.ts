@@ -10,6 +10,11 @@ import {
   Put,
 } from "@nestjs/common";
 import { ApiBody, ApiTags } from "@nestjs/swagger";
+import {
+  OwnedList,
+  OwnedParams,
+  RequireOwned,
+} from "../common/auth/access.decorators";
 import { CreatePlanDto } from "./dto/create-plan.dto";
 import { GeneratePlanDto } from "./dto/generate-plan.dto";
 import { UpdatePlanDto } from "./dto/update-plan.dto";
@@ -17,39 +22,46 @@ import { PlanService } from "./plan.service";
 
 @ApiTags("plans")
 @Controller("plans")
+@OwnedParams({ id: "planCultural", operationId: "operationPlanifiee" })
 export class PlanController {
   constructor(private readonly planService: PlanService) {}
 
   @Post()
+  @RequireOwned("body", "id_parcelle_culture")
   @ApiBody({ type: CreatePlanDto })
   create(@Body() dto: CreatePlanDto) {
     return this.planService.create(dto);
   }
 
   @Get()
+  @OwnedList("parcelle", "id_parcelle")
   findAll() {
     return this.planService.findAll();
   }
 
   @Post("generer")
+  @RequireOwned("body", "id_parcelle")
   @ApiBody({ type: GeneratePlanDto })
   generate(@Body() dto: GeneratePlanDto) {
     return this.planService.generateTechnicalPlan(dto);
   }
 
   @Post("generer-itineraire-suggere")
+  @RequireOwned("body", "id_parcelle")
   @ApiBody({ type: GeneratePlanDto })
   generateSuggestedItinerary(@Body() dto: GeneratePlanDto) {
     return this.planService.generateTechnicalPlan(dto);
   }
 
   @Post("proposer-itineraire")
+  @RequireOwned("body", "id_parcelle")
   @ApiBody({ type: GeneratePlanDto })
   proposeItinerary(@Body() dto: GeneratePlanDto) {
     return this.planService.generateTechnicalPlan(dto);
   }
 
   @Post("date-optimale")
+  @RequireOwned("body", "id_parcelle")
   @ApiBody({ type: GeneratePlanDto })
   suggestOptimalDate(@Body() dto: GeneratePlanDto) {
     return this.planService.suggestOptimalStartDate(dto);
@@ -61,21 +73,25 @@ export class PlanController {
   }
 
   @Get("exploitation/:id/operations-a-faire")
+  @OwnedParams({ id: "exploitation" })
   findOperationsToDoByExploitation(@Param("id", ParseIntPipe) id: number) {
     return this.planService.findOperationsToDoByExploitation(Number(id));
   }
 
   @Post("manuels")
+  @RequireOwned("body", "id_parcelle")
   createManualPlan(@Body() dto: Record<string, any>) {
     return this.planService.createManualPlanning(dto);
   }
 
   @Post("creer-itineraire-manuel")
+  @RequireOwned("body", "id_parcelle")
   createManualItinerary(@Body() dto: Record<string, any>) {
     return this.planService.createManualPlanning(dto);
   }
 
   @Patch("operations/:id")
+  @OwnedParams({ id: "operationPlanifiee" })
   updatePlannedOperation(
     @Param("id", ParseIntPipe) id: number,
     @Body() dto: Record<string, any>,
@@ -84,6 +100,7 @@ export class PlanController {
   }
 
   @Patch("operations/:id/dates")
+  @OwnedParams({ id: "operationPlanifiee" })
   updatePlannedOperationDates(
     @Param("id", ParseIntPipe) id: number,
     @Body() dto: Record<string, any>,
@@ -92,21 +109,25 @@ export class PlanController {
   }
 
   @Get("operations/:id/contexte-execution")
+  @OwnedParams({ id: "operationPlanifiee" })
   findPlannedOperationExecutionContext(@Param("id", ParseIntPipe) id: number) {
     return this.planService.findPlannedOperationExecutionContext(Number(id));
   }
 
   @Patch("operations/:id/retirer")
+  @OwnedParams({ id: "operationPlanifiee" })
   removePlannedOperation(@Param("id", ParseIntPipe) id: number) {
     return this.planService.retirePlannedOperation(Number(id));
   }
 
   @Patch("operations/:id/reinitialiser")
+  @OwnedParams({ id: "operationPlanifiee" })
   resetPlannedOperation(@Param("id", ParseIntPipe) id: number) {
     return this.planService.resetPlannedOperation(Number(id));
   }
 
   @Patch("operations-manuelles/:id")
+  @OwnedParams({ id: "operationPlanifiee" })
   updateManualPlannedOperation(
     @Param("id", ParseIntPipe) id: number,
     @Body() dto: Record<string, any>,
@@ -115,6 +136,7 @@ export class PlanController {
   }
 
   @Delete("operations-manuelles/:id")
+  @OwnedParams({ id: "operationPlanifiee" })
   deleteManualPlannedOperation(@Param("id", ParseIntPipe) id: number) {
     return this.planService.retirePlannedOperation(Number(id));
   }
@@ -180,17 +202,20 @@ export class PlanController {
   }
 
   @Get(":id")
+  @OwnedParams({ id: "plan" })
   findOne(@Param("id", ParseIntPipe) id: number) {
     return this.planService.findOne(Number(id));
   }
 
   @Put(":id")
+  @OwnedParams({ id: "planOperatoire" })
   @ApiBody({ type: UpdatePlanDto })
   update(@Param("id", ParseIntPipe) id: number, @Body() dto: UpdatePlanDto) {
     return this.planService.update(Number(id), dto);
   }
 
   @Delete(":id")
+  @OwnedParams({ id: "plan" })
   remove(@Param("id", ParseIntPipe) id: number) {
     return this.planService.remove(Number(id));
   }

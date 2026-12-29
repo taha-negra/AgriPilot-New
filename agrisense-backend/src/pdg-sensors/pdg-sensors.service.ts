@@ -39,6 +39,9 @@ const DEFAULT_FARM_ID = 18;
 const MAX_HISTORY_DAYS = 90;
 const ACTIVE_MAX_AGE_HOURS = 24;
 
+const SENSORS_UNAVAILABLE =
+  "Les mesures des capteurs ne sont pas disponibles pour le moment.";
+
 @Injectable()
 export class PdgSensorsService {
   private readonly logger = new Logger(PdgSensorsService.name);
@@ -145,7 +148,7 @@ export class PdgSensorsService {
             end_date: range.end.toISOString(),
             max_range_days: MAX_HISTORY_DAYS,
             total_records: 0,
-            warning: "Aucune donnee historique exploitable pour cette periode.",
+            warning: "Aucune donnée historique exploitable pour cette période.",
           },
           stats: this.computeStats([]),
           data: [],
@@ -183,9 +186,8 @@ export class PdgSensorsService {
   private async request(endpoint: string, params: Record<string, string>) {
     const apiKey = this.config.get<string>("PDG_API_KEY")?.trim();
     if (!apiKey) {
-      throw new ServiceUnavailableException(
-        "Cle API VisioGreen absente. Ajoutez PDG_API_KEY dans le fichier .env du backend.",
-      );
+      this.logger.warn("PDG_API_KEY absente du fichier .env");
+      throw new ServiceUnavailableException(SENSORS_UNAVAILABLE);
     }
 
     const url = this.buildUrl(endpoint);
@@ -216,43 +218,30 @@ export class PdgSensorsService {
   }
 
   private handleExternalError(error: unknown): never {
-    if (!axios.isAxiosError(error)) {
-      throw new ServiceUnavailableException("API VisioGreen indisponible.");
-    }
-
-    if (error.code === "ECONNABORTED") {
+    const status = axios.isAxiosError(error)
+      ? error.response?.status
+      : undefined;
+    this.logger.warn(
+      `VisioGreen refuse la demande : ${status ?? (error as Error)?.message}`,
+    );
+    if (axios.isAxiosError(error) && error.code === "ECONNABORTED") {
       throw new HttpException(
-        "Delai d'attente depasse lors de l'appel VisioGreen.",
+        "Les capteurs mettent trop de temps à répondre. Réessayez dans un instant.",
         HttpStatus.GATEWAY_TIMEOUT,
       );
     }
-
-    const status = error.response?.status;
     if (status === 400) {
       throw new BadRequestException(
-        "Requete refusee par VisioGreen. Verifiez les parametres du capteur et de la mesure.",
-      );
-    }
-    if (status === 401 || status === 403) {
-      throw new HttpException(
-        "Cle API VisioGreen absente ou invalide.",
-        HttpStatus.UNAUTHORIZED,
+        "Ces mesures ne peuvent pas être lues. Choisissez une autre période.",
       );
     }
     if (status === 404) {
       throw new HttpException(
-        "Endpoint ou ressource VisioGreen introuvable.",
+        "Ce capteur n’existe plus.",
         HttpStatus.NOT_FOUND,
       );
     }
-    if (status && status >= 500) {
-      throw new HttpException(
-        "Erreur serveur VisioGreen. Reessayez plus tard.",
-        HttpStatus.BAD_GATEWAY,
-      );
-    }
-
-    throw new ServiceUnavailableException("API VisioGreen indisponible.");
+    throw new HttpException(SENSORS_UNAVAILABLE, HttpStatus.BAD_GATEWAY);
   }
 
   private normalizeSensor(row: any) {
@@ -389,14 +378,14 @@ export class PdgSensorsService {
 
     if (start.getTime() > end.getTime()) {
       throw new BadRequestException(
-        "La date de debut doit etre avant la date de fin.",
+        "La date de début doit être avant la date de fin.",
       );
     }
 
     const diffDays = (end.getTime() - start.getTime()) / (24 * 60 * 60 * 1000);
     if (diffDays > MAX_HISTORY_DAYS) {
       throw new BadRequestException(
-        `La plage historique ne peut pas depasser ${MAX_HISTORY_DAYS} jours.`,
+        `La plage historique ne peut pas dépasser ${MAX_HISTORY_DAYS} jours.`,
       );
     }
 
@@ -434,7 +423,7 @@ export class PdgSensorsService {
     }
     const parsed = Number(clean);
     if (!Number.isInteger(parsed) || parsed <= 0) {
-      throw new BadRequestException(`${label} doit etre un entier positif.`);
+      throw new BadRequestException(`${label} doit être un entier positif.`);
     }
     return parsed;
   }

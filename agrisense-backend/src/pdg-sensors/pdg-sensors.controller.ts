@@ -1,9 +1,11 @@
 import { Controller, Get, Query } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
+import { SharedData } from "../common/auth/access.decorators";
 import { PdgSensorsService } from "./pdg-sensors.service";
 
 @ApiTags("pdg-sensors")
 @Controller("pdg-sensors")
+@SharedData()
 export class PdgSensorsController {
   constructor(private readonly service: PdgSensorsService) {}
 

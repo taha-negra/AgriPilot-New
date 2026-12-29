@@ -9,24 +9,32 @@ import {
   Put,
 } from "@nestjs/common";
 import { ApiBody, ApiTags } from "@nestjs/swagger";
+import {
+  OwnedList,
+  OwnedParams,
+  RequireOwned,
+} from "../common/auth/access.decorators";
 import { CreateParcelleCultureDto } from "./dto/create-parcelle-culture.dto";
 import { UpdateParcelleCultureDto } from "./dto/update-parcelle-culture.dto";
 import { ParcelleCultureService } from "./parcelle-culture.service";
 
 @ApiTags("parcelle-cultures")
 @Controller("parcelle-cultures")
+@OwnedParams({ id: "parcelleCulture" })
 export class ParcelleCultureController {
   constructor(
     private readonly parcelleCultureService: ParcelleCultureService,
   ) {}
 
   @Post()
+  @RequireOwned("body", "id_parcelle")
   @ApiBody({ type: CreateParcelleCultureDto })
   create(@Body() dto: CreateParcelleCultureDto) {
     return this.parcelleCultureService.create(dto);
   }
 
   @Get()
+  @OwnedList("parcelle", "id_parcelle")
   findAll() {
     return this.parcelleCultureService.findAll();
   }
