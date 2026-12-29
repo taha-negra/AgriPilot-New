@@ -13,22 +13,26 @@ import '../services/login_memory.dart';
 import '../services/parcelle_api.dart';
 import '../state/auth_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
-import '../widgets/agri_snackbar.dart';
-import '../widgets/auth_header.dart';
+import '../widgets/auth_layout.dart';
 import '../widgets/auth_text_field.dart';
 import 'add_parcels_screen.dart';
 import '../navigation/main_navigation_screen.dart';
 
-import 'location_permission_screen.dart';
-import 'onboarding_step_screen.dart';
-import 'parcel_details_screen.dart';
+import 'exploitation_form_screen.dart';
 import 'register_screen.dart';
+import 'startup_screen.dart';
+import '../widgets/login_photo.dart';
+import '../widgets/agri_fade.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key, this.initialIdentifier});
+  const LoginScreen({super.key, this.initialIdentifier, this.notice});
 
   final String? initialIdentifier;
+
+  /// Affiché sous le titre, par exemple après une session expirée.
+  final String? notice;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -43,9 +47,12 @@ class _LoginScreenState extends State<LoginScreen> {
   late final TextEditingController _identifierController;
   final _passwordController = TextEditingController();
 
-  bool _obscurePassword = true;
   bool _isLoading = false;
   bool _stayConnected = false;
+
+  /// Les champs vides sont signalés après un premier envoi.
+  bool _showProblems = false;
+  String? _failure;
 
   @override
   void initState() {
@@ -67,6 +74,12 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
       setState(() => _stayConnected = value);
     });
+    _identifierController.addListener(_onTyping);
+    _passwordController.addListener(_onTyping);
+  }
+
+  void _onTyping() {
+    if (_showProblems || _failure != null) setState(() => _failure = null);
   }
 
   @override
@@ -77,15 +90,19 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _login() async {
+    if (_isLoading) return;
     final identifiant = _identifierController.text.trim();
     final password = _passwordController.text;
 
     if (identifiant.isEmpty || password.isEmpty) {
-      _showMessage('Veuillez remplir tous les champs');
+      setState(() => _showProblems = true);
       return;
     }
 
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _failure = null;
+    });
     try {
       final user = await _api.login(
         identifiant: identifiant,
@@ -105,20 +122,16 @@ class _LoginScreenState extends State<LoginScreen> {
       final appUser = AppUser.fromJson(user);
       await _openNextScreen(appUser);
     } on AuthApiException catch (error) {
-      if (!mounted) return;
-      _showMessage(error.message);
+      _fail(error.message);
     } on ExploitationApiException catch (error) {
-      if (!mounted) return;
-      _showMessage(error.message);
+      _fail(error.message);
     } on ParcelleApiException catch (error) {
-      if (!mounted) return;
-      _showMessage(error.message);
+      _fail(error.message);
     } catch (e, st) {
       // Log detaille pour debug, message court pour l'utilisateur.
       debugPrint('LoginScreen._login unexpected error: $e\n$st');
-      if (!mounted) return;
-      _showMessage(
-        'Impossible de contacter le serveur. Verifiez que le backend est demarre.',
+      _fail(
+        'Impossible de contacter le serveur. Vérifiez votre connexion, puis réessayez.',
       );
     } finally {
       if (mounted) {
@@ -130,301 +143,86 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _openNextScreen(AppUser user) async {
     final exploitations = await _exploitationApi.findByExploitant(user.id);
     if (!mounted) return;
-
     if (exploitations.isEmpty) {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => OnboardingStepIntroScreen(
-            stepLabel: 'Inscription a finaliser',
-            title: 'Reprendre la localisation',
-            message:
-                'Votre compte existe deja. Il reste a localiser l exploitation pour terminer l inscription.',
-            icon: Icons.location_on_outlined,
-            items: const [
-              'Choisissez une position approximative ou precise de la ferme.',
-              'Vous pourrez continuer ensuite avec la fiche exploitation.',
-              'Aucune information deja saisie dans votre compte ne sera perdue.',
-            ],
-            buttonLabel: 'Continuer',
-            destinationBuilder: (_) => LocationPermissionScreen(user: user),
-          ),
-        ),
-      );
-      return;
+      return _replaceWith(ExploitationFormScreen(user: user));
     }
 
     final exploitation = CreatedExploitation.fromJson(exploitations.first);
-    final parcelRows = await _parcelleApi.findByExploitation(exploitation.id);
+    final rows = await _parcelleApi.findByExploitation(exploitation.id);
     if (!mounted) return;
-
-    final parcels = parcelRows
-        .map(FarmParcel.fromBackend)
-        .whereType<FarmParcel>()
-        .toList();
-    final expectedParcelCount = exploitation.parcelCount <= 0
-        ? 1
-        : exploitation.parcelCount;
-    if (parcels.length < expectedParcelCount) {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => OnboardingStepIntroScreen(
-            stepLabel: 'Inscription a finaliser',
-            title: 'Ajouter les parcelles manquantes',
-            message:
-                'Votre exploitation est creee. Il reste a dessiner les parcelles prevues.',
-            icon: Icons.polyline_outlined,
-            items: const [
-              'Dessinez les parcelles manquantes sur la carte.',
-              'Les parcelles deja enregistrees seront conservees.',
-              'Vous pourrez verifier les formes avant de saisir les cultures.',
-            ],
-            buttonLabel: 'Continuer',
-            destinationBuilder: (_) => AddParcelsScreen(
+    final parcels = rows.map(FarmParcel.fromBackend).whereType<FarmParcel>();
+    // Une inscription interrompue reprend à la première parcelle à remplir.
+    final isUnfinished =
+        parcels.isEmpty || parcels.any((parcel) => !parcel.details.isComplete);
+    _replaceWith(
+      isUnfinished
+          ? AddParcelsScreen(
               user: user,
               exploitation: exploitation,
-              showCompletionMessage: true,
-            ),
-          ),
-        ),
-      );
-      return;
-    }
-
-    final incompleteParcels = parcels
-        .where((parcel) => !parcel.details.isComplete)
-        .toList();
-    if (incompleteParcels.isNotEmpty) {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => OnboardingStepIntroScreen(
-            stepLabel: 'Inscription a finaliser',
-            title: 'Completer les cultures',
-            message:
-                'Vos parcelles existent déjà. Il reste à compléter les données agronomiques.',
-            icon: Icons.spa_outlined,
-            items: const [
-              'Renseignez la culture et la variete de chaque parcelle.',
-              'Completez le sol, l irrigation et le precedent cultural.',
-              'Vous pouvez naviguer entre les parcelles avec les fleches.',
-            ],
-            buttonLabel: 'Continuer',
-            destinationBuilder: (_) => ParcelDetailsScreen(
-              user: user,
-              exploitation: exploitation,
-              parcels: incompleteParcels,
-              showCompletionMessage: true,
-            ),
-          ),
-        ),
-      );
-      return;
-    }
-
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(
-        builder: (_) =>
-            MainNavigationScreen(user: user, exploitation: exploitation),
-      ),
+              isSignUp: true,
+            )
+          : MainNavigationScreen(user: user, exploitation: exploitation),
     );
   }
 
-  void _openRegister() {
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute(builder: (_) => const RegisterScreen()));
+  void _fail(String message) {
+    if (mounted) setState(() => _failure = message);
   }
 
-  void _showMessage(String message, {AgriSnackType type = AgriSnackType.info}) {
-    AgriSnackBar.show(context, message, type: type);
-  }
+  void _replaceWith(Widget screen) =>
+      Navigator.of(context).pushReplacement(AgriFadeRoute(screen));
+
+  String? _missing(TextEditingController controller, String message) =>
+      _showProblems && controller.text.trim().isEmpty ? message : null;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.scaffoldBackground,
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            const AuthHeader(),
-            Expanded(
-              child: AutofillGroup(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(35, 2, 35, 24),
-                  children: [
-                    Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Image.asset(
-                            'assets/brand/agripilot_wordmark.png',
-                            width: 220,
-                            fit: BoxFit.contain,
-                            filterQuality: FilterQuality.high,
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Pilotez votre exploitation, maîtrisez votre rentabilité',
-                            textAlign: TextAlign.center,
-                            style: AppTextStyles.bodySmall.copyWith(
-                              color: AppColors.primary,
-                              fontWeight: FontWeight.w700,
-                              height: 1.25,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    Text(
-                      'Bienvenue',
-                      style: AppTextStyles.headlineMedium.copyWith(
-                        fontWeight: FontWeight.w900,
-                        height: 1,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Connectez-vous à votre compte',
-                      style: AppTextStyles.bodyMedium.copyWith(
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    AuthTextField(
-                      controller: _identifierController,
-                      label: "E-mail ou nom d’utilisateur",
-                      hint: 'exemple@email.com',
-                      keyboardType: TextInputType.emailAddress,
-                      textInputAction: TextInputAction.next,
-                      autofillHints: const [
-                        AutofillHints.username,
-                        AutofillHints.email,
-                      ],
-                      prefix: const Icon(
-                        Icons.person_outline,
-                        size: 18,
-                        color: AppColors.primaryDark,
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    AuthTextField(
-                      controller: _passwordController,
-                      label: 'Mot de passe',
-                      hint: '***************',
-                      obscureText: _obscurePassword,
-                      textInputAction: TextInputAction.done,
-                      autofillHints: const [AutofillHints.password],
-                      prefix: const Icon(
-                        Icons.lock_outline,
-                        size: 18,
-                        color: AppColors.primaryDark,
-                      ),
-                      onSubmitted: (_) {
-                        if (!_isLoading) {
-                          _login();
-                        }
-                      },
-                      suffixIcon: IconButton(
-                        color: AppColors.primaryDark,
-                        onPressed: () {
-                          setState(() => _obscurePassword = !_obscurePassword);
-                        },
-                        icon: Icon(
-                          _obscurePassword
-                              ? Icons.visibility_outlined
-                              : Icons.visibility_off_outlined,
-                          size: 20,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    _StayConnectedOption(
-                      value: _stayConnected,
-                      onChanged: _isLoading
-                          ? null
-                          : (value) {
-                              setState(() => _stayConnected = value);
-                            },
-                    ),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        onPressed: () => _showMessage(
-                          'La récupération du mot de passe sera ajoutée plus tard',
-                        ),
-                        style: TextButton.styleFrom(
-                          foregroundColor: AppColors.primaryDark,
-                        ),
-                        child: Text(
-                          'Mot de passe oublié ?',
-                          style: AppTextStyles.labelMedium.copyWith(
-                            color: AppColors.primaryDark,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 25),
-                    SizedBox(
-                      height: 55,
-                      child: FilledButton(
-                        onPressed: _isLoading ? null : _login,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          textStyle: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        child: _isLoading
-                            ? const SizedBox(
-                                width: 22,
-                                height: 22,
-                                child: CircularProgressIndicator(
-                                  color: Colors.white,
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Text('Connexion'),
-                      ),
-                    ),
-                    const SizedBox(height: 28),
-                    const Center(
-                      child: Text(
-                        "Vous n’avez pas de compte ?",
-                        style: TextStyle(
-                          color: Color(0xFFB3B6B5),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                    Center(
-                      child: TextButton(
-                        onPressed: _openRegister,
-                        style: TextButton.styleFrom(
-                          foregroundColor: AppColors.primaryDark,
-                        ),
-                        child: const Text(
-                          'Inscrivez-vous',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+      backgroundColor: AppColors.white,
+      body: AuthLayout(
+        title: 'Connexion',
+        subtitle: widget.notice,
+        photo: (wide) => LoginPhoto(wide: wide),
+        onHome: () => _replaceWith(const StartupScreen()),
+        children: [
+          AuthTextField(
+            controller: _identifierController,
+            label: 'E-mail ou téléphone',
+            error: _missing(
+              _identifierController,
+              'Indiquez votre e-mail ou votre numéro de téléphone',
             ),
-          ],
-        ),
+            keyboardType: TextInputType.emailAddress,
+            textInputAction: TextInputAction.next,
+            autofillHints: const [AutofillHints.username, AutofillHints.email],
+          ),
+          const SizedBox(height: 16),
+          AuthPasswordField(
+            controller: _passwordController,
+            error: _missing(_passwordController, 'Indiquez votre mot de passe'),
+            onSubmitted: (_) => _login(),
+          ),
+          const SizedBox(height: 12),
+          _StayConnectedOption(
+            value: _stayConnected,
+            onChanged: _isLoading
+                ? null
+                : (value) => setState(() => _stayConnected = value),
+          ),
+          AuthFormError(_failure),
+          const SizedBox(height: 16),
+          AuthSubmitButton(
+            label: 'Se connecter',
+            isLoading: _isLoading,
+            onPressed: _login,
+          ),
+          const SizedBox(height: 12),
+          AuthSwitch(
+            question: 'Pas encore de compte ?',
+            action: 'Créer un compte',
+            onTap: () => _replaceWith(const RegisterScreen()),
+          ),
+        ],
       ),
     );
   }
@@ -439,24 +237,28 @@ class _StayConnectedOption extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final enabled = onChanged != null;
+    final phone = AppSpacing.isPhone(context);
     return InkWell(
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(6),
       onTap: enabled ? () => onChanged?.call(!value) : null,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(
           children: [
-            SizedBox(
-              width: 28,
-              height: 28,
-              child: Checkbox(
-                value: value,
-                onChanged: enabled
-                    ? (checked) => onChanged?.call(checked ?? false)
-                    : null,
-                activeColor: AppColors.primary,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                visualDensity: VisualDensity.compact,
+            Transform.translate(
+              // La case s'aligne sur le bord des champs.
+              offset: Offset(phone ? -5 : 0, 0),
+              child: SizedBox.square(
+                dimension: 28,
+                child: Checkbox(
+                  value: value,
+                  onChanged: enabled
+                      ? (checked) => onChanged?.call(checked ?? false)
+                      : null,
+                  activeColor: AppColors.primary,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.compact,
+                ),
               ),
             ),
             const SizedBox(width: 10),
@@ -465,9 +267,8 @@ class _StayConnectedOption extends StatelessWidget {
                 'Rester connecté',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: AppTextStyles.labelMedium.copyWith(
+                style: AppTextStyles.bodyMedium.copyWith(
                   color: enabled ? AppColors.text : AppColors.textSecondary,
-                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),

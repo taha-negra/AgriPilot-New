@@ -1,8 +1,10 @@
 import 'package:flutter/foundation.dart';
 
 import '../models/app_user.dart';
+import '../services/api_client.dart';
 import '../services/auth_api.dart';
 import '../services/auth_token_storage.dart';
+import '../models/country.dart';
 
 /// Etat global de l'authentification : utilisateur courant + jeton JWT.
 ///
@@ -10,21 +12,29 @@ import '../services/auth_token_storage.dart';
 /// (cf. main.dart). Les ecrans peuvent y acceder via `context.watch<AuthState>()`
 /// (re-build automatique) ou `context.read<AuthState>()` (acces ponctuel).
 class AuthState extends ChangeNotifier {
-  AuthState({AuthApi? authApi, AuthTokenStorage? storage})
-    : _authApi = authApi ?? AuthApi(),
-      _storage = storage ?? AuthTokenStorage();
+  AuthState({
+    AuthApi? authApi,
+    AuthTokenStorage? storage,
+    this.onSessionExpired,
+  }) : _authApi = authApi ?? AuthApi(),
+       _storage = storage ?? AuthTokenStorage() {
+    ApiSession.onExpired = _handleExpiredSession;
+  }
 
   final AuthApi _authApi;
   final AuthTokenStorage _storage;
 
+  /// Appele une seule fois quand le serveur ne reconnait plus la session.
+  final VoidCallback? onSessionExpired;
+
   AppUser? _currentUser;
-  String? _accessToken;
 
   AppUser? get currentUser => _currentUser;
-  String? get accessToken => _accessToken;
-  bool get isAuthenticated => _currentUser != null && _accessToken != null;
+  String? get accessToken => ApiSession.accessToken;
+  bool get isAuthenticated => _currentUser != null && accessToken != null;
 
-  /// Connecte un utilisateur a partir de la reponse JSON renvoyee par `/exploitants/login`.
+  /// Connecte un utilisateur a partir de la reponse JSON renvoyee par
+  /// `/exploitants/login` ou par l'inscription.
   /// Persiste le token JWT et met a jour l'utilisateur courant.
   Future<void> applyLoginResponse(
     Map<String, dynamic> response, {
@@ -33,7 +43,7 @@ class AuthState extends ChangeNotifier {
     final user = AppUser.fromJson(response);
     final token = response['access_token'];
     if (token is String && token.isNotEmpty) {
-      _accessToken = token;
+      ApiSession.accessToken = token;
       // Le stockage persistant est best-effort : un echec (plugin manquant,
       // localStorage plein, crypto.subtle indisponible...) ne doit jamais
       // bloquer la connexion. Le token reste valide en memoire pour la session.
@@ -47,52 +57,80 @@ class AuthState extends ChangeNotifier {
         debugPrint('AuthState: persist token failed (ignored): $e\n$st');
       }
     } else if (!persistToken) {
-      try {
-        await _storage.clear();
-      } catch (e, st) {
-        debugPrint('AuthState: clear token failed (ignored): $e\n$st');
-      }
+      await _clearStoredToken();
     }
+    _setUser(user);
+  }
+
+  /// Le pays du compte règle la monnaie et les libellés de toute l'app.
+  void _setUser(AppUser? user) {
     _currentUser = user;
+    Country.current = user?.country ?? Country.ofDevice();
     notifyListeners();
   }
 
-  /// Restaure un utilisateur deja connecte au demarrage de l'app, si un jeton
-  /// JWT est disponible dans le stockage securise.
-  /// Retourne `true` si la session a pu etre restauree.
-  Future<bool> restoreSession() async {
-    String? token;
+  /// Reprend la session de [savedUser] au demarrage de l'application.
+  ///
+  /// Retourne `false` si le serveur ne la reconnait plus : il faut alors se
+  /// reconnecter. Si le serveur est injoignable, la session est reprise et les
+  /// ecrans affichent eux-memes l'erreur reseau.
+  Future<bool> resumeSession(AppUser savedUser) async {
     try {
-      token = await _storage.read();
+      ApiSession.accessToken = await _storage.read();
     } catch (e, st) {
-      debugPrint('AuthState: restore session failed (ignored): $e\n$st');
-      return false;
+      debugPrint('AuthState: read token failed (ignored): $e\n$st');
     }
-    if (token == null || token.isEmpty) return false;
-    _accessToken = token;
-    // On ne dispose pas de l'identifiant cote token sans le decoder ; on laisse
-    // l'utilisateur courant null et c'est aux ecrans qui exigent l'utilisateur
-    // de reappeler explicitement /exploitants/:id si necessaire.
-    notifyListeners();
+
+    var user = savedUser;
+    try {
+      user = await _authApi
+          .findProfile(savedUser.id)
+          .timeout(const Duration(seconds: 10));
+    } on AuthApiException catch (e) {
+      // 404 : la session du navigateur appartient a un autre compte.
+      if (e.statusCode == 401 || e.statusCode == 404) {
+        await _clearLocalSession();
+        return false;
+      }
+    } catch (e, st) {
+      debugPrint('AuthState: server unreachable on resume: $e\n$st');
+    }
+    _setUser(user);
     return true;
   }
 
   /// Met a jour l'utilisateur courant apres un PUT /exploitants/:id.
-  void updateUser(AppUser user) {
-    _currentUser = user;
-    notifyListeners();
+  void updateUser(AppUser user) => _setUser(user);
+
+  /// Ferme la session cote serveur, puis sur cet appareil.
+  Future<void> logout() async {
+    try {
+      await _authApi.logout().timeout(const Duration(seconds: 5));
+    } catch (e, st) {
+      debugPrint('AuthState: server logout failed (ignored): $e\n$st');
+    }
+    await _clearLocalSession();
   }
 
-  /// Vide la session : token efface du stockage, utilisateur remis a null.
-  Future<void> logout() async {
-    _accessToken = null;
-    _currentUser = null;
+  void _handleExpiredSession() {
+    // Plusieurs appels peuvent echouer en meme temps : on ne reagit qu'au premier.
+    if (_currentUser == null) return;
+    _clearLocalSession();
+    onSessionExpired?.call();
+  }
+
+  Future<void> _clearLocalSession() async {
+    ApiSession.accessToken = null;
+    _setUser(null);
+    await _clearStoredToken();
+  }
+
+  Future<void> _clearStoredToken() async {
     try {
       await _storage.clear();
     } catch (e, st) {
       debugPrint('AuthState: clear storage failed (ignored): $e\n$st');
     }
-    notifyListeners();
   }
 
   AuthApi get authApi => _authApi;

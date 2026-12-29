@@ -55,6 +55,7 @@ class AppSessionStorage {
             'email': user.email,
             'telephone': user.telephone,
             'adresse': user.adresse,
+            'pays': user.country.code,
           },
           'exploitation': {
             'id_exploitation': exploitation.id,

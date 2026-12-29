@@ -56,12 +56,12 @@ class PhotoPicker {
       if (picked != null) return picked;
     } catch (error) {
       throw PhotoPickerException(
-        'Selection impossible. Galerie: ${_cleanPickerError(imagePickerError)}. Fichier: ${_cleanPickerError(error)}',
+        'Sélection impossible. Galerie: ${_cleanPickerError(imagePickerError)}. Fichier: ${_cleanPickerError(error)}',
       );
     }
 
     throw PhotoPickerException(
-      'Selection impossible. Galerie: ${_cleanPickerError(imagePickerError)}.',
+      'Sélection impossible. Galerie: ${_cleanPickerError(imagePickerError)}.',
     );
   }
 
@@ -77,7 +77,7 @@ class PhotoPicker {
       );
     } catch (error) {
       throw PhotoPickerException(
-        'Selection impossible. Autorisez Chrome à ouvrir vos photos puis réessayez. Détail: ${_cleanPickerError(error)}',
+        'Sélection impossible. Autorisez Chrome à ouvrir vos photos puis réessayez. Détail: ${_cleanPickerError(error)}',
       );
     }
   }
@@ -109,7 +109,7 @@ class PhotoPicker {
       );
     } catch (error) {
       throw PhotoPickerException(
-        'Le selecteur de fichier ne peut pas s ouvrir: ${_cleanPickerError(error)}',
+        'Le sélecteur de fichier ne peut pas s’ouvrir: ${_cleanPickerError(error)}',
       );
     }
     if (result == null || result.files.isEmpty) return null;
@@ -140,7 +140,7 @@ class PhotoPicker {
       final limitKb = (maxBytes / 1024).round();
       final fileKb = (bytes.lengthInBytes / 1024).round();
       throw PhotoPickerException(
-        'Photo trop volumineuse : $fileKb Ko (max $limitKb Ko). Reduisez la qualite ou choisissez une image plus legere.',
+        'Photo trop volumineuse : $fileKb Ko (max $limitKb Ko). Réduisez la qualité ou choisissez une image plus légère.',
       );
     }
     final ext = extension ?? _extensionFromFileName(fileName, mimeType);

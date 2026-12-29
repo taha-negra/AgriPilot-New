@@ -1,35 +1,40 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/app_text_styles.dart';
 
+/// Champ de saisie avec son nom au-dessus. L'aide et l'erreur s'écrivent juste
+/// en dessous.
 class AuthTextField extends StatelessWidget {
   const AuthTextField({
     super.key,
     required this.controller,
-    required this.hint,
+    this.hint,
     this.label,
+    this.helper,
+    this.error,
     this.keyboardType,
     this.textInputAction,
     this.autofillHints,
     this.obscureText = false,
-    this.enableSuggestions,
-    this.autocorrect = false,
     this.suffixIcon,
-    this.prefix,
+    this.isValid = false,
     this.onSubmitted,
   });
 
   final TextEditingController controller;
-  final String hint;
+  final String? hint;
   final String? label;
+  final String? helper;
+  final String? error;
   final TextInputType? keyboardType;
   final TextInputAction? textInputAction;
   final Iterable<String>? autofillHints;
   final bool obscureText;
-  final bool? enableSuggestions;
-  final bool autocorrect;
   final Widget? suffixIcon;
-  final Widget? prefix;
+
+  /// Affiche une coche au bout du champ.
+  final bool isValid;
   final ValueChanged<String>? onSubmitted;
 
   @override
@@ -40,69 +45,109 @@ class AuthTextField extends StatelessWidget {
       textInputAction: textInputAction,
       autofillHints: autofillHints,
       obscureText: obscureText,
-      enableSuggestions: enableSuggestions ?? !obscureText,
-      autocorrect: autocorrect,
+      enableSuggestions: !obscureText,
+      autocorrect: false,
       onSubmitted: onSubmitted,
-      style: const TextStyle(
-        color: AppColors.primaryDark,
-        fontSize: 13,
-        fontWeight: FontWeight.w500,
-      ),
+      style: AppTextStyles.titleSmall,
       decoration: InputDecoration(
-        isDense: true,
         hintText: hint,
-        hintStyle: TextStyle(
-          color: AppColors.primaryDark.withValues(alpha: 0.65),
-          fontSize: 13,
-          fontWeight: FontWeight.w400,
-        ),
-        prefixIcon: prefix == null
-            ? null
-            : Padding(
-                padding: const EdgeInsets.only(left: 12, right: 8),
-                child: prefix,
-              ),
-        prefixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
-        suffixIcon: suffixIcon,
-        filled: true,
-        fillColor: Colors.white,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 14,
-          vertical: 13,
-        ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: AppColors.fieldBorder),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: AppColors.fieldBorder),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: AppColors.primary, width: 1.2),
-        ),
+        // Le message est écrit plus bas ; ici, seul le contour change.
+        error: error == null ? null : const SizedBox.shrink(),
+        suffixIcon:
+            suffixIcon ??
+            (isValid
+                ? const Padding(
+                    padding: EdgeInsets.only(left: 8, right: 14),
+                    child: Icon(
+                      Icons.check_circle,
+                      size: 20,
+                      color: AppColors.success,
+                      semanticLabel: 'Champ bien rempli',
+                    ),
+                  )
+                : null),
+        suffixIconConstraints: const BoxConstraints(minHeight: 40),
       ),
     );
-
-    if (label == null) {
-      return field;
-    }
+    final note = error ?? helper;
+    if (label == null && note == null) return field;
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          label!,
-          style: const TextStyle(
-            color: AppColors.primaryDark,
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
+        if (label != null) ...[
+          ExcludeSemantics(
+            child: Text(label!, style: AppTextStyles.titleSmall),
           ),
-        ),
-        const SizedBox(height: 7),
-        field,
+          const SizedBox(height: 6),
+        ],
+        Semantics(label: label, child: field),
+        if (note != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Semantics(
+              liveRegion: error != null,
+              child: Text(
+                note,
+                style: AppTextStyles.bodySmall.copyWith(
+                  color: error == null ? null : AppColors.error,
+                ),
+              ),
+            ),
+          ),
       ],
+    );
+  }
+}
+
+/// Mot de passe masqué, à afficher à la demande.
+class AuthPasswordField extends StatefulWidget {
+  const AuthPasswordField({
+    super.key,
+    required this.controller,
+    this.label = 'Mot de passe',
+    this.helper,
+    this.error,
+    this.isNew = false,
+    this.onSubmitted,
+  });
+
+  final TextEditingController controller;
+  final String label;
+  final String? helper;
+  final String? error;
+
+  /// Mot de passe à créer : le téléphone peut en proposer un.
+  final bool isNew;
+  final ValueChanged<String>? onSubmitted;
+
+  @override
+  State<AuthPasswordField> createState() => _AuthPasswordFieldState();
+}
+
+class _AuthPasswordFieldState extends State<AuthPasswordField> {
+  bool _hidden = true;
+
+  @override
+  Widget build(BuildContext context) {
+    return AuthTextField(
+      controller: widget.controller,
+      label: widget.label,
+      helper: widget.helper,
+      error: widget.error,
+      obscureText: _hidden,
+      textInputAction: TextInputAction.done,
+      autofillHints: [
+        widget.isNew ? AutofillHints.newPassword : AutofillHints.password,
+      ],
+      onSubmitted: widget.onSubmitted,
+      suffixIcon: Padding(
+        padding: const EdgeInsets.only(right: 4),
+        child: TextButton(
+          onPressed: () => setState(() => _hidden = !_hidden),
+          child: Text(_hidden ? 'Afficher' : 'Masquer'),
+        ),
+      ),
     );
   }
 }

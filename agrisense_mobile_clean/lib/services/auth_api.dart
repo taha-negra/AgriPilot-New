@@ -3,9 +3,11 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../models/app_user.dart';
+import 'api_client.dart';
+import '../models/country.dart';
 
 class AuthApi {
-  AuthApi({http.Client? client}) : _client = client ?? http.Client();
+  AuthApi({http.Client? client}) : _client = client ?? ApiClient();
 
   static const _configuredBaseUrl = String.fromEnvironment('API_BASE_URL');
   static final String baseUrl = _resolveBaseUrl();
@@ -52,11 +54,20 @@ class AuthApi {
     return _handleResponse(response);
   }
 
+  /// Ferme la session cote serveur (efface le cookie du navigateur).
+  Future<void> logout() async {
+    final response = await _client.post(
+      Uri.parse('$baseUrl/exploitants/logout'),
+    );
+    _handleResponse(response);
+  }
+
   Future<Map<String, dynamic>> register({
     required String fullName,
     required String email,
     required String phone,
     required String password,
+    required Country country,
   }) async {
     final names = _splitFullName(fullName);
     final response = await _client.post(
@@ -69,6 +80,7 @@ class AuthApi {
         'telephone': phone,
         'mot_de_passe': password,
         'adresse': null,
+        'pays': country.code,
       }),
     );
     return _handleResponse(response);
@@ -90,6 +102,7 @@ class AuthApi {
     required String email,
     required String? phone,
     required String? address,
+    required Country country,
     String? newPassword,
   }) async {
     await login(identifiant: currentEmail, password: currentPassword);
@@ -100,6 +113,7 @@ class AuthApi {
       'email': email,
       'telephone': _blankToNull(phone),
       'adresse': _blankToNull(address),
+      'pays': country.code,
       'mot_de_passe_actuel': currentPassword,
     };
     final cleanPassword = newPassword?.trim();

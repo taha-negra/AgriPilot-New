@@ -3,10 +3,12 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
+import 'api_client.dart';
 import 'auth_api.dart';
+import '../models/country.dart';
 
 class PlaceSearchApi {
-  PlaceSearchApi({http.Client? client}) : _client = client ?? http.Client();
+  PlaceSearchApi({http.Client? client}) : _client = client ?? ApiClient();
 
   final http.Client _client;
 
@@ -22,6 +24,7 @@ class PlaceSearchApi {
       queryParameters: {
         'q': cleanQuery,
         'limit': '$limit',
+        'pays': Country.current.code,
         if (near != null) 'lat': near.latitude.toStringAsFixed(6),
         if (near != null) 'lon': near.longitude.toStringAsFixed(6),
       },

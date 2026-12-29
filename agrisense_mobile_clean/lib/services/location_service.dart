@@ -7,7 +7,7 @@ class AppLocationService {
     final serviceEnabled = await Geolocator.isLocationServiceEnabled();
     if (!serviceEnabled) {
       throw const AppLocationException(
-        'Activez la localisation de votre appareil puis reessayez',
+        'Activez la localisation de votre appareil puis réessayez',
       );
     }
 

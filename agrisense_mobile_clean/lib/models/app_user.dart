@@ -1,3 +1,5 @@
+import 'country.dart';
+
 class AppUser {
   static const _unset = Object();
 
@@ -8,6 +10,7 @@ class AppUser {
     required this.email,
     this.telephone,
     this.adresse,
+    this.country = Country.morocco,
   });
 
   final int id;
@@ -16,6 +19,7 @@ class AppUser {
   final String email;
   final String? telephone;
   final String? adresse;
+  final Country country;
 
   String get fullName => '$prenom $nom'.trim();
 
@@ -25,6 +29,7 @@ class AppUser {
     String? email,
     Object? telephone = _unset,
     Object? adresse = _unset,
+    Country? country,
   }) {
     return AppUser(
       id: id,
@@ -33,6 +38,7 @@ class AppUser {
       email: email ?? this.email,
       telephone: telephone == _unset ? this.telephone : telephone as String?,
       adresse: adresse == _unset ? this.adresse : adresse as String?,
+      country: country ?? this.country,
     );
   }
 
@@ -44,6 +50,7 @@ class AppUser {
       email: '${json['email'] ?? ''}',
       telephone: _stringOrNull(json['telephone']),
       adresse: _stringOrNull(json['adresse']),
+      country: Country.fromCode(json['pays']),
     );
   }
 

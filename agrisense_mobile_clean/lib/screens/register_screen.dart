@@ -1,16 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 
 import '../models/app_user.dart';
+import '../services/app_session_storage.dart';
 import '../services/auth_api.dart';
+import '../state/auth_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../theme/app_text_styles.dart';
 import '../utils/contact_validation.dart';
-import '../widgets/agri_snackbar.dart';
-import '../widgets/auth_header.dart';
+import '../widgets/auth_layout.dart';
 import '../widgets/auth_text_field.dart';
+import '../widgets/legal_sheet.dart';
+import 'exploitation_form_screen.dart';
 import 'login_screen.dart';
-import 'location_permission_screen.dart';
-import 'onboarding_step_screen.dart';
+import 'startup_screen.dart';
+import '../widgets/parcel_setup/setup_layout.dart';
+import '../widgets/sign_up_photo.dart';
+import '../models/country.dart';
+import '../widgets/agri_form.dart';
+import '../widgets/agri_fade.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -20,371 +30,311 @@ class RegisterScreen extends StatefulWidget {
 }
 
 class _RegisterScreenState extends State<RegisterScreen> {
+  static const _shortestPassword = 8;
+
   final _api = AuthApi();
   final _fullNameController = TextEditingController();
-  final _phoneController = TextEditingController(text: '+212');
+  final _phoneController = TextEditingController(
+    text: '${Country.ofDevice().dialCode} ',
+  );
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
-  final _confirmPasswordController = TextEditingController();
 
-  bool _obscurePassword = true;
-  bool _obscureConfirmPassword = true;
+  Country _country = Country.ofDevice();
   bool _acceptedTerms = false;
   bool _isLoading = false;
 
+  /// Les erreurs s'affichent après un premier envoi, puis suivent la saisie.
+  bool _showProblems = false;
+  String? _failure;
+
+  List<TextEditingController> get _controllers => [
+    _fullNameController,
+    _phoneController,
+    _emailController,
+    _passwordController,
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    for (final controller in _controllers) {
+      controller.addListener(_onTyping);
+    }
+  }
+
   @override
   void dispose() {
-    _fullNameController.dispose();
-    _phoneController.dispose();
-    _emailController.dispose();
-    _passwordController.dispose();
-    _confirmPasswordController.dispose();
+    for (final controller in _controllers) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
+  void _onTyping() => setState(() => _failure = null);
+
+  /// L'indicatif suit le pays, sans toucher au numéro déjà écrit.
+  void _chooseCountry(Country country) {
+    final typed = _phoneController.text;
+    final previous = _country.dialCode;
+    setState(() => _country = country);
+    if (typed.startsWith(previous)) {
+      _phoneController.text =
+          country.dialCode + typed.substring(previous.length);
+    }
+  }
+
+  String? get _nameProblem => _fullNameController.text.trim().isEmpty
+      ? 'Indiquez votre nom et votre prénom'
+      : null;
+
+  String? get _phoneProblem =>
+      ContactValidation.phoneProblem(_phoneController.text, _country);
+
+  String? get _emailProblem =>
+      ContactValidation.isValidEmail(_emailController.text.trim())
+      ? null
+      : 'Indiquez une adresse complète, par exemple nom@email.com';
+
+  String? get _passwordProblem {
+    final missing = _shortestPassword - _passwordController.text.length;
+    if (missing <= 0) return null;
+    if (missing == _shortestPassword) return 'Choisissez un mot de passe';
+    return missing == 1
+        ? 'Il manque 1 caractère'
+        : 'Il manque $missing caractères';
+  }
+
+  List<String?> get _problems => [
+    _nameProblem,
+    _phoneProblem,
+    _emailProblem,
+    _passwordProblem,
+  ];
+
+  String? _shown(String? problem) => _showProblems ? problem : null;
+
   Future<void> _register() async {
-    final fullName = _fullNameController.text.trim();
-    final email = _emailController.text.trim();
-    final phone = ContactValidation.normalizeMoroccanPhone(
-      _phoneController.text,
-    );
-    final password = _passwordController.text;
-    final confirmPassword = _confirmPasswordController.text;
-
-    if (fullName.isEmpty ||
-        email.isEmpty ||
-        phone.isEmpty ||
-        password.isEmpty ||
-        confirmPassword.isEmpty) {
-      _showMessage('Veuillez remplir tous les champs');
-      return;
-    }
-    if (password.length < 4) {
-      _showMessage('Le mot de passe doit contenir au moins 4 caractères');
-      return;
-    }
-    if (!ContactValidation.isValidEmail(email)) {
-      _showMessage('Veuillez saisir un e-mail valide');
-      return;
-    }
-    if (!ContactValidation.isValidMoroccanPhone(phone)) {
-      _showMessage('Veuillez saisir un numéro valide');
-      return;
-    }
-    if (password != confirmPassword) {
-      _showMessage('Les mots de passe ne correspondent pas');
-      return;
-    }
-    if (!_acceptedTerms) {
-      _showMessage("Veuillez accepter les conditions d’utilisation");
+    if (_isLoading) return;
+    if (!_acceptedTerms || _problems.any((problem) => problem != null)) {
+      setState(() => _showProblems = true);
       return;
     }
 
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _failure = null;
+    });
     try {
       final user = await _api.register(
-        fullName: fullName,
-        email: email,
-        phone: phone,
-        password: password,
+        fullName: _fullNameController.text.trim(),
+        email: _emailController.text.trim(),
+        phone: ContactValidation.normalizePhone(
+          _phoneController.text,
+          country: _country,
+        ),
+        password: _passwordController.text,
+        country: _country,
       );
       TextInput.finishAutofillContext(shouldSave: true);
+      await AppSessionStorage().setStayConnectedPreference(false);
+      if (!mounted) return;
+      await context.read<AuthState>().applyLoginResponse(
+        user,
+        persistToken: false,
+      );
       if (!mounted) return;
       final appUser = AppUser.fromJson(user);
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => OnboardingStepIntroScreen(
-            stepLabel: 'Etape 1 sur 5',
-            title: 'Localiser votre exploitation',
-            message:
-                'La prochaine etape sert a centrer la carte et preparer le dessin de vos parcelles.',
-            icon: Icons.location_on_outlined,
-            items: const [
-              'Vous pouvez autoriser la position du telephone ou choisir manuellement.',
-              'La position sert seulement a faciliter le placement de la ferme.',
-              'Vous pourrez encore corriger les coordonnees dans le formulaire.',
-            ],
-            buttonLabel: 'Continuer vers la localisation',
-            destinationBuilder: (_) => LocationPermissionScreen(user: appUser),
-          ),
-        ),
-      );
+      _replaceWith(ExploitationFormScreen(user: appUser));
     } on AuthApiException catch (error) {
-      if (!mounted) return;
-      _showMessage(error.message);
+      if (mounted) setState(() => _failure = error.message);
     } catch (e, st) {
       debugPrint('RegisterScreen unexpected error: $e\n$st');
       if (!mounted) return;
-      _showMessage(
-        'Impossible de contacter le serveur. Verifiez que le backend est demarre.',
+      setState(
+        () => _failure =
+            'Impossible de contacter le serveur. Vérifiez votre connexion, puis réessayez.',
       );
     } finally {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  void _openLogin() {
-    Navigator.of(
-      context,
-    ).pushReplacement(MaterialPageRoute(builder: (_) => const LoginScreen()));
-  }
-
-  void _showMessage(String message, {AgriSnackType type = AgriSnackType.info}) {
-    AgriSnackBar.show(context, message, type: type);
-  }
+  void _replaceWith(Widget screen) =>
+      Navigator.of(context).pushReplacement(AgriFadeRoute(screen));
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            const AuthHeader(),
-            Expanded(
-              child: AutofillGroup(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(34, 0, 34, 20),
-                  children: [
-                    const Center(
-                      child: Text(
-                        'Inscription',
-                        style: TextStyle(
-                          color: AppColors.text,
-                          fontSize: 25,
-                          fontWeight: FontWeight.w900,
-                          height: 1,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 22),
-                    AuthTextField(
-                      controller: _fullNameController,
-                      label: 'Nom et prénom',
-                      hint: 'Saisissez votre nom complet',
-                      keyboardType: TextInputType.name,
-                      textInputAction: TextInputAction.next,
-                      autofillHints: const [AutofillHints.name],
-                      prefix: const Icon(
-                        Icons.person_outline,
-                        size: 18,
-                        color: AppColors.primaryDark,
-                      ),
-                    ),
-                    const SizedBox(height: 15),
-                    AuthTextField(
-                      controller: _phoneController,
-                      label: 'Numéro de téléphone',
-                      hint: '+212',
-                      keyboardType: TextInputType.phone,
-                      textInputAction: TextInputAction.next,
-                      autofillHints: const [AutofillHints.telephoneNumber],
-                      prefix: const Icon(
-                        Icons.phone_outlined,
-                        size: 18,
-                        color: AppColors.primaryDark,
-                      ),
-                    ),
-                    const SizedBox(height: 15),
-                    AuthTextField(
-                      controller: _emailController,
-                      label: 'E-mail',
-                      hint: 'Entrez votre e-mail',
-                      keyboardType: TextInputType.emailAddress,
-                      textInputAction: TextInputAction.next,
-                      autofillHints: const [
-                        AutofillHints.email,
-                        AutofillHints.username,
-                      ],
-                      prefix: const Icon(
-                        Icons.email_outlined,
-                        size: 18,
-                        color: AppColors.primaryDark,
-                      ),
-                    ),
-                    const SizedBox(height: 15),
-                    AuthTextField(
-                      controller: _passwordController,
-                      label: 'Mot de passe',
-                      hint: 'Entrez votre mot de passe',
-                      obscureText: _obscurePassword,
-                      textInputAction: TextInputAction.next,
-                      autofillHints: const [AutofillHints.newPassword],
-                      prefix: const Icon(
-                        Icons.lock_outline,
-                        size: 18,
-                        color: AppColors.primaryDark,
-                      ),
-                      suffixIcon: IconButton(
-                        color: AppColors.primaryDark,
-                        onPressed: () {
-                          setState(() => _obscurePassword = !_obscurePassword);
-                        },
-                        icon: Icon(
-                          _obscurePassword
-                              ? Icons.visibility_outlined
-                              : Icons.visibility_off_outlined,
-                          size: 20,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 15),
-                    AuthTextField(
-                      controller: _confirmPasswordController,
-                      label: 'Confirmer le mot de passe',
-                      hint: 'Confirmez votre mot de passe',
-                      obscureText: _obscureConfirmPassword,
-                      textInputAction: TextInputAction.done,
-                      autofillHints: const [AutofillHints.newPassword],
-                      prefix: const Icon(
-                        Icons.lock_outline,
-                        size: 18,
-                        color: AppColors.primaryDark,
-                      ),
-                      suffixIcon: IconButton(
-                        color: AppColors.primaryDark,
-                        onPressed: () {
-                          setState(
-                            () => _obscureConfirmPassword =
-                                !_obscureConfirmPassword,
-                          );
-                        },
-                        icon: Icon(
-                          _obscureConfirmPassword
-                              ? Icons.visibility_outlined
-                              : Icons.visibility_off_outlined,
-                          size: 20,
-                        ),
-                      ),
-                      onSubmitted: (_) {
-                        if (!_isLoading) {
-                          _register();
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 15),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SizedBox(
-                          width: 26,
-                          height: 26,
-                          child: Checkbox(
-                            value: _acceptedTerms,
-                            onChanged: (value) {
-                              setState(() => _acceptedTerms = value ?? false);
-                            },
-                            side: const BorderSide(
-                              color: AppColors.fieldBorder,
-                            ),
-                            activeColor: AppColors.primary,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(3),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: RichText(
-                            text: const TextSpan(
-                              style: TextStyle(
-                                color: AppColors.muted,
-                                fontSize: 10,
-                                height: 1.25,
-                              ),
-                              children: [
-                                TextSpan(
-                                  text:
-                                      "En vous inscrivant, vous acceptez nos ",
-                                ),
-                                TextSpan(
-                                  text: "conditions d'utilisation",
-                                  style: TextStyle(
-                                    color: AppColors.primaryDark,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                TextSpan(text: ' et notre '),
-                                TextSpan(
-                                  text: 'politique de confidentialité',
-                                  style: TextStyle(
-                                    color: AppColors.primaryDark,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 15),
-                    SizedBox(
-                      height: 51,
-                      child: FilledButton(
-                        onPressed: _isLoading ? null : _register,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          textStyle: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        child: _isLoading
-                            ? const SizedBox(
-                                width: 22,
-                                height: 22,
-                                child: CircularProgressIndicator(
-                                  color: Colors.white,
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Text('Inscription'),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Text(
-                          'Vous avez déjà un compte ?',
-                          style: TextStyle(
-                            color: Color(0xFFB3B6B5),
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: _openLogin,
-                          style: TextButton.styleFrom(
-                            foregroundColor: AppColors.primaryDark,
-
-                            padding: const EdgeInsets.symmetric(horizontal: 2),
-                          ),
-                          child: const Text(
-                            'Connectez-vous',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
+      backgroundColor: AppColors.white,
+      body: AuthLayout(
+        title: 'Créer un compte',
+        lead: Align(
+          alignment: Alignment.centerLeft,
+          child: SetupSteps(
+            current: 0,
+            // Sur un très petit écran, seule l'étape en cours garde son nom.
+            showLabels:
+                MediaQuery.sizeOf(context).width >=
+                MediaQuery.textScalerOf(context).scale(345),
+          ),
+        ),
+        photo: (wide) => SignUpPhoto(
+          wide: wide,
+          owner: _fullNameController.text,
+          sides: [
+            ('Nom', _nameProblem == null),
+            ('Téléphone', _phoneProblem == null),
+            ('E-mail', _emailProblem == null),
+            ('Mot de passe', _passwordProblem == null),
           ],
         ),
+        onHome: () => _replaceWith(const StartupScreen()),
+        children: [
+          _CountryChoice(value: _country, onChanged: _chooseCountry),
+          const SizedBox(height: 16),
+          AuthTextField(
+            controller: _fullNameController,
+            label: 'Nom et prénom',
+            error: _shown(_nameProblem),
+            isValid: _nameProblem == null,
+            keyboardType: TextInputType.name,
+            textInputAction: TextInputAction.next,
+            autofillHints: const [AutofillHints.name],
+          ),
+          const SizedBox(height: 16),
+          AuthTextField(
+            controller: _phoneController,
+            label: 'Numéro de téléphone',
+            error: _shown(_phoneProblem),
+            isValid: _phoneProblem == null,
+            keyboardType: TextInputType.phone,
+            textInputAction: TextInputAction.next,
+            autofillHints: const [AutofillHints.telephoneNumber],
+          ),
+          const SizedBox(height: 16),
+          AuthTextField(
+            controller: _emailController,
+            label: 'E-mail',
+            error: _shown(_emailProblem),
+            isValid: _emailProblem == null,
+            keyboardType: TextInputType.emailAddress,
+            textInputAction: TextInputAction.next,
+            autofillHints: const [AutofillHints.email, AutofillHints.username],
+          ),
+          const SizedBox(height: 16),
+          AuthPasswordField(
+            controller: _passwordController,
+            isNew: true,
+            helper: _passwordController.text.isEmpty
+                ? '$_shortestPassword caractères au minimum'
+                : _passwordProblem ?? 'Longueur suffisante',
+            error: _shown(_passwordProblem),
+            onSubmitted: (_) => _register(),
+          ),
+          const SizedBox(height: 12),
+          _TermsOption(
+            value: _acceptedTerms,
+            missing: _showProblems && !_acceptedTerms,
+            onChanged: (value) => setState(() => _acceptedTerms = value),
+          ),
+          AuthFormError(_failure),
+          const SizedBox(height: 16),
+          AuthSubmitButton(
+            label: 'Créer mon compte',
+            isLoading: _isLoading,
+            onPressed: _register,
+          ),
+          const SizedBox(height: 12),
+          AuthSwitch(
+            question: 'Déjà un compte ?',
+            action: 'Se connecter',
+            onTap: () => _replaceWith(const LoginScreen()),
+          ),
+        ],
       ),
+    );
+  }
+}
+
+/// Le pays règle la monnaie, les cultures proposées et le numéro.
+class _CountryChoice extends StatelessWidget {
+  const _CountryChoice({required this.value, required this.onChanged});
+
+  final Country value;
+  final ValueChanged<Country> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Pays de l’exploitation',
+      container: true,
+      explicitChildNodes: true,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 16,
+        runSpacing: 6,
+        children: [
+          const ExcludeSemantics(
+            child: Text(
+              'Pays de l’exploitation',
+              style: AppTextStyles.titleSmall,
+            ),
+          ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 8,
+            children: [
+              for (final country in Country.values)
+                AgriChoice(
+                  label: country.label,
+                  isSelected: country == value,
+                  onTap: () => onChanged(country),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TermsOption extends StatelessWidget {
+  const _TermsOption({
+    required this.value,
+    required this.missing,
+    required this.onChanged,
+  });
+
+  final bool value;
+  final bool missing;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Transform.translate(
+          // La case s'aligne sur le bord des champs, pas sa zone de toucher.
+          offset: Offset(AppSpacing.isPhone(context) ? -11 : 0, 0),
+          child: CheckboxListTile(
+            value: value,
+            isError: missing,
+            onChanged: (checked) => onChanged(checked ?? false),
+            controlAffinity: ListTileControlAffinity.leading,
+            contentPadding: EdgeInsets.zero,
+            horizontalTitleGap: 6,
+            title: const LegalConsentText(),
+          ),
+        ),
+        if (missing)
+          Text(
+            'Cochez cette case pour créer le compte',
+            style: AppTextStyles.bodySmall.copyWith(color: AppColors.error),
+          ),
+      ],
     );
   }
 }

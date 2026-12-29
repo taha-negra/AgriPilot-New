@@ -12,13 +12,11 @@ class AgriPlaceSearchBar extends StatefulWidget {
     required this.onSelected,
     this.near,
     this.hint = 'Rechercher un lieu',
-    this.dense = false,
   });
 
   final ValueChanged<PlaceSearchResult> onSelected;
   final LatLng? near;
   final String hint;
-  final bool dense;
 
   @override
   State<AgriPlaceSearchBar> createState() => _AgriPlaceSearchBarState();
@@ -152,21 +150,20 @@ class _AgriPlaceSearchBarState extends State<AgriPlaceSearchBar> {
 
   @override
   Widget build(BuildContext context) {
-    final dense = widget.dense;
     final hasText = _controller.text.trim().isNotEmpty;
 
     return Material(
       color: Colors.white,
-      elevation: 7,
+      elevation: 2,
       shadowColor: Colors.black.withValues(alpha: 0.18),
-      borderRadius: BorderRadius.circular(dense ? 11 : 14),
+      borderRadius: BorderRadius.circular(6),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(dense ? 11 : 14),
+        borderRadius: BorderRadius.circular(6),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             SizedBox(
-              height: dense ? 38 : 46,
+              height: 46,
               child: TextField(
                 controller: _controller,
                 focusNode: _focusNode,
@@ -174,24 +171,24 @@ class _AgriPlaceSearchBarState extends State<AgriPlaceSearchBar> {
                 onSubmitted: _submitQuery,
                 style: TextStyle(
                   color: AppColors.primaryDark,
-                  fontSize: dense ? 12 : 14,
-                  fontWeight: FontWeight.w800,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
                 ),
                 decoration: InputDecoration(
                   hintText: widget.hint,
                   hintStyle: TextStyle(
                     color: AppColors.muted,
-                    fontSize: dense ? 11 : 13,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w400,
                   ),
                   prefixIcon: Icon(
                     Icons.search,
                     color: AppColors.primaryDark,
-                    size: dense ? 18 : 21,
+                    size: 21,
                   ),
                   suffixIcon: _isLoading
                       ? Padding(
-                          padding: EdgeInsets.all(dense ? 11 : 13),
+                          padding: EdgeInsets.all(13),
                           child: const CircularProgressIndicator(
                             strokeWidth: 2,
                           ),
@@ -199,43 +196,40 @@ class _AgriPlaceSearchBarState extends State<AgriPlaceSearchBar> {
                       : hasText
                       ? IconButton(
                           tooltip: 'Effacer',
-                          icon: Icon(Icons.close, size: dense ? 17 : 19),
+                          icon: Icon(Icons.close, size: 19),
                           onPressed: _clear,
                         )
                       : null,
                   border: InputBorder.none,
-                  contentPadding: EdgeInsets.only(
-                    top: dense ? 8 : 12,
-                    right: 6,
-                  ),
+                  contentPadding: EdgeInsets.only(top: 12, right: 6),
                 ),
               ),
             ),
             if (_results.isNotEmpty || _error != null)
               ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: dense ? 150 : 230),
+                constraints: BoxConstraints(maxHeight: 230),
                 child: _results.isNotEmpty
                     ? ListView.separated(
                         padding: EdgeInsets.zero,
                         shrinkWrap: true,
                         itemCount: _results.length,
                         separatorBuilder: (_, _) =>
-                            const Divider(height: 1, color: Color(0xFFE5ECE8)),
+                            const Divider(height: 1, color: AppColors.border),
                         itemBuilder: (context, index) {
                           final place = _results[index];
                           return InkWell(
                             onTap: () => _select(place),
                             child: Padding(
                               padding: EdgeInsets.symmetric(
-                                horizontal: dense ? 10 : 12,
-                                vertical: dense ? 8 : 10,
+                                horizontal: 12,
+                                vertical: 10,
                               ),
                               child: Row(
                                 children: [
                                   Icon(
                                     Icons.near_me_outlined,
                                     color: AppColors.primary,
-                                    size: dense ? 17 : 20,
+                                    size: 20,
                                   ),
                                   const SizedBox(width: 8),
                                   Expanded(
@@ -250,8 +244,8 @@ class _AgriPlaceSearchBarState extends State<AgriPlaceSearchBar> {
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
                                             color: AppColors.primaryDark,
-                                            fontSize: dense ? 11 : 13,
-                                            fontWeight: FontWeight.w900,
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600,
                                           ),
                                         ),
                                         if (place.subtitle != null)
@@ -261,8 +255,8 @@ class _AgriPlaceSearchBarState extends State<AgriPlaceSearchBar> {
                                             overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
                                               color: AppColors.muted,
-                                              fontSize: dense ? 9 : 11,
-                                              fontWeight: FontWeight.w700,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w400,
                                             ),
                                           ),
                                       ],
@@ -276,15 +270,15 @@ class _AgriPlaceSearchBarState extends State<AgriPlaceSearchBar> {
                       )
                     : Padding(
                         padding: EdgeInsets.symmetric(
-                          horizontal: dense ? 10 : 12,
-                          vertical: dense ? 8 : 10,
+                          horizontal: 12,
+                          vertical: 10,
                         ),
                         child: Row(
                           children: [
                             Icon(
                               Icons.info_outline,
                               color: AppColors.muted,
-                              size: dense ? 16 : 18,
+                              size: 18,
                             ),
                             const SizedBox(width: 8),
                             Expanded(
@@ -292,8 +286,8 @@ class _AgriPlaceSearchBarState extends State<AgriPlaceSearchBar> {
                                 _error!,
                                 style: TextStyle(
                                   color: AppColors.muted,
-                                  fontSize: dense ? 10 : 12,
-                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w400,
                                 ),
                               ),
                             ),
