@@ -25,7 +25,17 @@ agrisense_mobile_clean/.pub-cache/
 agrisense_mobile_clean/.pub/
 agrisense_mobile_clean/*.log
 
+# Propres a chaque ordinateur. Les certificats sont recrees par
+# agrisense_mobile_clean/tools/create-local-https-cert.ps1.
+agrisense_mobile_clean/tools/certs/
+.claude/settings.local.json
+
 captures-agripilot-mobile/
 captures-agrisense-mobile/
 exports-superviseur/
 tools/cloudflared/*.exe
+
+# Copies de travail : anciennes versions et donnees de la base, jamais en ligne.
+sauvegardes/
+captures-design-*/
+captures-linkedin/

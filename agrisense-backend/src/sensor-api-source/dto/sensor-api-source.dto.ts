@@ -36,7 +36,7 @@ export class UpsertSensorApiSourceDto {
   auth_header_name?: string | null;
 
   @ApiProperty({
-    example: "CLE_RETIREE_CLE_RETIREE_CLE_RETIREE_",
+    example: "votre_cle_api",
     required: false,
     nullable: true,
     description:
