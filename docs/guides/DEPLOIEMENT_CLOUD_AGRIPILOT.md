@@ -1,5 +1,8 @@
 # Deploiement cloud AgriPilot
 
+> Pour mettre l'application en ligne, suivre [METTRE_EN_LIGNE_RAILWAY.md](./METTRE_EN_LIGNE_RAILWAY.md).
+> Ce guide-ci reste utile pour copier la base locale vers une base en ligne (parties 4 et 5).
+
 Ce guide prepare AgriPilot pour fonctionner avec:
 
 - backend NestJS dans le cloud;

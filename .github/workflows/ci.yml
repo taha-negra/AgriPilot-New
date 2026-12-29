@@ -99,3 +99,47 @@ jobs:
       - name: Parcours complet
         working-directory: ./backend
         run: npm run test:a-a-z
+
+  # La même image que celle construite par l'hébergeur, avec une base vide.
+  image:
+    name: Mise en ligne
+    runs-on: ubuntu-latest
+
+    services:
+      base:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: essai
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Construction
+        run: docker build --tag agripilot .
+
+      - name: Démarrage
+        run: |
+          docker run --detach --name agripilot --network host \
+            --env PORT=8080 \
+            --env DATABASE_URL=postgresql://postgres:essai@localhost:5432/postgres \
+            --env DB_SSL=false \
+            --env JWT_SECRET="$(openssl rand -hex 32)" \
+            --env SENSOR_API_ENCRYPTION_KEY="$(openssl rand -hex 32)" \
+            agripilot
+          curl --silent --show-error --fail --retry 30 --retry-delay 1 --retry-all-errors \
+            http://localhost:8080/health
+
+      - name: Interface
+        run: |
+          curl --silent --fail --header "Accept: text/html" http://localhost:8080/ | grep flutter_bootstrap
+          curl --silent --fail --output /dev/null http://localhost:8080/main.dart.js
+
+      - name: Journal du serveur
+        if: always()
+        run: docker logs agripilot

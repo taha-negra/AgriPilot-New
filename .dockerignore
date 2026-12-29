@@ -1,0 +1,20 @@
+# Seul ce qui sert à construire l'image y entre : jamais un fichier .env, une
+# sauvegarde ou une capture.
+*
+
+!backend/src
+!backend/package.json
+!backend/package-lock.json
+!backend/tsconfig.json
+!backend/tsconfig.build.json
+!backend/nest-cli.json
+
+!frontend/lib
+!frontend/web
+!frontend/assets
+!frontend/pubspec.yaml
+!frontend/pubspec.lock
+!frontend/analysis_options.yaml
+
+**/.env*
+**/*.spec.ts

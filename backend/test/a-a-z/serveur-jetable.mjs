@@ -96,7 +96,7 @@ async function countRows(settings) {
 }
 
 /** @returns {Promise<{ url: string, countRows: () => Promise<Record<string, number>>, database: object, logs: () => string, stop: () => Promise<void> }>} */
-export async function startThrowawayServer({ port } = {}) {
+export async function startThrowawayServer({ port, settings: extra } = {}) {
   const folder = mkdtempSync(join(tmpdir(), "agripilot-test-"));
   const password = randomBytes(12).toString("hex");
   const [databasePort, serverPort] = [
@@ -160,8 +160,10 @@ export async function startThrowawayServer({ port } = {}) {
         DB_PASSWORD: password,
         DB_DATABASE: settings.database,
         JWT_SECRET: randomBytes(32).toString("hex"),
+        SENSOR_API_ENCRYPTION_KEY: randomBytes(32).toString("hex"),
         OPENROUTER_API_KEY: "essai",
         OPENROUTER_BASE_URL: `http://127.0.0.1:${assistant.address().port}`,
+        ...extra,
       },
     });
     for (const output of [server.stdout, server.stderr]) {
@@ -198,6 +200,12 @@ export async function startThrowawayServer({ port } = {}) {
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { url, stop } = await startThrowawayServer({
     port: Number(process.argv[2]) || undefined,
+    // Pour essayer les réglages de la mise en ligne.
+    settings: Object.fromEntries(
+      ["NODE_ENV", "WEB_DIR", "READ_ONLY_ACCOUNTS"]
+        .filter((name) => process.env[name])
+        .map((name) => [name, process.env[name]]),
+    ),
   });
   console.log(`Serveur de test prêt : ${url} (Ctrl+C pour tout effacer)`);
   for (const signal of ["SIGINT", "SIGTERM"]) {

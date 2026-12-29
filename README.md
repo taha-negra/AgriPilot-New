@@ -16,7 +16,8 @@ gardent ce nom.
 | `docs/` | Guides, rapports et archives du projet ([sommaire](./docs/README.md)) |
 | `tools/` | Export de la base locale et import vers une base en ligne |
 | `start-agrisense.ps1` | Démarre la base, le serveur et l'interface sous Windows |
-| `render.yaml` | Réglages d'un déploiement sur Render |
+| `Dockerfile` | Construit l'interface et le serveur pour la mise en ligne |
+| `render.yaml` | Réglages d'un déploiement sur Render (serveur seul) |
 | `.github/workflows/ci.yml` | Contrôles lancés par GitHub à chaque envoi |
 
 ## Fonctions
@@ -120,6 +121,8 @@ Les règles se posent avec les décorateurs de `src/common/auth/access.decorator
 | `@SharedData()` | Données communes à tous les comptes connectés |
 | `@AdminOnly()` | Refusé à tous : l'application n'a pas de rôle administrateur |
 | `@Public()` | Accessible sans connexion |
+| `@AllowedInDemo()` | Action permise à un compte de démonstration (`READ_ONLY_ACCOUNTS`) |
+| `@Limited({ ... })` | Nombre d'appels permis : connexion, inscription, assistant |
 
 Changer `JWT_SECRET` dans `.env` déconnecte tous les utilisateurs.
 
@@ -202,4 +205,5 @@ Pour aller plus loin :
 - [Règles de calcul de la planification](./backend/CALCULS_LOGIQUES.md)
 - [Routes utilisées par l'interface](./backend/API_FRONTEND_SIMPLE.md)
 - [Installer PostgreSQL sans Docker](./backend/POSTGRES_LOCAL_SANS_DOCKER.md)
-- [Mettre l'application en ligne](./docs/guides/DEPLOIEMENT_CLOUD_AGRIPILOT.md)
+- [Mettre l'application en ligne avec Railway](./docs/guides/METTRE_EN_LIGNE_RAILWAY.md)
+- [Copier la base locale vers une base en ligne](./docs/guides/DEPLOIEMENT_CLOUD_AGRIPILOT.md)
