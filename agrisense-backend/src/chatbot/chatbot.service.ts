@@ -4,18 +4,26 @@ import {
   BadRequestException,
   Injectable,
   InternalServerErrorException,
+  Logger,
   NotFoundException,
+  OnModuleInit,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { DataSource } from "typeorm";
+import { countrySettings } from "../common/utils/country";
+import { prepareAtStart, runOnce } from "../common/utils/once";
+import { WorkerIdentity, workerRedactor } from "../common/utils/worker-privacy";
+import { DEFAULT_OPENROUTER_MODELS } from "../config/env.validation";
+import { economicBalance, localDay, taskStatus } from "./chatbot-context";
 import { CreateChatbotDto } from "./dto/create-chatbot.dto";
 import { UpdateChatbotDto } from "./dto/update-chatbot.dto";
+import { returnedRows } from "../common/utils/returned-rows";
 
 @Injectable()
-export class ChatbotService {
-  private readonly assistantMaxOutputTokens = 1800;
+export class ChatbotService implements OnModuleInit {
+  private readonly logger = new Logger(ChatbotService.name);
+  private readonly assistantMaxOutputTokens = 3000;
   private readonly assistantContinuationMaxRounds = 2;
-  private schemaReady?: Promise<void>;
 
   private readonly createColumns = [
     "id_exploitant",
@@ -42,21 +50,23 @@ export class ChatbotService {
     private readonly configService: ConfigService,
   ) {}
 
+  onModuleInit() {
+    prepareAtStart(this.logger, () => this.ensureChatbotSchema());
+  }
+
   private preparePayload(dto: Record<string, any>): Record<string, any> {
     const data = { ...dto };
     return data;
   }
 
-  private async ensureChatbotSchema() {
-    if (!this.schemaReady) {
-      this.schemaReady = (async () => {
-        await this.dataSource.query(`
+  private readonly ensureChatbotSchema = runOnce(async () => {
+    await this.dataSource.query(`
           ALTER TABLE chatbot
             ADD COLUMN IF NOT EXISTS conversation_id TEXT,
             ADD COLUMN IF NOT EXISTS conversation_title TEXT,
             ADD COLUMN IF NOT EXISTS conversation_created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         `);
-        await this.dataSource.query(`
+    await this.dataSource.query(`
           UPDATE chatbot
           SET conversation_id = 'legacy-' || id_interaction::text,
               conversation_title = COALESCE(
@@ -67,16 +77,13 @@ export class ChatbotService {
               conversation_created_at = COALESCE(conversation_created_at, date_interaction, CURRENT_TIMESTAMP)
           WHERE conversation_id IS NULL OR conversation_id = ''
         `);
-        await this.dataSource.query(
-          `CREATE INDEX IF NOT EXISTS idx_chatbot_conversation_id ON chatbot(conversation_id)`,
-        );
-        await this.dataSource.query(
-          `CREATE INDEX IF NOT EXISTS idx_chatbot_exploitant_conversation ON chatbot(id_exploitant, conversation_id, date_interaction)`,
-        );
-      })();
-    }
-    return this.schemaReady;
-  }
+    await this.dataSource.query(
+      `CREATE INDEX IF NOT EXISTS idx_chatbot_conversation_id ON chatbot(conversation_id)`,
+    );
+    await this.dataSource.query(
+      `CREATE INDEX IF NOT EXISTS idx_chatbot_exploitant_conversation ON chatbot(id_exploitant, conversation_id, date_interaction)`,
+    );
+  });
 
   private text(value: unknown): string | null {
     const text = String(value ?? "").trim();
@@ -102,7 +109,7 @@ export class ChatbotService {
   private conversationTitle(question: string) {
     const cleaned = question.replace(/\s+/g, " ").trim();
     if (!cleaned) return "Nouvelle conversation";
-    return cleaned.length <= 54 ? cleaned : `${cleaned.slice(0, 51)}...`;
+    return cleaned.length <= 120 ? cleaned : `${cleaned.slice(0, 117)}...`;
   }
 
   private async existingConversationMeta(
@@ -149,8 +156,24 @@ export class ChatbotService {
       .filter((token) => token.length >= 3 && !ignored.has(token));
   }
 
-  private truncateJson(value: unknown, maxLength = 14000): string {
-    const text = JSON.stringify(value, null, 2);
+  /**
+   * Contexte en JSON compact, sans les champs vides ni les donnees techniques
+   * (identifiants, contours GPS, reponse brute de la meteo). S'il reste trop
+   * long, c'est la fin qui est coupee : y mettre le moins important.
+   */
+  private contextJson(value: unknown, maxLength = 60000): string {
+    const text = JSON.stringify(value, (key, item) => {
+      if (
+        /^(id_.*|geom|coordonnees_polygone|payload|cloturee_par|.*_at)$/.test(
+          key,
+        )
+      ) {
+        return undefined;
+      }
+      const empty =
+        item === null || item === "" || (Array.isArray(item) && !item.length);
+      return empty ? undefined : item;
+    });
     if (text.length <= maxLength) return text;
     return `${text.slice(0, maxLength)}\n... contexte tronque ...`;
   }
@@ -298,28 +321,32 @@ export class ChatbotService {
     idExploitant: number,
     idExploitation: number | null,
   ) {
+    // Memes taches que la liste « A faire » de l'accueil (PlanService), sans se
+    // limiter aux six premieres.
     return this.dataSource.query(
-      `SELECT po.id_plan,
-              po.date_operation,
-              po.date_demande,
-              po.etat,
-              p.id_parcelle,
-              p.nom_parcelle,
-              c.nom_culture,
-              c.variete
-       FROM plan_operatoire po
-       JOIN parcelle_culture pc ON pc.id_parcelle_culture = po.id_parcelle_culture
+      `SELECT p.nom_parcelle,
+              op.culture,
+              op.nom_operation,
+              op.categorie_operation,
+              COALESCE(op.date_planifiee_utilisateur, op.date_cible_calculee) AS date_prevue,
+              COALESCE(op.fenetre_planifiee_debut, op.date_debut_calculee) AS periode_debut,
+              COALESCE(op.fenetre_planifiee_fin, op.date_fin_calculee) AS periode_fin,
+              op.stade_associe,
+              op.importance,
+              op.instruction_courte
+       FROM operation_planifiee op
+       JOIN plan_cultural pc ON pc.id_plan = op.id_plan
        JOIN parcelle p ON p.id_parcelle = pc.id_parcelle
        JOIN exploitation e ON e.id_exploitation = p.id_exploitation
-       LEFT JOIN culture c ON c.id_culture = pc.id_culture
        WHERE e.id_exploitant = $1
          AND ($2::int IS NULL OR e.id_exploitation = $2)
-         AND (
-           po.etat IS NULL
-           OR LOWER(po.etat) NOT IN ('realisee', 'annulee', 'terminee')
-         )
-       ORDER BY po.date_operation ASC NULLS LAST, po.id_plan DESC
-       LIMIT 50`,
+         AND pc.actif = TRUE
+         AND COALESCE(op.actif_dans_plan, TRUE) = TRUE
+         AND op.visible_accueil = TRUE
+         AND COALESCE(op.statut_execution, 'non_executee') <> 'executee'
+         AND op.id_operation_reelle IS NULL
+       ORDER BY date_prevue ASC NULLS LAST, op.id_operation_planifiee
+       LIMIT 40`,
       [idExploitant, idExploitation],
     );
   }
@@ -355,7 +382,12 @@ export class ChatbotService {
       `SELECT p.id_parcelle,
               p.nom_parcelle,
               COUNT(oa.id_operation)::int AS nombre_operations,
-              COALESCE(SUM(COALESCE(oa.cout_total_operation, oa.cout_operation, 0)), 0) AS cout_operations
+              COALESCE(SUM(COALESCE(oa.cout_total_operation, oa.cout_operation, 0)), 0) AS cout_operations,
+              COALESCE(SUM(oa.cout_main_oeuvre), 0) AS dont_main_oeuvre_occasionnelle,
+              COALESCE(SUM(oa.cout_equipement), 0) AS dont_equipement,
+              COALESCE(SUM(oa.cout_carburant_mad), 0) AS dont_carburant,
+              COALESCE(SUM(oa.cout_intrants), 0) AS dont_intrants,
+              COALESCE(SUM(oa.cout_autres), 0) AS dont_autres
        FROM parcelle p
        JOIN exploitation e ON e.id_exploitation = p.id_exploitation
        LEFT JOIN operation_agricole oa ON oa.id_parcelle = p.id_parcelle
@@ -412,6 +444,35 @@ export class ChatbotService {
     );
   }
 
+  /** Ouvriers dont l'identite ne doit pas partir vers l'IA, meme supprimes depuis. */
+  private async findWorkerIdentities(
+    idExploitant: number | null,
+  ): Promise<WorkerIdentity[]> {
+    if (!idExploitant) return [];
+    return this.dataSource.query(
+      `SELECT mo.nom_mo, mo.nom, mo.prenom, mo.cin, mo.telephone
+       FROM main_oeuvre mo
+       JOIN exploitation e ON e.id_exploitation = mo.id_exploitation
+       WHERE e.id_exploitant = $1
+       UNION
+       SELECT omo.nom_snapshot, NULL, NULL, omo.cin, NULL
+       FROM operation_main_oeuvre omo
+       JOIN operation_agricole oa ON oa.id_operation = omo.id_operation
+       JOIN parcelle p ON p.id_parcelle = oa.id_parcelle
+       JOIN exploitation e ON e.id_exploitation = p.id_exploitation
+       WHERE e.id_exploitant = $1 AND omo.cin IS NOT NULL`,
+      [idExploitant],
+    );
+  }
+
+  private async findCountry(idExploitant: number) {
+    const rows = await this.dataSource.query(
+      `SELECT pays FROM exploitant WHERE id_exploitant = $1`,
+      [idExploitant],
+    );
+    return countrySettings(rows?.[0]?.pays);
+  }
+
   private async recentConversationHistory(
     conversationId: string | null,
     idExploitant: number,
@@ -457,6 +518,7 @@ export class ChatbotService {
       salesByParcel,
       weather,
       history,
+      country,
     ] = await Promise.all([
       this.findContextExploitations(idExploitant, idExploitation),
       this.findContextParcels(idExploitant, idExploitation),
@@ -466,6 +528,7 @@ export class ChatbotService {
       this.findContextSalesByParcel(idExploitant, idExploitation),
       this.findContextWeather(idExploitant, idExploitation),
       this.recentConversationHistory(conversationId, idExploitant),
+      this.findCountry(idExploitant),
     ]);
 
     const matchedParcel = forcedParcelleId
@@ -482,7 +545,17 @@ export class ChatbotService {
         ])
       : [null, null];
 
+    const now = new Date();
+    const today = localDay(now);
     return {
+      date_du_jour: now.toLocaleDateString("fr-FR", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      }),
+      pays: country.name,
+      monnaie: country.currency,
       portee: matchedParcel ? "parcelle_detectee" : "exploitation_complete",
       consigne_selection:
         "Par defaut, repondre sur toutes les parcelles de l'exploitation. Si la question nomme clairement une parcelle ou une culture unique, se focaliser sur cette parcelle uniquement. Ne pas demander a l'utilisateur de choisir dans une liste.",
@@ -496,32 +569,42 @@ export class ChatbotService {
         : null,
       exploitations,
       parcelles: parcels,
-      taches_planifiees: plannedTasks,
-      operations_recentes: recentOperations,
-      couts_par_parcelle: costsByParcel,
-      ventes_par_parcelle: salesByParcel,
+      taches_planifiees: plannedTasks.map((task: Record<string, any>) => ({
+        ...task,
+        situation: taskStatus(task, today),
+      })),
+      bilan_economique: economicBalance(costsByParcel, salesByParcel),
       meteo_recente: weather,
+      economie_parcelle_detectee: economieDetail,
       historique_conversation: history,
       details_parcelle_detectee: parcelleDetail,
-      economie_parcelle_detectee: economieDetail,
+      operations_recentes: recentOperations,
     };
   }
 
-  private buildAssistantPrompt(question: string, context: unknown) {
+  private buildAssistantPrompt(question: string, context: any) {
+    const country = context?.pays ?? countrySettings(null).name;
+    const currency = context?.monnaie ?? countrySettings(null).currency;
     return [
       "Question utilisateur:",
       question,
       "",
       "Contexte AgriPilot disponible:",
-      this.truncateJson(context),
+      this.contextJson(context),
       "",
       "Consignes de reponse:",
       "- Repondre en francais simple, utile pour un agriculteur.",
+      "- Repondre seulement a la question posee : ne pas parler d'argent si elle porte sur autre chose.",
       "- S'appuyer sur les donnees AgriPilot ci-dessus quand elles existent.",
-      "- Si la question demande les taches a faire sans citer de parcelle, analyser toutes les parcelles et prioriser les actions.",
+      "- Si la question demande les taches a faire sans citer de parcelle, analyser toutes les parcelles. Reprendre la situation donnee pour chaque tache : d'abord toutes celles en retard, puis celles du jour, puis celles des deux prochaines semaines. Resumer les suivantes en une ligne par parcelle.",
+      `- L'exploitation est situee dans ce pays : ${country}. Adapter les periodes de culture, les organismes et la reglementation a ce pays.`,
+      `- Les montants sont en ${currency}.`,
+      "- Recopier les couts, ventes et marges de bilan_economique sans les recalculer. Ne pas additionner les listes d'operations, elles sont partielles. La marge est calculee avant les charges fixes, dont les salaires permanents : le preciser quand elle est citee.",
+      "- Ecrire les dates au format jour mois annee et ne jamais citer un nom technique de champ.",
       "- Si une parcelle est detectee dans le contexte, rester focalise sur cette parcelle et ne pas faire une revue de toutes les autres.",
       "- Tenir compte de l'historique de conversation pour continuer le meme fil sans redemander les informations deja donnees.",
       "- Ne pas inventer une valeur absente; dire clairement si une donnee manque.",
+      "- L'identite des ouvriers n'est jamais transmise. Si la question porte sur un ouvrier precis, renvoyer vers la page Main-d'oeuvre.",
       "- Pour les recommandations agronomiques, rester prudent et proposer des verifications terrain.",
       "- Donner une reponse complete, structuree et concise en Markdown simple.",
       "- Utiliser des titres courts et des listes avec '- '. Utiliser **gras** seulement pour les montants, risques ou actions importantes.",
@@ -531,8 +614,17 @@ export class ChatbotService {
     ].join("\n");
   }
 
-  private buildContinuationPrompt(question: string, previousAnswer: string) {
+  private buildContinuationPrompt(
+    question: string,
+    previousAnswer: string,
+    context: unknown,
+  ) {
+    // Sans les donnees, l'IA inventerait la suite.
     return [
+      "Contexte AgriPilot disponible:",
+      this.contextJson(context),
+      "",
+      "N'utilise que ces donnees, sans rien inventer.",
       "La reponse precedente a ete interrompue avant la fin.",
       "Continue uniquement la meme reponse, sans recommencer depuis le debut.",
       "Reprends a partir de la derniere idee incomplete si necessaire, puis termine clairement.",
@@ -550,13 +642,38 @@ export class ChatbotService {
   private async requestOpenRouterContent(
     baseUrl: string,
     apiKey: string,
-    model: string,
+    models: string[],
     prompt: string,
+  ) {
+    try {
+      return await this.postToOpenRouter(baseUrl, apiKey, models, prompt, {
+        // La reflexion compte dans max_tokens : elle prenait toute la reponse.
+        reasoning: { enabled: false },
+        max_tokens: this.assistantMaxOutputTokens,
+      });
+    } catch (error) {
+      const refusal = (error as AxiosError<any>).response;
+      const message = `${refusal?.data?.error?.message ?? ""}`;
+      if (refusal?.status !== 400 || !/reasoning/i.test(message)) throw error;
+      // Certains modeles de secours ne savent pas repondre sans reflechir.
+      return this.postToOpenRouter(baseUrl, apiKey, models, prompt, {
+        max_tokens: this.assistantMaxOutputTokens * 2,
+      });
+    }
+  }
+
+  private async postToOpenRouter(
+    baseUrl: string,
+    apiKey: string,
+    models: string[],
+    prompt: string,
+    settings: Record<string, unknown>,
   ) {
     const response = await axios.post(
       `${baseUrl.replace(/\/+$/, "")}/chat/completions`,
       {
-        model,
+        // Si un modele est sature ou retire, OpenRouter essaie le suivant.
+        ...(models.length > 1 ? { models } : { model: models[0] }),
         messages: [
           {
             role: "system",
@@ -569,7 +686,7 @@ export class ChatbotService {
           },
         ],
         temperature: 0.35,
-        max_tokens: this.assistantMaxOutputTokens,
+        ...settings,
       },
       {
         headers: {
@@ -583,7 +700,7 @@ export class ChatbotService {
             this.text(this.configService.get<string>("OPENROUTER_APP_TITLE")) ??
             "AgriPilot",
         },
-        timeout: 45000,
+        timeout: 90000,
       },
     );
     return this.extractOpenRouterText(response.data);
@@ -617,9 +734,14 @@ export class ChatbotService {
         "OPENROUTER_API_KEY n'est pas configuree dans le backend.",
       );
     }
-    const model =
+    // Un ou plusieurs modeles, separes par des virgules, par ordre de preference.
+    const models = (
       this.text(this.configService.get<string>("OPENROUTER_MODEL")) ??
-      "openai/gpt-oss-20b:free";
+      DEFAULT_OPENROUTER_MODELS
+    )
+      .split(",")
+      .map((model) => model.trim())
+      .filter(Boolean);
     const baseUrl =
       this.text(this.configService.get<string>("OPENROUTER_BASE_URL")) ??
       "https://openrouter.ai/api/v1";
@@ -627,7 +749,7 @@ export class ChatbotService {
       const firstResult = await this.requestOpenRouterContent(
         baseUrl,
         apiKey,
-        model,
+        models,
         this.buildAssistantPrompt(question, context),
       );
       let text = firstResult.text;
@@ -647,8 +769,8 @@ export class ChatbotService {
         const continuation = await this.requestOpenRouterContent(
           baseUrl,
           apiKey,
-          model,
-          this.buildContinuationPrompt(question, text),
+          models,
+          this.buildContinuationPrompt(question, text, context),
         );
         if (!continuation.text) break;
         text = `${text.trimEnd()}\n${continuation.text.trimStart()}`.trim();
@@ -670,12 +792,12 @@ export class ChatbotService {
         axiosError.response?.data?.message;
       if (this.isProviderLimitError(status, providerMessage)) {
         throw new BadRequestException(
-          "Vous avez depasse la limite de conversation. Reessayez plus tard.",
+          "L'assistant reçoit trop de questions en ce moment. Réessayez dans quelques minutes.",
         );
       }
       if (status === 401 || status === 403) {
         throw new BadRequestException(
-          "Configuration OpenRouter invalide ou cle API refusee.",
+          "Configuration OpenRouter invalide ou clé API refusée.",
         );
       }
       throw new InternalServerErrorException(
@@ -703,15 +825,21 @@ export class ChatbotService {
       this.text(data.conversation_title) ??
       this.text(existingMeta?.conversation_title) ??
       (question ? this.conversationTitle(question) : "Nouvelle conversation");
+    // La date relue dans la base est un objet Date : la garder telle quelle,
+    // PostgreSQL refuse sa version texte (« Mon Dec 28 2026… »).
     data.conversation_created_at =
       this.text(data.conversation_created_at) ??
-      this.text(existingMeta?.conversation_created_at) ??
+      existingMeta?.conversation_created_at ??
       new Date().toISOString();
     if (!this.text(data.reponse_chatbot) && question) {
-      const context = await this.chatbotContext(data, question, conversationId);
+      const [context, workers] = await Promise.all([
+        this.chatbotContext(data, question, conversationId),
+        this.findWorkerIdentities(idExploitant),
+      ]);
+      const withoutWorkers = workerRedactor(workers);
       data.reponse_chatbot = await this.generateWithOpenRouter(
-        question,
-        context,
+        withoutWorkers(question),
+        withoutWorkers(context),
       );
       data.historique_interaction =
         this.text(data.historique_interaction) ??
@@ -749,8 +877,9 @@ export class ChatbotService {
     return this.dataSource.query(
       `SELECT conversation_id,
               COALESCE(
-                NULLIF(MAX(conversation_title), ''),
-                NULLIF((ARRAY_AGG(question_utilisateur ORDER BY date_interaction ASC NULLS LAST, id_interaction ASC))[1], ''),
+                -- Un titre coupe (« ... ») laisse la place a la question entiere.
+                NULLIF(CASE WHEN MAX(conversation_title) NOT LIKE '%...' THEN MAX(conversation_title) END, ''),
+                NULLIF(LEFT((ARRAY_AGG(question_utilisateur ORDER BY date_interaction ASC NULLS LAST, id_interaction ASC))[1], 200), ''),
                 'Conversation'
               ) AS conversation_title,
               MIN(conversation_created_at) AS conversation_created_at,
@@ -786,6 +915,29 @@ export class ChatbotService {
     );
   }
 
+  /** Efface une conversation entiere, uniquement chez l'exploitant connecte. */
+  async removeConversation(conversationId: string, idExploitant: number) {
+    await this.ensureChatbotSchema();
+    const safeConversationId = this.sanitizeConversationId(conversationId);
+    // Un identifiant nettoye pourrait designer une autre conversation.
+    if (!safeConversationId || safeConversationId !== conversationId) {
+      throw new BadRequestException("Conversation invalide.");
+    }
+    const deleted = await this.dataSource.query(
+      `WITH effacees AS (
+         DELETE FROM chatbot
+         WHERE conversation_id = $1 AND id_exploitant = $2
+         RETURNING id_interaction
+       )
+       SELECT COUNT(*)::int AS nombre FROM effacees`,
+      [safeConversationId, idExploitant],
+    );
+    if (!deleted[0]?.nombre) {
+      throw new NotFoundException("Conversation introuvable.");
+    }
+    return { questions_supprimees: deleted[0].nombre };
+  }
+
   async contextParcelle(idParcelle: number) {
     const parcelle = await this.dataSource.query(
       `SELECT p.*, e.nom_exploitation FROM parcelle p LEFT JOIN exploitation e ON e.id_exploitation = p.id_exploitation WHERE p.id_parcelle = $1`,
@@ -806,8 +958,26 @@ export class ChatbotService {
       `SELECT COALESCE(SUM(cout_operation), 0) AS cout_total_operations FROM operation_agricole WHERE id_parcelle = $1`,
       [idParcelle],
     );
+    // Ces lignes partent vers l'IA : ni nom, ni CIN, ni identifiant d'ouvrier.
     const mainOeuvre = await this.dataSource.query(
-      `SELECT omo.*, mo.nom_mo, mo.poste_ou_role, COALESCE(omo.duree_heures_imputee, oa.duree_heures, oa.duree_operation, 0) AS nombre_heures, oa.id_operation, oa.type_operation FROM operation_agricole oa JOIN operation_main_oeuvre omo ON omo.id_operation = oa.id_operation LEFT JOIN main_oeuvre mo ON mo.cin = omo.cin WHERE oa.id_parcelle = $1 ORDER BY oa.date_operation DESC NULLS LAST LIMIT 10`,
+      `SELECT oa.id_operation,
+              oa.type_operation,
+              oa.date_operation,
+              COALESCE(omo.type_intervenant_snapshot, mo.type_main_oeuvre) AS type_intervenant,
+              mo.poste_ou_role,
+              omo.tache,
+              omo.nombre_ouvriers,
+              omo.nombre_jours_imputes,
+              COALESCE(omo.duree_heures_imputee, oa.duree_heures, oa.duree_operation, 0) AS nombre_heures,
+              omo.mode_remuneration,
+              omo.tarif_snapshot,
+              omo.quantite_facturee,
+              omo.cout_total
+       FROM operation_agricole oa
+       JOIN operation_main_oeuvre omo ON omo.id_operation = oa.id_operation
+       LEFT JOIN main_oeuvre mo ON mo.cin = omo.cin
+       WHERE oa.id_parcelle = $1
+       ORDER BY oa.date_operation DESC NULLS LAST LIMIT 10`,
       [idParcelle],
     );
     const equipements = await this.dataSource.query(
@@ -891,9 +1061,11 @@ export class ChatbotService {
       .map((column, index) => `${column} = $${index + 1}`)
       .join(", ");
     const values = fields.map((column) => data[column] ?? null);
-    const result = await this.dataSource.query(
-      `UPDATE chatbot SET ${assignments} WHERE id_interaction = $${fields.length + 1} RETURNING *`,
-      [...values, id],
+    const result = returnedRows(
+      await this.dataSource.query(
+        `UPDATE chatbot SET ${assignments} WHERE id_interaction = $${fields.length + 1} RETURNING *`,
+        [...values, id],
+      ),
     );
     if (!result[0]) {
       throw new NotFoundException("Interaction chatbot introuvable");
@@ -903,9 +1075,11 @@ export class ChatbotService {
 
   async remove(id: number) {
     await this.ensureChatbotSchema();
-    const result = await this.dataSource.query(
-      `DELETE FROM chatbot WHERE id_interaction = $1 RETURNING *`,
-      [id],
+    const result = returnedRows(
+      await this.dataSource.query(
+        `DELETE FROM chatbot WHERE id_interaction = $1 RETURNING *`,
+        [id],
+      ),
     );
     if (!result[0]) {
       throw new NotFoundException("Interaction chatbot introuvable");

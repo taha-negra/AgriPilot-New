@@ -1,5 +1,10 @@
 ﻿import * as Joi from "joi";
 
+// Modeles gratuits d'OpenRouter, par ordre de preference (3 au maximum). Ils sont
+// souvent satures et parfois retires : l'assistant passe alors au suivant.
+export const DEFAULT_OPENROUTER_MODELS =
+  "nvidia/nemotron-3.5-super-vl:free,google/gemma-4-31b-it:free,z-ai/glm-5.3:free";
+
 // Schema de validation des variables d'environnement.
 // Les valeurs par defaut sont celles du poste de developpement local (Windows + PostgreSQL).
 // Un message d'avertissement est affiche au boot si le mot de passe par defaut est utilise.
@@ -37,7 +42,7 @@ export const envValidationSchema = Joi.object({
   PDG_API_TIMEOUT: Joi.number().integer().min(1000).default(30000),
 
   OPENROUTER_API_KEY: Joi.string().allow("").optional(),
-  OPENROUTER_MODEL: Joi.string().default("openai/gpt-oss-20b:free"),
+  OPENROUTER_MODEL: Joi.string().default(DEFAULT_OPENROUTER_MODELS),
   OPENROUTER_BASE_URL: Joi.string()
     .uri()
     .default("https://openrouter.ai/api/v1"),

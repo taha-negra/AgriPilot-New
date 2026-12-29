@@ -7,25 +7,34 @@ import {
   ParseIntPipe,
   Post,
   Put,
-  Query,
 } from "@nestjs/common";
 import { ApiBody, ApiTags } from "@nestjs/swagger";
+import {
+  CurrentUserId,
+  OwnedList,
+  OwnedParams,
+  RequireOwned,
+  SelfScoped,
+} from "../common/auth/access.decorators";
 import { CreateChatbotDto } from "./dto/create-chatbot.dto";
 import { UpdateChatbotDto } from "./dto/update-chatbot.dto";
 import { ChatbotService } from "./chatbot.service";
 
 @ApiTags("chatbot")
 @Controller("chatbot")
+@OwnedParams({ id: "interactionChatbot" })
 export class ChatbotController {
   constructor(private readonly chatbotService: ChatbotService) {}
 
   @Post()
+  @RequireOwned("body", "id_exploitant")
   @ApiBody({ type: CreateChatbotDto })
   create(@Body() dto: CreateChatbotDto) {
     return this.chatbotService.create(dto);
   }
 
   @Get()
+  @OwnedList("exploitant", "id_exploitant")
   findAll() {
     return this.chatbotService.findAll();
   }
@@ -36,14 +45,24 @@ export class ChatbotController {
   }
 
   @Get("conversations/:conversationId")
+  @SelfScoped()
   findConversationMessages(
     @Param("conversationId") conversationId: string,
-    @Query("idExploitant") idExploitant?: string,
+    @CurrentUserId() idExploitant: number,
   ) {
     return this.chatbotService.findConversationMessages(
       conversationId,
-      idExploitant ? Number(idExploitant) : undefined,
+      idExploitant,
     );
+  }
+
+  @Delete("conversations/:conversationId")
+  @SelfScoped()
+  removeConversation(
+    @Param("conversationId") conversationId: string,
+    @CurrentUserId() idExploitant: number,
+  ) {
+    return this.chatbotService.removeConversation(conversationId, idExploitant);
   }
 
   @Get("context/parcelle/:idParcelle")
