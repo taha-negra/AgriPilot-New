@@ -1,12 +1,17 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Injectable, NotFoundException, Logger } from "@nestjs/common";
 import { DataSource } from "typeorm";
+import { prepareAtStart } from "../common/utils/once";
 import { AnalyseEconomiqueService } from "../analyse-economique/analyse-economique.service";
-import { calculateEconomicAnalysisForProductionWithDataSource } from "../common/costs";
+import {
+  calculateEconomicAnalysisForProductionWithDataSource,
+  flagClosedCampaign,
+} from "../common/costs";
 import { CreateVenteDto } from "./dto/create-vente.dto";
 import { UpdateVenteDto } from "./dto/update-vente.dto";
 
 @Injectable()
 export class VenteService {
+  private readonly logger = new Logger(VenteService.name);
   private readonly updateColumns = [
     "id_produit",
     "id_parcelle",
@@ -53,7 +58,7 @@ export class VenteService {
     private readonly dataSource: DataSource,
     private readonly analyseEconomiqueService: AnalyseEconomiqueService,
   ) {
-    void this.ensureSchema();
+    prepareAtStart(this.logger, () => this.ensureSchema());
   }
 
   private async ensureSchema() {
@@ -200,11 +205,11 @@ export class VenteService {
   }
 
   private calculateSaleCharges(data: Record<string, any>): { total: number; net: number } {
-    const transport = this.nonNegativeNumber(data.cout_transport === "" ? 0 : (data.cout_transport ?? 0), "Le cout de transport ne peut pas etre negatif.");
-    const emballage = this.nonNegativeNumber(data.cout_emballage === "" ? 0 : (data.cout_emballage ?? 0), "Le cout d emballage ne peut pas etre negatif.");
-    const commission = this.nonNegativeNumber(data.cout_commission === "" ? 0 : (data.cout_commission ?? 0), "Le cout de commission ne peut pas etre negatif.");
-    const manutention = this.nonNegativeNumber(data.cout_manutention === "" ? 0 : (data.cout_manutention ?? 0), "Le cout de manutention ne peut pas etre negatif.");
-    const autres = this.nonNegativeNumber(data.autres_charges_vente === "" ? 0 : (data.autres_charges_vente ?? 0), "Les autres charges de vente ne peuvent pas etre negatifs.");
+    const transport = this.nonNegativeNumber(data.cout_transport === "" ? 0 : (data.cout_transport ?? 0), "Le coût de transport ne peut pas être négatif.");
+    const emballage = this.nonNegativeNumber(data.cout_emballage === "" ? 0 : (data.cout_emballage ?? 0), "Le coût d'emballage ne peut pas être négatif.");
+    const commission = this.nonNegativeNumber(data.cout_commission === "" ? 0 : (data.cout_commission ?? 0), "Le coût de commission ne peut pas être négatif.");
+    const manutention = this.nonNegativeNumber(data.cout_manutention === "" ? 0 : (data.cout_manutention ?? 0), "Le coût de manutention ne peut pas être négatif.");
+    const autres = this.nonNegativeNumber(data.autres_charges_vente === "" ? 0 : (data.autres_charges_vente ?? 0), "Les autres charges de vente ne peuvent pas être négatives.");
     const total = Number((transport + emballage + commission + manutention + autres).toFixed(2));
     const montantTotal = this.asNumber(data.montant_total_recu_mad) ?? 0;
     const net = Number((montantTotal - total).toFixed(2));
@@ -384,6 +389,7 @@ export class VenteService {
            JOIN parcelle_culture pc ON pc.id_parcelle = p.id_parcelle
            JOIN lot ON lot.id_parcelle_culture = pc.id_parcelle_culture
            WHERE oa.id_plan IS NULL
+             AND COALESCE(oa.id_parcelle_culture, lot.id_parcelle_culture) = lot.id_parcelle_culture
          ) src
        )
        SELECT
@@ -549,7 +555,7 @@ export class VenteService {
       Number(rows[0].client_exploitant)
     ) {
       throw new BadRequestException(
-        "Le client selectionne n'appartient pas au meme exploitant que la production.",
+        "Le client sélectionné n'appartient pas au même exploitant que la production.",
       );
     }
   }
@@ -580,7 +586,7 @@ export class VenteService {
     }
     if (!this.cleanText(row.nom_culture)) {
       throw new BadRequestException(
-        "Aucune culture active n'est associee a cette parcelle. Il est impossible d'enregistrer une vente sans connaitre le produit concerne.",
+        "Aucune culture active n'est associée à cette parcelle. Il est impossible d'enregistrer une vente sans connaître le produit concerné.",
       );
     }
     return row;
@@ -604,15 +610,17 @@ export class VenteService {
     await this.ensureSchema();
     const data = this.preparePayload(dto as Record<string, any>);
     if (data.id_lot_recolte !== undefined && data.id_lot_recolte !== null) {
-      return this.createLotSale(data);
+      const created = await this.createLotSale(data);
+      await flagClosedCampaign(this.dataSource, created.vente);
+      return created;
     }
     if (data.id_parcelle !== undefined && data.id_parcelle !== null) {
       throw new BadRequestException(
-        "Une vente doit sortir d'un lot de recolte en stock. Selectionnez d'abord le lot de recolte produit par la parcelle.",
+        "Une vente doit sortir d'un lot de récolte en stock. Sélectionnez d'abord le lot de récolte produit par la parcelle.",
       );
     }
     throw new BadRequestException(
-      "Lot de recolte obligatoire : enregistrez d'abord la recolte dans le stock, puis creez la vente depuis ce lot.",
+      "Lot de récolte obligatoire : enregistrez d'abord la récolte dans le stock, puis créez la vente depuis ce lot.",
     );
   }
 
@@ -648,7 +656,7 @@ export class VenteService {
     );
     const row = this.firstRow(rows);
     if (!row) {
-      throw new BadRequestException("Lot de recolte introuvable.");
+      throw new BadRequestException("Lot de récolte introuvable.");
     }
     return row;
   }
@@ -656,7 +664,7 @@ export class VenteService {
   private async createLotSale(data: Record<string, any>) {
     const idLotRecolte = this.positiveNumber(
       data.id_lot_recolte,
-      "Lot de recolte obligatoire pour enregistrer une vente basee sur un lot.",
+      "Lot de récolte obligatoire pour enregistrer une vente basée sur un lot.",
     );
     const dateVente = this.cleanText(data.date_vente);
     if (!dateVente) {
@@ -664,14 +672,14 @@ export class VenteService {
     }
     const quantiteVendue = this.positiveNumber(
       data.quantite_vendue,
-      "La quantite vendue doit etre superieure a 0.",
+      "La quantité vendue doit être supérieure à 0.",
     );
     if (data.montant_total_recu_mad === undefined || data.montant_total_recu_mad === null || data.montant_total_recu_mad === "") {
-      throw new BadRequestException("Le montant total recu est obligatoire.");
+      throw new BadRequestException("Le montant total reçu est obligatoire.");
     }
     const montantTotal = this.nonNegativeNumber(
       data.montant_total_recu_mad,
-      "Le montant total recu ne peut pas etre negatif.",
+      "Le montant total reçu ne peut pas être négatif.",
     );
 
     return this.dataSource.transaction(async (manager) => {
@@ -679,7 +687,7 @@ export class VenteService {
       const restante = Number(context.quantite_restante ?? 0);
       if (quantiteVendue > restante) {
         throw new BadRequestException(
-          `Stock insuffisant dans le lot ${context.numero_lot}. Disponible: ${restante} ${context.unite ?? "kg"}, demande: ${quantiteVendue}.`,
+          `Stock insuffisant dans le lot ${context.numero_lot}. Disponible : ${restante} ${context.unite ?? "kg"}, demandé : ${quantiteVendue}.`,
         );
       }
 
@@ -1030,11 +1038,11 @@ export class VenteService {
     if (currentLot || newLot) {
       const oldQuantite = Number(current.quantite_vendue ?? 0);
       const newQuantite = data.quantite_vendue !== undefined
-        ? this.positiveNumber(data.quantite_vendue, "La quantite vendue doit etre superieure a 0.")
+        ? this.positiveNumber(data.quantite_vendue, "La quantité vendue doit être supérieure à 0.")
         : oldQuantite;
       const montant = this.nonNegativeNumber(
         data.montant_total_recu_mad ?? current.montant_total_recu_mad,
-        "Le montant total recu ne peut pas etre negatif.",
+        "Le montant total reçu ne peut pas être négatif.",
       );
       data.prix_unitaire_calcule_mad = montant / newQuantite;
       data.prix_unitaire = data.prix_unitaire_calcule_mad;
@@ -1053,7 +1061,7 @@ export class VenteService {
         const restante = Number(context.quantite_restante ?? 0);
         if (newQuantite > restante) {
           throw new BadRequestException(
-            `Stock insuffisant dans le lot ${context.numero_lot}. Disponible: ${restante} ${context.unite ?? "kg"}, demande: ${newQuantite}.`,
+            `Stock insuffisant dans le lot ${context.numero_lot}. Disponible : ${restante} ${context.unite ?? "kg"}, demandé : ${newQuantite}.`,
           );
         }
         if (currentLot) {
@@ -1087,7 +1095,7 @@ export class VenteService {
         const restante = Number(lotRows[0]?.quantite_restante ?? 0);
         if (diff > 0 && diff > restante) {
           throw new BadRequestException(
-            `Stock insuffisant dans le lot. Disponible: ${restante}, demande supplementaire: ${diff}.`,
+            `Stock insuffisant dans le lot. Disponible : ${restante}, demandé en plus : ${diff}.`,
           );
         }
         await this.dataSource.query(
@@ -1101,11 +1109,11 @@ export class VenteService {
       if (finalIdParcelle) {
         const quantite = this.positiveNumber(
           data.quantite_vendue ?? current.quantite_vendue,
-          "La quantite vendue doit etre superieure a 0.",
+          "La quantité vendue doit être supérieure à 0.",
         );
         const montant = this.nonNegativeNumber(
           data.montant_total_recu_mad ?? current.montant_total_recu_mad,
-          "Le montant total recu ne peut pas etre negatif.",
+          "Le montant total reçu ne peut pas être négatif.",
         );
         data.prix_unitaire_calcule_mad = montant / quantite;
         data.prix_unitaire = data.prix_unitaire_calcule_mad;
@@ -1131,7 +1139,7 @@ export class VenteService {
       } else {
         const montant = this.nonNegativeNumber(
           data.montant_total_recu_mad ?? current.montant_total_recu_mad,
-          "Le montant total recu ne peut pas etre negatif.",
+          "Le montant total reçu ne peut pas être négatif.",
         );
         const charges = this.calculateSaleCharges({
           ...current,
@@ -1207,7 +1215,7 @@ export class VenteService {
       (column) => data[column] !== undefined,
     );
     if (fields.length === 0) {
-      return { message: "Aucun champ a mettre a jour" };
+      return { message: "Aucun champ à mettre à jour" };
     }
 
     const assignments = fields
@@ -1219,6 +1227,8 @@ export class VenteService {
       [...values, id],
     );
     const updated = this.firstRow(result);
+    await flagClosedCampaign(this.dataSource, current);
+    await flagClosedCampaign(this.dataSource, updated);
 
     const analyses = [];
     const oldProduit = Number(current.id_produit);
@@ -1271,6 +1281,7 @@ export class VenteService {
       "DELETE FROM vente WHERE id_vente = $1 RETURNING *",
       [id],
     );
+    await flagClosedCampaign(this.dataSource, current);
     const idProduit = Number(current.id_produit);
     if (!idProduit) {
       return { vente: this.firstRow(result) };
@@ -1296,7 +1307,7 @@ export class VenteService {
       [idLotRecolte],
     );
     if (!lotRows.length) {
-      throw new NotFoundException("Lot de recolte introuvable");
+      throw new NotFoundException("Lot de récolte introuvable");
     }
     const lot = lotRows[0];
     const production = await this.productionCostForLot(idLotRecolte);

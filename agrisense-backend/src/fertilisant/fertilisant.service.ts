@@ -1,8 +1,13 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
 import { DataSource } from "typeorm";
 import { calculateOperationCostWithDataSource } from "../common/costs";
 import { CreateFertilisantDto } from "./dto/create-fertilisant.dto";
 import { UpdateFertilisantDto } from "./dto/update-fertilisant.dto";
+import { returnedRows } from "../common/utils/returned-rows";
 
 @Injectable()
 export class FertilisantService {
@@ -46,7 +51,7 @@ export class FertilisantService {
     const data = this.preparePayload(dto as Record<string, any>);
     if (!data.id_stock) {
       throw new BadRequestException(
-        "Un fertilisant doit etre lie a un stock. La quantite disponible vient du stock.",
+        "Un fertilisant doit être lié à un stock. La quantité disponible vient du stock.",
       );
     }
     const values = this.createColumns.map((column) => data[column] ?? null);
@@ -107,15 +112,17 @@ export class FertilisantService {
       (column) => data[column] !== undefined,
     );
     if (fields.length === 0) {
-      return { message: "Aucun champ a mettre a jour" };
+      return { message: "Aucun champ à mettre à jour" };
     }
     const assignments = fields
       .map((column, index) => `${column} = $${index + 1}`)
       .join(", ");
     const values = fields.map((column) => data[column] ?? null);
-    const result = await this.dataSource.query(
-      `UPDATE fertilisant SET ${assignments} WHERE id_fertilisant = $${fields.length + 1} RETURNING *`,
-      [...values, id],
+    const result = returnedRows(
+      await this.dataSource.query(
+        `UPDATE fertilisant SET ${assignments} WHERE id_fertilisant = $${fields.length + 1} RETURNING *`,
+        [...values, id],
+      ),
     );
     if (!result[0]) {
       throw new NotFoundException("Fertilisant introuvable");
@@ -131,9 +138,11 @@ export class FertilisantService {
       "SELECT id_operation FROM operation_intrant WHERE id_fertilisant = $1",
       [id],
     );
-    const result = await this.dataSource.query(
-      "DELETE FROM fertilisant WHERE id_fertilisant = $1 RETURNING *",
-      [id],
+    const result = returnedRows(
+      await this.dataSource.query(
+        "DELETE FROM fertilisant WHERE id_fertilisant = $1 RETURNING *",
+        [id],
+      ),
     );
     if (!result[0]) {
       throw new NotFoundException("Fertilisant introuvable");

@@ -1,8 +1,15 @@
 import {
+  SharedReads,
+  prepareAtStart,
+  readOnce,
+  runOnce,
+} from "../common/utils/once";
+import {
   BadRequestException,
   Injectable,
   NotFoundException,
   OnModuleInit,
+  Logger,
 } from "@nestjs/common";
 import { DataSource } from "typeorm";
 import {
@@ -16,24 +23,25 @@ import {
   RepartitionSalairesMainOeuvreDto,
 } from "./dto/repartition-salaires-main-oeuvre.dto";
 import { UpdateAnalyseEconomiqueDto } from "./dto/update-analyse-economique.dto";
+import { returnedRows } from "../common/utils/returned-rows";
+import { operationCampaignColumn } from "../common/campaigns";
 
 @Injectable()
 export class AnalyseEconomiqueService implements OnModuleInit {
+  private readonly logger = new Logger(AnalyseEconomiqueService.name);
   private readonly updateColumns = ["id_produit", "id_vente"];
-  private schemaReady?: Promise<void>;
 
   constructor(private readonly dataSource: DataSource) {}
 
   onModuleInit() {
-    void this.ensureMainOeuvrePermanenteSchema();
+    prepareAtStart(this.logger, () => this.ensureMainOeuvrePermanenteSchema());
   }
 
-  private async ensureMainOeuvrePermanenteSchema() {
-    this.schemaReady ??= (async () => {
-      await this.ensurePlannedOperationHoursColumns();
-      await this.ensureCampaignClosureColumns();
-      await this.dataSource.query(
-        `CREATE TABLE IF NOT EXISTS referentiel_heures_main_oeuvre (
+  private readonly ensureMainOeuvrePermanenteSchema = runOnce(async () => {
+    await this.ensurePlannedOperationHoursColumns();
+    await this.ensureCampaignClosureColumns();
+    await this.dataSource.query(
+      `CREATE TABLE IF NOT EXISTS referentiel_heures_main_oeuvre (
            id SERIAL PRIMARY KEY,
          culture VARCHAR(150) NOT NULL,
          operation VARCHAR(180) NOT NULL,
@@ -48,25 +56,25 @@ export class AnalyseEconomiqueService implements OnModuleInit {
            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
          )`,
-      );
-      await this.dataSource.query(
-        `CREATE INDEX IF NOT EXISTS idx_ref_heures_mo_lookup
+    );
+    await this.dataSource.query(
+      `CREATE INDEX IF NOT EXISTS idx_ref_heures_mo_lookup
          ON referentiel_heures_main_oeuvre(LOWER(culture), LOWER(operation), COALESCE(LOWER(systeme_conduite), ''))`,
-      );
-      await this.dataSource.query(
-        `ALTER TABLE referentiel_heures_main_oeuvre
+    );
+    await this.dataSource.query(
+      `ALTER TABLE referentiel_heures_main_oeuvre
          ADD COLUMN IF NOT EXISTS heures_reference_par_ha NUMERIC(10,2),
          ADD COLUMN IF NOT EXISTS operation_type VARCHAR(180)`,
-      );
-      await this.dataSource.query(
-        `UPDATE referentiel_heures_main_oeuvre
+    );
+    await this.dataSource.query(
+      `UPDATE referentiel_heures_main_oeuvre
          SET heures_reference_par_ha = COALESCE(heures_reference_par_ha, heures_standard_par_ha),
              operation_type = COALESCE(operation_type, operation)
          WHERE heures_reference_par_ha IS NULL
             OR operation_type IS NULL`,
-      );
-      await this.dataSource.query(
-        `CREATE TABLE IF NOT EXISTS imputation_main_oeuvre_permanente (
+    );
+    await this.dataSource.query(
+      `CREATE TABLE IF NOT EXISTS imputation_main_oeuvre_permanente (
            id SERIAL PRIMARY KEY,
            id_exploitation INT NOT NULL REFERENCES exploitation(id_exploitation) ON DELETE CASCADE,
            id_campagne INT,
@@ -104,9 +112,9 @@ export class AnalyseEconomiqueService implements OnModuleInit {
            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
          )`,
-      );
-      await this.dataSource.query(
-        `ALTER TABLE imputation_main_oeuvre_permanente
+    );
+    await this.dataSource.query(
+      `ALTER TABLE imputation_main_oeuvre_permanente
          ADD COLUMN IF NOT EXISTS id_culture INT,
          ADD COLUMN IF NOT EXISTS culture VARCHAR(150),
          ADD COLUMN IF NOT EXISTS effort_prevu NUMERIC(14,2),
@@ -120,19 +128,17 @@ export class AnalyseEconomiqueService implements OnModuleInit {
          ADD COLUMN IF NOT EXISTS statut_imputation VARCHAR(80),
          ADD COLUMN IF NOT EXISTS version_snapshot INT DEFAULT 1,
          ADD COLUMN IF NOT EXISTS ajustement_de_snapshot_id INT`,
-      );
-      await this.dataSource.query(
-        `CREATE INDEX IF NOT EXISTS idx_imputation_mo_perm_exploitation_annee
+    );
+    await this.dataSource.query(
+      `CREATE INDEX IF NOT EXISTS idx_imputation_mo_perm_exploitation_annee
          ON imputation_main_oeuvre_permanente(id_exploitation, annee, mois)`,
-      );
-      await this.dataSource.query(
-        `CREATE INDEX IF NOT EXISTS idx_imputation_mo_perm_snapshot
+    );
+    await this.dataSource.query(
+      `CREATE INDEX IF NOT EXISTS idx_imputation_mo_perm_snapshot
          ON imputation_main_oeuvre_permanente(id_exploitation, annee, mois, id_parcelle, created_at DESC)`,
-      );
-      await this.seedReferentielHeuresMainOeuvre();
-    })();
-    return this.schemaReady;
-  }
+    );
+    await this.seedReferentielHeuresMainOeuvre();
+  });
 
   private async ensurePlannedOperationHoursColumns() {
     await this.dataSource.query(
@@ -149,6 +155,7 @@ export class AnalyseEconomiqueService implements OnModuleInit {
     );
     await this.dataSource.query(
       `ALTER TABLE IF EXISTS operation_agricole
+       ${operationCampaignColumn},
        ADD COLUMN IF NOT EXISTS nombre_personnes_permanentes INT,
        ADD COLUMN IF NOT EXISTS heures_reelles_main_oeuvre_permanente NUMERIC(14,2),
        ADD COLUMN IF NOT EXISTS heures_reelles_disponibles BOOLEAN DEFAULT FALSE`,
@@ -236,7 +243,7 @@ export class AnalyseEconomiqueService implements OnModuleInit {
   private validateYear(annee: number): number {
     if (!Number.isInteger(annee) || annee < 2000 || annee > 2100) {
       throw new BadRequestException(
-        "L'annee doit etre un entier valide entre 2000 et 2100.",
+        "L'année doit être un entier valide entre 2000 et 2100.",
       );
     }
     return annee;
@@ -267,14 +274,14 @@ export class AnalyseEconomiqueService implements OnModuleInit {
 
   private validatePositiveInt(value: number, label: string): number {
     if (!Number.isInteger(value) || value <= 0) {
-      throw new BadRequestException(`${label} doit etre un entier positif.`);
+      throw new BadRequestException(`${label} doit être un entier positif.`);
     }
     return value;
   }
 
   private validateMonth(mois: number): number {
     if (!Number.isInteger(mois) || mois < 1 || mois > 12) {
-      throw new BadRequestException("Le mois doit etre compris entre 1 et 12.");
+      throw new BadRequestException("Le mois doit être compris entre 1 et 12.");
     }
     return mois;
   }
@@ -351,8 +358,6 @@ export class AnalyseEconomiqueService implements OnModuleInit {
 
   private async plannedOperationRows(idExploitation: number, annee?: number) {
     await this.ensureMainOeuvrePermanenteSchema();
-    await this.ensurePlannedOperationHoursColumns();
-    await this.ensureCampaignClosureColumns();
     const params: any[] = [idExploitation];
     const filters = [
       "p.id_exploitation = $1",
@@ -507,9 +512,14 @@ export class AnalyseEconomiqueService implements OnModuleInit {
     };
   }
 
-  async effortPrevisionnelMainOeuvre(idExploitation: number, annee?: number) {
+  async effortPrevisionnelMainOeuvre(
+    idExploitation: number,
+    annee?: number,
+    plannedRows?: Promise<any[]>,
+  ) {
     this.validatePositiveInt(idExploitation, "idExploitation");
-    const rows = await this.plannedOperationRows(idExploitation, annee);
+    const rows = await (plannedRows ??
+      this.plannedOperationRows(idExploitation, annee));
     const operations = rows.map((row) => this.plannedOperationFromRow(row));
     const parcelles = new Map<number, any>();
     const operationsSansHeuresPrevues = operations.filter(
@@ -574,13 +584,18 @@ export class AnalyseEconomiqueService implements OnModuleInit {
     };
   }
 
-  async effortRatioMainOeuvrePermanente(idExploitation: number, annee: number) {
+  async effortRatioMainOeuvrePermanente(
+    idExploitation: number,
+    annee: number,
+    plannedRows?: Promise<any[]>,
+  ) {
     this.validatePositiveInt(idExploitation, "idExploitation");
     const validYear = this.validateYear(annee);
-    const planned = (
-      await this.plannedOperationRows(idExploitation, validYear)
-    ).map((row) => this.plannedOperationFromRow(row));
-    const realized = await this.realOperationRows(idExploitation, validYear);
+    const [rowsPlanned, realized] = await Promise.all([
+      plannedRows ?? this.plannedOperationRows(idExploitation, validYear),
+      this.realOperationRows(idExploitation, validYear),
+    ]);
+    const planned = rowsPlanned.map((row) => this.plannedOperationFromRow(row));
     const parcels = new Map<number, any>();
 
     for (const operation of planned) {
@@ -680,11 +695,11 @@ export class AnalyseEconomiqueService implements OnModuleInit {
         (sum: number, operation: any) => sum + operation.effortPrevu,
         0,
       );
+      // Une nouvelle campagne sur la meme parcelle reste a suivre.
+      const operations = [...plannedOps, ...realOps];
       const campaignClosed =
-        plannedOps.some(
-          (operation: any) => operation.statutCampagneSource === "CLOTUREE",
-        ) ||
-        realOps.some(
+        operations.length > 0 &&
+        operations.every(
           (operation: any) => operation.statutCampagneSource === "CLOTUREE",
         );
       const missingRealHours = realOps.filter(
@@ -788,13 +803,8 @@ export class AnalyseEconomiqueService implements OnModuleInit {
     };
   }
 
-  private async masseSalarialePermanenteMensuelle(
-    idExploitation: number,
-    annee: number,
-    mois: number,
-  ) {
-    const { start, end, days } = this.monthBounds(annee, mois);
-    const rows = await this.dataSource.query(
+  private permanentWorkers(idExploitation: number): Promise<any[]> {
+    return this.dataSource.query(
       `SELECT
          cin,
          COALESCE(nom_mo, TRIM(COALESCE(prenom, '') || ' ' || COALESCE(nom, ''))) AS nom_salarie,
@@ -807,6 +817,17 @@ export class AnalyseEconomiqueService implements OnModuleInit {
          AND COALESCE(type_main_oeuvre, 'permanent') = 'permanent'`,
       [idExploitation],
     );
+  }
+
+  /** Avec [workers], calcule le mois sans relire la liste des salaries. */
+  private async masseSalarialePermanenteMensuelle(
+    idExploitation: number,
+    annee: number,
+    mois: number,
+    workers?: any[],
+  ) {
+    const { start, end, days } = this.monthBounds(annee, mois);
+    const rows = workers ?? (await this.permanentWorkers(idExploitation));
 
     let total = 0;
     const salaries = rows.map((row) => {
@@ -837,7 +858,7 @@ export class AnalyseEconomiqueService implements OnModuleInit {
   }
 
   private async realHoursByParcelMonth(idExploitation: number, annee: number) {
-    await this.ensurePlannedOperationHoursColumns();
+    await this.ensureMainOeuvrePermanenteSchema();
     const rows = await this.dataSource.query(
       `SELECT
          oa.id_parcelle,
@@ -863,8 +884,7 @@ export class AnalyseEconomiqueService implements OnModuleInit {
   }
 
   private async realOperationRows(idExploitation: number, annee: number) {
-    await this.ensurePlannedOperationHoursColumns();
-    await this.ensureCampaignClosureColumns();
+    await this.ensureMainOeuvrePermanenteSchema();
     const validYear = this.validateYear(annee);
     const rows = await this.dataSource.query(
       `SELECT
@@ -896,16 +916,12 @@ export class AnalyseEconomiqueService implements OnModuleInit {
          SELECT pc.*
          FROM parcelle_culture pc
          WHERE pc.id_parcelle = oa.id_parcelle
-           AND (
-             pc.id_parcelle_culture = pl.id_parcelle_culture
-             OR (
-               pl.id_parcelle_culture IS NULL
-               AND (pc.date_debut IS NULL OR oa.date_operation >= pc.date_debut)
-               AND (pc.date_fin IS NULL OR oa.date_operation <= pc.date_fin)
-             )
+           AND pc.id_parcelle_culture = COALESCE(
+             oa.id_parcelle_culture,
+             pl.id_parcelle_culture,
+             pc.id_parcelle_culture
            )
          ORDER BY
-           CASE WHEN pc.id_parcelle_culture = pl.id_parcelle_culture THEN 0 ELSE 1 END,
            pc.date_debut DESC NULLS LAST,
            pc.id_parcelle_culture DESC
          LIMIT 1
@@ -966,10 +982,16 @@ export class AnalyseEconomiqueService implements OnModuleInit {
     this.validatePositiveInt(idExploitation, "idExploitation");
     const validYear = this.validateYear(annee);
     const selectedMonth = mois ? this.validateMonth(mois) : null;
-    const effortRatio = await this.effortRatioMainOeuvrePermanente(
-      idExploitation,
-      validYear,
-    );
+    const plannedRows = this.plannedOperationRows(idExploitation, validYear);
+    const [effortRatio, effortPrevisionnel, workers] = await Promise.all([
+      this.effortRatioMainOeuvrePermanente(
+        idExploitation,
+        validYear,
+        plannedRows,
+      ),
+      this.effortPrevisionnelMainOeuvre(idExploitation, validYear, plannedRows),
+      this.permanentWorkers(idExploitation),
+    ]);
     const months = selectedMonth
       ? [selectedMonth]
       : Array.from({ length: 12 }, (_, index) => index + 1);
@@ -980,6 +1002,7 @@ export class AnalyseEconomiqueService implements OnModuleInit {
         idExploitation,
         validYear,
         currentMonth,
+        workers,
       );
       if (effortRatio.effortTotalUtilise <= 0) {
         rows.push({
@@ -1042,10 +1065,7 @@ export class AnalyseEconomiqueService implements OnModuleInit {
       annee: validYear,
       mois: selectedMonth,
       methodeCalcul: "ABC_HYBRIDE_HEURES_HOMME_V1",
-      effortPrevisionnel: await this.effortPrevisionnelMainOeuvre(
-        idExploitation,
-        validYear,
-      ),
+      effortPrevisionnel,
       effortRatio,
       imputation: rows,
     };
@@ -1205,12 +1225,14 @@ export class AnalyseEconomiqueService implements OnModuleInit {
       idExploitation,
       validYear,
     );
+    const workers = await this.permanentWorkers(idExploitation);
     const annualPayrollRows = await Promise.all(
       Array.from({ length: 12 }, (_, index) =>
         this.masseSalarialePermanenteMensuelle(
           idExploitation,
           validYear,
           index + 1,
+          workers,
         ),
       ),
     );
@@ -1439,12 +1461,14 @@ export class AnalyseEconomiqueService implements OnModuleInit {
     const months = selectedMonth
       ? [selectedMonth]
       : Array.from({ length: 12 }, (_, index) => index + 1);
+    const workers = await this.permanentWorkers(idExploitation);
     const payrollRows = await Promise.all(
       months.map((month) =>
         this.masseSalarialePermanenteMensuelle(
           idExploitation,
           validYear,
           month,
+          workers,
         ),
       ),
     );
@@ -1727,6 +1751,7 @@ export class AnalyseEconomiqueService implements OnModuleInit {
       dateDebut,
       dateFin,
       campagneCloturee,
+      campagneEntiere: filters.campagneEntiere === true,
     };
   }
 
@@ -1736,11 +1761,13 @@ export class AnalyseEconomiqueService implements OnModuleInit {
       mois: number | null;
       dateDebut: string | null;
       dateFin: string | null;
+      campagneEntiere?: boolean;
     },
     column: string,
     sqlFilters: string[],
     params: any[],
   ) {
+    if (filters.campagneEntiere) return;
     if (filters.dateDebut) {
       params.push(filters.dateDebut);
       sqlFilters.push(`${column} >= $${params.length}`);
@@ -1798,12 +1825,15 @@ export class AnalyseEconomiqueService implements OnModuleInit {
     const start = new Date(`${startText.slice(0, 10)}T00:00:00Z`);
     const end = new Date(`${endText.slice(0, 10)}T00:00:00Z`);
     if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
-      const fallbackYear = this.yearFromDate(endText) ?? new Date().getFullYear();
+      const fallbackYear =
+        this.yearFromDate(endText) ?? new Date().getFullYear();
       return [{ annee: fallbackYear, mois: 12 }];
     }
     const from = start <= end ? start : end;
     const to = start <= end ? end : start;
-    const cursor = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), 1));
+    const cursor = new Date(
+      Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), 1),
+    );
     const limit = new Date(Date.UTC(to.getUTCFullYear(), to.getUTCMonth(), 1));
     const months: { annee: number; mois: number }[] = [];
     while (cursor <= limit && months.length < 48) {
@@ -1813,7 +1843,9 @@ export class AnalyseEconomiqueService implements OnModuleInit {
       });
       cursor.setUTCMonth(cursor.getUTCMonth() + 1);
     }
-    return months.length ? months : [{ annee: to.getUTCFullYear(), mois: to.getUTCMonth() + 1 }];
+    return months.length
+      ? months
+      : [{ annee: to.getUTCFullYear(), mois: to.getUTCMonth() + 1 }];
   }
 
   private marginStatus(
@@ -1838,8 +1870,8 @@ export class AnalyseEconomiqueService implements OnModuleInit {
       statuts,
       statutCampagne: campagneCloturee ? "FINALE" : "PROVISOIRE",
       message: campagneCloturee
-        ? "Marge finale calculee apres cloture de la campagne."
-        : "La campagne n'est pas encore cloturee : les resultats peuvent evoluer.",
+        ? "Marge finale calculée après clôture de la campagne."
+        : "La campagne n'est pas encore clôturée : les résultats peuvent évoluer.",
     };
   }
 
@@ -1863,7 +1895,9 @@ export class AnalyseEconomiqueService implements OnModuleInit {
     const margeComplete =
       coutsFixesImputes === null
         ? null
-        : this.round(recettes - coutsDirects - chargesVente - coutsFixesImputes);
+        : this.round(
+            recettes - coutsDirects - chargesVente - coutsFixesImputes,
+          );
     const surface = input.surface !== null ? Number(input.surface) : null;
     const fixedStatus = input.fixedAvailable
       ? null
@@ -1931,10 +1965,11 @@ export class AnalyseEconomiqueService implements OnModuleInit {
          p.superficie_parcelle,
          pc.id_parcelle_culture,
          pc.nom_culture AS culture,
-         pc.variete
+         pc.variete,
+         pc.statut_campagne
        FROM parcelle p
        LEFT JOIN LATERAL (
-         SELECT pc.id_parcelle_culture, cu.nom_culture, cu.variete
+         SELECT pc.id_parcelle_culture, pc.statut_campagne, cu.nom_culture, cu.variete
          FROM parcelle_culture pc
          LEFT JOIN culture cu ON cu.id_culture = pc.id_culture
          WHERE ${campaignWhere.join(" AND ")}
@@ -1957,7 +1992,7 @@ export class AnalyseEconomiqueService implements OnModuleInit {
     if (filters.idParcelleCulture) {
       params.push(filters.idParcelleCulture);
       where.push(
-        `(po.id_parcelle_culture = $${params.length} OR oa.id_plan IS NULL)`,
+        `COALESCE(oa.id_parcelle_culture, po.id_parcelle_culture, $${params.length}) = $${params.length}`,
       );
     }
     this.addDateFilters(filters, "oa.date_operation", where, params);
@@ -2021,16 +2056,29 @@ export class AnalyseEconomiqueService implements OnModuleInit {
     idExploitation: number,
     filters: any,
     parcelIds: number[],
+    shared: SharedReads,
   ) {
     const years =
       filters.annee !== null ? [filters.annee] : [new Date().getFullYear()];
     const selectedMonths = filters.mois
       ? [filters.mois]
       : Array.from({ length: 12 }, (_, index) => index + 1);
-    const exploitationParcels = await this.dataSource.query(
-      `SELECT id_parcelle FROM parcelle WHERE id_exploitation = $1`,
-      [idExploitation],
-    );
+    const [exploitationParcels, workers, hoursByYear] = await Promise.all([
+      readOnce(shared, "parcelles", () =>
+        this.dataSource.query(
+          `SELECT id_parcelle FROM parcelle WHERE id_exploitation = $1`,
+          [idExploitation],
+        ),
+      ),
+      readOnce(shared, "salaries", () => this.permanentWorkers(idExploitation)),
+      Promise.all(
+        years.map((year) =>
+          readOnce(shared, `heures:${year}`, () =>
+            this.realHoursByParcelMonth(idExploitation, year),
+          ),
+        ),
+      ),
+    ]);
     const exploitationParcelIds = exploitationParcels.map((row: any) =>
       Number(row.id_parcelle),
     );
@@ -2038,13 +2086,14 @@ export class AnalyseEconomiqueService implements OnModuleInit {
     let totalPayroll = 0;
     let hasImputedCosts = false;
 
-    for (const year of years) {
-      const realHours = await this.realHoursByParcelMonth(idExploitation, year);
+    for (const [index, year] of years.entries()) {
+      const realHours = hoursByYear[index];
       for (const month of selectedMonths) {
         const payroll = await this.masseSalarialePermanenteMensuelle(
           idExploitation,
           year,
           month,
+          workers,
         );
         const monthlyPayroll = this.number(payroll.masseSalarialeMensuelle);
         totalPayroll += monthlyPayroll;
@@ -2078,10 +2127,22 @@ export class AnalyseEconomiqueService implements OnModuleInit {
     };
   }
 
+  /** Repartition des douze mois, calculee une fois par annee. */
+  private yearlyImputation(
+    idExploitation: number,
+    annee: number,
+    shared: SharedReads,
+  ) {
+    return readOnce(shared, `imputation:${annee}`, () =>
+      this.imputationMensuelleMainOeuvrePermanente(idExploitation, annee, null),
+    );
+  }
+
   private async fixedCostsByParcel(
     idExploitation: number,
     filters: any,
     parcelIds: number[],
+    shared: SharedReads = new Map(),
   ) {
     const years =
       filters.annee !== null
@@ -2101,10 +2162,10 @@ export class AnalyseEconomiqueService implements OnModuleInit {
       : Array.from({ length: 12 }, (_, index) => index + 1);
 
     for (const year of years) {
-      const imputation = await this.imputationMensuelleMainOeuvrePermanente(
+      const imputation = await this.yearlyImputation(
         idExploitation,
         year,
-        null,
+        shared,
       );
       if (
         imputation.effortPrevisionnel?.statut === "HEURES_PREVUES_MANQUANTES" ||
@@ -2131,6 +2192,7 @@ export class AnalyseEconomiqueService implements OnModuleInit {
         idExploitation,
         filters,
         parcelIds,
+        shared,
       );
       if (actual.available) {
         return actual;
@@ -2142,18 +2204,24 @@ export class AnalyseEconomiqueService implements OnModuleInit {
   async margesParParcelle(
     idExploitation: number,
     rawFilters: Record<string, any> = {},
+    shared: SharedReads = new Map(),
   ) {
     this.validatePositiveInt(idExploitation, "idExploitation");
     const filters = this.normalizeMarginFilters(rawFilters);
-    const parcels = await this.marginBaseParcels(idExploitation, filters);
-    const costs = await this.marginCostsByParcel(idExploitation, filters);
-    const sales = await this.marginSalesByParcel(idExploitation, filters);
-    const parcelIds = parcels.map((row: any) => Number(row.id_parcelle));
-    const fixed = await this.fixedCostsByParcel(
-      idExploitation,
-      filters,
-      parcelIds,
-    );
+    const readingParcels = this.marginBaseParcels(idExploitation, filters);
+    const [parcels, costs, sales, fixed] = await Promise.all([
+      readingParcels,
+      this.marginCostsByParcel(idExploitation, filters),
+      this.marginSalesByParcel(idExploitation, filters),
+      readingParcels.then((rows: any[]) =>
+        this.fixedCostsByParcel(
+          idExploitation,
+          filters,
+          rows.map((row) => Number(row.id_parcelle)),
+          shared,
+        ),
+      ),
+    ]);
 
     return parcels.map((parcel: any) => {
       const idParcelle = Number(parcel.id_parcelle);
@@ -2169,7 +2237,9 @@ export class AnalyseEconomiqueService implements OnModuleInit {
           parcel.superficie_parcelle !== undefined
             ? this.number(parcel.superficie_parcelle)
             : null,
-        campagneCloturee: filters.campagneCloturee,
+        // Une campagne cloturee donne un resultat final, meme sans filtre.
+        campagneCloturee:
+          filters.campagneCloturee || parcel.statut_campagne === "CLOTUREE",
         chargesVente: this.number(saleRow.charges_vente),
       });
       return {
@@ -2214,6 +2284,7 @@ export class AnalyseEconomiqueService implements OnModuleInit {
           chargesVente: 0,
           coutsFixesImputes: 0,
           fixedAvailable: true,
+          cloturee: true,
           statuts: new Set<string>(),
         });
       }
@@ -2223,10 +2294,10 @@ export class AnalyseEconomiqueService implements OnModuleInit {
       group.coutsDirects += parcel.coutsDirects;
       group.chargesVente += Number(parcel.chargesVente ?? 0);
       if (parcel.coutsFixesImputes === null) group.fixedAvailable = false;
+      if (parcel.statutCampagne !== "FINALE") group.cloturee = false;
       group.coutsFixesImputes += Number(parcel.coutsFixesImputes ?? 0);
       for (const status of parcel.statuts ?? []) group.statuts.add(status);
     }
-    const filters = this.normalizeMarginFilters(rawFilters);
     return Array.from(grouped.values()).map((group) => {
       const margin = this.buildMarginRow({
         recettes: group.recettes,
@@ -2234,7 +2305,7 @@ export class AnalyseEconomiqueService implements OnModuleInit {
         coutsFixesImputes: group.coutsFixesImputes,
         fixedAvailable: group.fixedAvailable,
         surface: group.surfaceTotale > 0 ? group.surfaceTotale : null,
-        campagneCloturee: filters.campagneCloturee,
+        campagneCloturee: group.cloturee,
         chargesVente: group.chargesVente,
       });
       return {
@@ -2255,13 +2326,19 @@ export class AnalyseEconomiqueService implements OnModuleInit {
     const months = filters.mois
       ? [filters.mois]
       : Array.from({ length: 12 }, (_, index) => index + 1);
+    const shared: SharedReads = new Map();
+    const parcelsByMonth = await Promise.all(
+      months.map((mois) =>
+        this.margesParParcelle(
+          idExploitation,
+          { ...filters, annee, mois },
+          shared,
+        ),
+      ),
+    );
     const rows: any[] = [];
-    for (const mois of months) {
-      const monthFilters = { ...filters, annee, mois };
-      const parcels = await this.margesParParcelle(
-        idExploitation,
-        monthFilters,
-      );
+    for (const [index, mois] of months.entries()) {
+      const parcels = parcelsByMonth[index];
       const recettes = parcels.reduce(
         (sum: number, row: any) => sum + row.recettes,
         0,
@@ -2326,7 +2403,10 @@ export class AnalyseEconomiqueService implements OnModuleInit {
           row.coutsFixesImputes === null
             ? null
             : this.round(
-                recettesCumulees - coutsDirectsCumules - chargesVenteCumulees - coutsFixesCumules,
+                recettesCumulees -
+                  coutsDirectsCumules -
+                  chargesVenteCumulees -
+                  coutsFixesCumules,
               ),
         statut: row.statutCampagne,
         message: row.message,
@@ -2388,10 +2468,12 @@ export class AnalyseEconomiqueService implements OnModuleInit {
          p.nom_parcelle,
          p.superficie_parcelle,
          pc.nom_culture AS culture,
-         pc.variete
+         pc.variete,
+         pc.statut_campagne,
+         pc.date_debut
        FROM parcelle p
        LEFT JOIN LATERAL (
-         SELECT cu.nom_culture, cu.variete
+         SELECT cu.nom_culture, cu.variete, pc.statut_campagne, pc.date_debut
          FROM parcelle_culture pc
          LEFT JOIN culture cu ON cu.id_culture = pc.id_culture
          WHERE pc.id_parcelle = p.id_parcelle
@@ -2413,6 +2495,8 @@ export class AnalyseEconomiqueService implements OnModuleInit {
       nomParcelle: row.nom_parcelle,
       culture: row.culture ?? null,
       variete: row.variete ?? null,
+      campagneCloturee: row.statut_campagne === "CLOTUREE",
+      dateDebut: this.dateOnly(row.date_debut),
       surface:
         row.superficie_parcelle !== null &&
         row.superficie_parcelle !== undefined
@@ -2450,7 +2534,20 @@ export class AnalyseEconomiqueService implements OnModuleInit {
          pc.statut_donnees_cloture,
          pc.resultats_a_recalculer,
          cu.nom_culture AS culture,
-         cu.variete
+         cu.variete,
+         (
+           SELECT MIN(oa.date_operation)
+           FROM operation_agricole oa
+           WHERE oa.id_parcelle = pc.id_parcelle
+             AND COALESCE(oa.id_parcelle_culture, pc.id_parcelle_culture) = pc.id_parcelle_culture
+         ) AS premiere_operation,
+         (
+           SELECT MAX(autre.date_fin)
+           FROM parcelle_culture autre
+           WHERE autre.id_parcelle = pc.id_parcelle
+             AND autre.id_parcelle_culture <> pc.id_parcelle_culture
+             AND autre.date_fin <= pc.date_debut
+         ) AS fin_campagne_precedente
        FROM parcelle p
        JOIN parcelle_culture pc ON pc.id_parcelle = p.id_parcelle
        LEFT JOIN culture cu ON cu.id_culture = pc.id_culture
@@ -2470,10 +2567,12 @@ export class AnalyseEconomiqueService implements OnModuleInit {
     }
     if (String(row.statut_campagne ?? "EN_COURS") !== "CLOTUREE") {
       throw new BadRequestException(
-        "Le bilan economique final est accessible seulement apres cloture de la campagne.",
+        "Le bilan économique final est accessible seulement après clôture de la campagne.",
       );
     }
-    const dateDebut = this.dateOnly(row.date_debut);
+    // Sans date saisie, la campagne commence a son premier travail.
+    const dateDebut =
+      this.dateOnly(row.date_debut) ?? this.dateOnly(row.premiere_operation);
     const dateFin =
       this.dateOnly(row.date_fin) ?? this.dateOnly(row.date_cloture);
     const dateCloture = this.dateOnly(row.date_cloture);
@@ -2492,6 +2591,7 @@ export class AnalyseEconomiqueService implements OnModuleInit {
       campagne: row.campagne ?? null,
       dateDebut,
       dateFin,
+      finPrecedente: this.dateOnly(row.fin_campagne_precedente),
       dateCloture,
       statutDonneesCloture: row.statut_donnees_cloture ?? null,
       resultatsARecalculer: row.resultats_a_recalculer === true,
@@ -2499,48 +2599,44 @@ export class AnalyseEconomiqueService implements OnModuleInit {
     };
   }
 
+  /** Part des salaires permanents, avec le meme calcul que la page Marges. */
   private async fixedCostsForFinalCampaign(
     idExploitation: number,
     idParcelle: number,
     dateDebut: string | null,
     dateFin: string | null,
+    shared: SharedReads,
+    finPrecedente: string | null = null,
   ) {
-    const months = this.monthWindow(dateDebut, dateFin);
-    let total = 0;
-    let available = true;
-    const statuts = new Set<string>();
-
-    for (const month of months) {
-      const imputation = await this.imputationMensuelleMainOeuvrePermanente(
-        idExploitation,
-        month.annee,
-        month.mois,
-      );
-      const monthRow = (imputation.imputation ?? []).find(
-        (row: any) => Number(row.mois) === month.mois,
-      );
-      if (!monthRow) continue;
-      const payroll = this.number(monthRow.masseSalarialeMensuelle);
-      const parcelRows = Array.isArray(monthRow.parcelles)
-        ? monthRow.parcelles
-        : [];
-      const parcelRow = parcelRows.find(
-        (row: any) => Number(row.idParcelle) === idParcelle,
-      );
-      if (parcelRow) {
-        total += this.number(parcelRow.coutImpute ?? parcelRow.coutImputePrevu);
-        statuts.add(parcelRow.statutImputation ?? parcelRow.statut ?? "OK");
-      } else if (payroll > 0 && parcelRows.length === 0) {
-        available = false;
-        statuts.add(monthRow.statutImputation ?? monthRow.statut ?? "NON_IMPUTABLE");
-      }
-    }
-
+    const window = this.monthWindow(dateDebut, dateFin);
+    // Le mois ou les deux campagnes se suivent est deja compte dans la premiere.
+    const counted = finPrecedente?.slice(0, 7);
+    const months =
+      window.length > 1 &&
+      counted === `${window[0].annee}-${String(window[0].mois).padStart(2, "0")}`
+        ? window.slice(1)
+        : window;
+    const byMonth = await Promise.all(
+      months.map(({ annee, mois }) =>
+        this.fixedCostsByParcel(
+          idExploitation,
+          { annee, mois },
+          [idParcelle],
+          shared,
+        ),
+      ),
+    );
+    // Un mois sans aucun travail ne rend pas le total inconnu.
+    const disponible = byMonth.some((month) => month.available);
+    const total = byMonth.reduce(
+      (sum, month) =>
+        month.available ? sum + (month.fixed.get(idParcelle) ?? 0) : sum,
+      0,
+    );
     return {
-      cout: available ? this.round(total) : null,
-      disponible: available,
+      cout: disponible ? this.round(total) : null,
+      disponible,
       moisPrisEnCompte: months,
-      statuts: Array.from(statuts),
     };
   }
 
@@ -2730,7 +2826,7 @@ export class AnalyseEconomiqueService implements OnModuleInit {
     if (filters.idParcelleCulture) {
       params.push(filters.idParcelleCulture);
       where.push(
-        `(po.id_parcelle_culture = $${params.length} OR oa.id_plan IS NULL)`,
+        `COALESCE(oa.id_parcelle_culture, po.id_parcelle_culture, $${params.length}) = $${params.length}`,
       );
     }
     this.addDateFilters(filters, "oa.date_operation", where, params);
@@ -2772,7 +2868,11 @@ export class AnalyseEconomiqueService implements OnModuleInit {
       ...rawFilters,
       idParcelle,
     });
-    const rows = await this.margesParParcelle(context.idExploitation, filters);
+    const [rows, ventes, couts] = await Promise.all([
+      this.margesParParcelle(context.idExploitation, filters),
+      this.marginDetailSales(idParcelle, filters),
+      this.marginDetailCosts(idParcelle, filters),
+    ]);
     const margin = rows[0] ?? {
       idParcelle: context.idParcelle,
       nomParcelle: context.nomParcelle,
@@ -2787,7 +2887,7 @@ export class AnalyseEconomiqueService implements OnModuleInit {
       margeComplete: null,
       statut: "PROVISOIRE",
       statutCampagne: "PROVISOIRE",
-      message: "Aucune donnee economique disponible pour cette parcelle.",
+      message: "Aucune donnée économique disponible pour cette parcelle.",
       detailCouts: {
         intrants: 0,
         carburant: 0,
@@ -2796,8 +2896,6 @@ export class AnalyseEconomiqueService implements OnModuleInit {
         autres: 0,
       },
     };
-    const ventes = await this.marginDetailSales(idParcelle, filters);
-    const couts = await this.marginDetailCosts(idParcelle, filters);
     const detailCouts = margin.detailCouts ?? {};
     const coutsFixes = margin.coutsFixesImputes ?? null;
 
@@ -2851,8 +2949,8 @@ export class AnalyseEconomiqueService implements OnModuleInit {
       ...rawFilters,
       idParcelle,
       idParcelleCulture: campaign.idParcelleCulture,
-      dateDebut: campaign.dateDebut,
-      dateFin: campaign.dateFin ?? campaign.dateCloture,
+      // Un achat, un travail ou une vente notes apres la cloture en font partie.
+      campagneEntiere: true,
       annee:
         rawFilters.annee ??
         campaign.annee ??
@@ -2861,8 +2959,9 @@ export class AnalyseEconomiqueService implements OnModuleInit {
       campagneCloturee: "true",
     });
 
+    const shared: SharedReads = new Map();
     const [marginRows, ventes, couts, fixed, production] = await Promise.all([
-      this.margesParParcelle(campaign.idExploitation, filters),
+      this.margesParParcelle(campaign.idExploitation, filters, shared),
       this.marginDetailSales(idParcelle, filters),
       this.marginDetailCosts(idParcelle, filters),
       this.fixedCostsForFinalCampaign(
@@ -2870,6 +2969,8 @@ export class AnalyseEconomiqueService implements OnModuleInit {
         idParcelle,
         campaign.dateDebut,
         campaign.dateFin ?? campaign.dateCloture,
+        shared,
+        campaign.finPrecedente,
       ),
       this.campaignProductionSummary(campaign.idParcelleCulture),
     ]);
@@ -2899,7 +3000,9 @@ export class AnalyseEconomiqueService implements OnModuleInit {
         : this.round(coutsDirects + chargesVente + coutsFixes);
     const surface = campaign.surface;
     const safeRate = (value: number | null) =>
-      recettes > 0 && value !== null ? this.round((value / recettes) * 100, 2) : null;
+      recettes > 0 && value !== null
+        ? this.round((value / recettes) * 100, 2)
+        : null;
     const perHa = (value: number | null) =>
       surface && surface > 0 && value !== null
         ? this.round(value / surface)
@@ -2907,18 +3010,16 @@ export class AnalyseEconomiqueService implements OnModuleInit {
     const warnings: string[] = [];
     if (!fixed.disponible) {
       warnings.push(
-        "Couts fixes non disponibles : la main-d'oeuvre permanente ne peut pas etre imputee sur cette campagne.",
+        "La part des salaires permanents n’a pas pu être calculée : elle n’est pas déduite de la marge.",
       );
     }
     if (campaign.resultatsARecalculer) {
       warnings.push(
-        "Des resultats ont ete marques a recalculer apres la derniere cloture ou modification.",
+        "Des données ont changé depuis la clôture. Les chiffres ci-dessous en tiennent compte.",
       );
     }
     if (campaign.statutDonneesCloture === "DONNEES_INCOMPLETES") {
-      warnings.push(
-        "La campagne a ete cloturee avec des donnees incompletes.",
-      );
+      warnings.push("Certaines données manquaient au moment de la clôture.");
     }
 
     const detailCouts = margin.detailCouts ?? {};
@@ -2974,8 +3075,7 @@ export class AnalyseEconomiqueService implements OnModuleInit {
       ventes,
       couts,
       avertissements: warnings,
-      message:
-        "Bilan economique final calcule apres cloture de la campagne.",
+      message: "Bilan économique final calculé après clôture de la campagne.",
     };
   }
 
@@ -2983,10 +3083,11 @@ export class AnalyseEconomiqueService implements OnModuleInit {
     const context = await this.marginParcelContext(idParcelle);
     const amountExpression = this.saleAmountExpression("v");
     const costExpression = this.operationDirectCostExpression("oa");
-    const salesRows = await this.dataSource.query(
+    const readingSales = this.dataSource.query(
       `SELECT
          EXTRACT(YEAR FROM v.date_vente)::int AS annee,
-         COALESCE(SUM(${amountExpression}), 0) AS recettes
+         COALESCE(SUM(${amountExpression}), 0) AS recettes,
+         COALESCE(SUM(COALESCE(v.total_charges_vente, 0)), 0) AS charges_vente
        FROM vente v
        LEFT JOIN production pr ON pr.id_produit = v.id_produit
        LEFT JOIN lot_recolte lr ON lr.id_lot_recolte = v.id_lot_recolte
@@ -2997,7 +3098,7 @@ export class AnalyseEconomiqueService implements OnModuleInit {
        GROUP BY EXTRACT(YEAR FROM v.date_vente)::int`,
       [idParcelle],
     );
-    const costRows = await this.dataSource.query(
+    const readingCosts = this.dataSource.query(
       `SELECT
          EXTRACT(YEAR FROM oa.date_operation)::int AS annee,
          COALESCE(SUM(${costExpression}), 0) AS charges_directes
@@ -3007,10 +3108,14 @@ export class AnalyseEconomiqueService implements OnModuleInit {
        GROUP BY EXTRACT(YEAR FROM oa.date_operation)::int`,
       [idParcelle],
     );
+    const [salesRows, costRows] = await Promise.all([
+      readingSales,
+      readingCosts,
+    ]);
 
     const byYear = new Map<
       number,
-      { recettes: number; chargesDirectes: number }
+      { recettes: number; chargesDirectes: number; chargesVente: number }
     >();
     for (const row of salesRows) {
       const year = Number(row.annee);
@@ -3018,39 +3123,62 @@ export class AnalyseEconomiqueService implements OnModuleInit {
       byYear.set(year, {
         recettes: this.number(row.recettes),
         chargesDirectes: byYear.get(year)?.chargesDirectes ?? 0,
+        chargesVente: this.number(row.charges_vente),
       });
     }
     for (const row of costRows) {
       const year = Number(row.annee);
       if (!Number.isInteger(year)) continue;
-      const existing = byYear.get(year) ?? { recettes: 0, chargesDirectes: 0 };
+      const existing = byYear.get(year) ?? {
+        recettes: 0,
+        chargesDirectes: 0,
+        chargesVente: 0,
+      };
       existing.chargesDirectes = this.number(row.charges_directes);
       byYear.set(year, existing);
     }
 
     const currentYear = new Date().getFullYear();
+    // Une annee n'est finale que si la campagne en cours n'y a pas commence.
+    const openSince = context.campagneCloturee
+      ? null
+      : this.yearFromDate(context.dateDebut ?? null);
+    const isFinal = (year: number) =>
+      context.campagneCloturee ||
+      (openSince === null ? year < currentYear : year < openSince);
     const years = Array.from(byYear.keys()).sort((a, b) => a - b);
+    const shared: SharedReads = new Map();
+    const fixedByYear = await Promise.all(
+      years.map((year) =>
+        this.fixedCostsByParcel(
+          context.idExploitation,
+          {
+            annee: year,
+            mois: null,
+            dateDebut: null,
+            dateFin: null,
+            idParcelle,
+            culture: null,
+            campagneCloturee: isFinal(year),
+          },
+          [idParcelle],
+          shared,
+        ),
+      ),
+    );
     const rows: any[] = [];
-    for (const year of years) {
+    for (const [index, year] of years.entries()) {
       const values = byYear.get(year)!;
-      const fixed = await this.fixedCostsByParcel(
-        context.idExploitation,
-        {
-          annee: year,
-          mois: null,
-          dateDebut: null,
-          dateFin: null,
-          idParcelle,
-          culture: null,
-          campagneCloturee: year < currentYear,
-        },
-        [idParcelle],
-      );
+      const fixed = fixedByYear[index];
       const fixedValue = fixed.available
         ? this.round(this.number(fixed.fixed.get(idParcelle) ?? 0))
         : null;
+      // Meme calcul que buildMarginRow : sans cout fixe connu, la marge reste
+      // brute et seules les charges directes sont deduites.
       const charges = this.round(
-        values.chargesDirectes + (fixedValue === null ? 0 : fixedValue),
+        fixedValue === null
+          ? values.chargesDirectes
+          : values.chargesDirectes + values.chargesVente + fixedValue,
       );
       const margeBrute = this.round(values.recettes - values.chargesDirectes);
       const margeComplete =
@@ -3059,16 +3187,17 @@ export class AnalyseEconomiqueService implements OnModuleInit {
         annee: year,
         recettes: this.round(values.recettes),
         chargesDirectes: this.round(values.chargesDirectes),
+        chargesVente: this.round(values.chargesVente),
         coutsFixesImputes: fixedValue,
         charges,
         margeBrute,
         marge: margeComplete ?? margeBrute,
         margeComplete,
-        statut: year < currentYear ? "FINAL" : "PROVISOIRE",
+        statut: isFinal(year) ? "FINAL" : "PROVISOIRE",
         message:
-          year < currentYear
-            ? "Campagne historique calculee a partir des donnees enregistrees."
-            : "Les resultats sont provisoires et peuvent evoluer.",
+          isFinal(year)
+            ? "Campagne historique calculée à partir des données enregistrées."
+            : "Les résultats sont provisoires et peuvent évoluer.",
       });
     }
     return rows;
@@ -3079,7 +3208,7 @@ export class AnalyseEconomiqueService implements OnModuleInit {
     annee: number,
   ): Promise<CoutFixeMainOeuvreMensuelDto[]> {
     if (!Number.isInteger(idParcelle) || idParcelle <= 0) {
-      throw new BadRequestException("idParcelle doit etre un entier positif.");
+      throw new BadRequestException("idParcelle doit être un entier positif.");
     }
 
     const validYear = this.validateYear(annee);
@@ -3199,7 +3328,7 @@ export class AnalyseEconomiqueService implements OnModuleInit {
   ): Promise<RepartitionSalairesMainOeuvreDto> {
     if (!Number.isInteger(idExploitation) || idExploitation <= 0) {
       throw new BadRequestException(
-        "idExploitation doit etre un entier positif.",
+        "idExploitation doit être un entier positif.",
       );
     }
 
@@ -3396,7 +3525,7 @@ export class AnalyseEconomiqueService implements OnModuleInit {
       [id],
     );
     if (!result[0]) {
-      throw new NotFoundException("Analyse economique introuvable");
+      throw new NotFoundException("Analyse économique introuvable");
     }
     return result[0];
   }
@@ -3407,7 +3536,7 @@ export class AnalyseEconomiqueService implements OnModuleInit {
       [id],
     );
     if (!current.length) {
-      throw new NotFoundException("Analyse economique introuvable");
+      throw new NotFoundException("Analyse économique introuvable");
     }
 
     const data = this.preparePayload(dto as Record<string, any>);
@@ -3425,14 +3554,16 @@ export class AnalyseEconomiqueService implements OnModuleInit {
       .map((column, index) => `${column} = $${index + 1}`)
       .join(", ");
     const values = fields.map((column) => data[column] ?? null);
-    const result = await this.dataSource.query(
-      `UPDATE analyse_economique SET ${assignments} WHERE id_analyse_eco = $${fields.length + 1} RETURNING *`,
-      [...values, id],
+    const result = returnedRows(
+      await this.dataSource.query(
+        `UPDATE analyse_economique SET ${assignments} WHERE id_analyse_eco = $${fields.length + 1} RETURNING *`,
+        [...values, id],
+      ),
     );
     const updated = result[0];
     if (!updated?.id_produit) {
       if (!updated) {
-        throw new NotFoundException("Analyse economique introuvable");
+        throw new NotFoundException("Analyse économique introuvable");
       }
       return updated;
     }
@@ -3444,12 +3575,14 @@ export class AnalyseEconomiqueService implements OnModuleInit {
   }
 
   async remove(id: number) {
-    const result = await this.dataSource.query(
-      "DELETE FROM analyse_economique WHERE id_analyse_eco = $1 RETURNING *",
-      [id],
+    const result = returnedRows(
+      await this.dataSource.query(
+        "DELETE FROM analyse_economique WHERE id_analyse_eco = $1 RETURNING *",
+        [id],
+      ),
     );
     if (!result[0]) {
-      throw new NotFoundException("Analyse economique introuvable");
+      throw new NotFoundException("Analyse économique introuvable");
     }
     return result[0];
   }

@@ -1,18 +1,27 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnModuleInit,
+} from "@nestjs/common";
 import { DataSource } from "typeorm";
+import { prepareAtStart } from "../common/utils/once";
 import {
   backfillOperationStockMovements,
   configForIntrant,
-  ensureIntrantStockArchitecture,
   IntrantCategory,
   intrantIdColumns,
+  lockExploitationStock,
   normalizeIntrantCategory,
+  prepareIntrantStock,
   QueryExecutor,
   recordIntrantStockMovement,
 } from "../common/intrant-stock";
 import { CreateIntrantPurchaseDto } from "./dto/create-intrant-purchase.dto";
 import { CreateStockDto } from "./dto/create-stock.dto";
 import { UpdateStockDto } from "./dto/update-stock.dto";
+import { returnedRows } from "../common/utils/returned-rows";
 
 type FertilizerReferenceSeed = {
   group: string;
@@ -447,7 +456,8 @@ const fertilizerReferenceSeeds: FertilizerReferenceSeed[] = [
 ];
 
 @Injectable()
-export class StockService {
+export class StockService implements OnModuleInit {
+  private readonly logger = new Logger(StockService.name);
   private readonly createColumns = [
     "id_exploitation",
     "type_stock_intrant",
@@ -468,11 +478,18 @@ export class StockService {
 
   constructor(private readonly dataSource: DataSource) {}
 
+  onModuleInit() {
+    prepareAtStart(this.logger, () => this.ensureOperationBackfill());
+  }
+
   private ensureArchitecture() {
     this.architectureReady ??= (async () => {
-      await ensureIntrantStockArchitecture(this.dataSource);
+      await prepareIntrantStock(this.dataSource);
       await this.seedFertilizerReferences();
-    })();
+    })().catch((error) => {
+      this.architectureReady = undefined;
+      throw error;
+    });
     return this.architectureReady;
   }
 
@@ -480,7 +497,10 @@ export class StockService {
     this.operationBackfillReady ??= (async () => {
       await this.ensureArchitecture();
       await backfillOperationStockMovements(this.dataSource);
-    })();
+    })().catch((error) => {
+      this.operationBackfillReady = undefined;
+      throw error;
+    });
     return this.operationBackfillReady;
   }
 
@@ -501,7 +521,7 @@ export class StockService {
   private normalizePositiveNumber(value: unknown, label: string) {
     const numberValue = Number(value);
     if (!Number.isFinite(numberValue) || numberValue <= 0) {
-      throw new BadRequestException(`${label} doit etre strictement positif`);
+      throw new BadRequestException(`${label} doit être strictement positif`);
     }
     return numberValue;
   }
@@ -656,7 +676,7 @@ export class StockService {
         unitPrice: Number(legacyUnitPrice.toFixed(3)),
       };
     }
-    throw new BadRequestException("Le prix total paye est obligatoire");
+    throw new BadRequestException("Le prix total payé est obligatoire");
   }
 
   private defaultUnitForPurchase(
@@ -1331,7 +1351,7 @@ export class StockService {
       dto.id_fertilisant_reference &&
       !reference
     ) {
-      throw new BadRequestException("Fertilisant de reference introuvable");
+      throw new BadRequestException("Fertilisant de référence introuvable");
     }
     const nomIntrant =
       category === "fertilisant" && reference
@@ -1373,6 +1393,8 @@ export class StockService {
     }
 
     const saved = await this.dataSource.transaction(async (manager) => {
+      // Avant la recherche, pour ne pas creer deux fois le meme article.
+      await lockExploitationStock(manager, idExploitation);
       let intrant = await this.findExistingIntrant(
         manager,
         idExploitation,
@@ -1520,14 +1542,14 @@ export class StockService {
       const summary = await this.findIntrantsSummary(idExploitation);
       if (compact) {
         return {
-          message: "Donnees de test deja presentes",
+          message: "Données de test déjà présentes",
           id_exploitation: idExploitation,
           intrants: summary.intrants.length,
           alertes: summary.alertes.length,
         };
       }
       return {
-        message: "Donnees de test deja presentes",
+        message: "Données de test déjà présentes",
         ...summary,
       };
     }
@@ -1687,7 +1709,7 @@ export class StockService {
     const summary = await this.findIntrantsSummary(idExploitation);
     if (compact) {
       return {
-        message: "Donnees de test stock ajoutees",
+        message: "Données de test stock ajoutées",
         id_exploitation: idExploitation,
         intrants: summary.intrants.length,
         alertes: summary.alertes.length,
@@ -1695,7 +1717,7 @@ export class StockService {
     }
 
     return {
-      message: "Donnees de test stock ajoutees",
+      message: "Données de test stock ajoutées",
       ...summary,
     };
   }
@@ -1719,7 +1741,7 @@ export class StockService {
     }
 
     return {
-      message: "Donnees de test stock preparees pour toutes les exploitations",
+      message: "Données de test stock préparées pour toutes les exploitations",
       total_exploitations: results.length,
       total_intrants: results.reduce(
         (total, item) => total + Number(item.result.intrants ?? 0),
@@ -1739,15 +1761,17 @@ export class StockService {
       (column) => data[column] !== undefined,
     );
     if (fields.length === 0) {
-      return { message: "Aucun champ a mettre a jour" };
+      return { message: "Aucun champ à mettre à jour" };
     }
     const assignments = fields
       .map((column, index) => `${column} = $${index + 1}`)
       .join(", ");
     const values = fields.map((column) => data[column] ?? null);
-    const result = await this.dataSource.query(
-      `UPDATE stock SET ${assignments} WHERE id_stock = $${fields.length + 1} RETURNING *`,
-      [...values, id],
+    const result = returnedRows(
+      await this.dataSource.query(
+        `UPDATE stock SET ${assignments} WHERE id_stock = $${fields.length + 1} RETURNING *`,
+        [...values, id],
+      ),
     );
     if (!result[0]) {
       throw new NotFoundException("Stock introuvable");
@@ -1756,9 +1780,11 @@ export class StockService {
   }
 
   async remove(id: number) {
-    const result = await this.dataSource.query(
-      `DELETE FROM stock WHERE id_stock = $1 RETURNING *`,
-      [id],
+    const result = returnedRows(
+      await this.dataSource.query(
+        `DELETE FROM stock WHERE id_stock = $1 RETURNING *`,
+        [id],
+      ),
     );
     if (!result[0]) {
       throw new NotFoundException("Stock introuvable");

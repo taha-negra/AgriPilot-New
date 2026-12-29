@@ -25,7 +25,7 @@ export class CreateParcelleDto {
   @ApiProperty({ example: 6.75, required: false, nullable: true })
   @IsOptional()
   @IsNumber({ allowNaN: false, allowInfinity: false })
-  @IsPositive({ message: "La superficie doit etre strictement positive." })
+  @IsPositive({ message: "La superficie doit être strictement positive." })
   superficie_parcelle?: number | null;
 
   @ApiProperty({ example: "limono-argileux", required: false, nullable: true })

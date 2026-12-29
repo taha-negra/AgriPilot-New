@@ -1,9 +1,17 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
 import { DataSource } from "typeorm";
 import { calculateOperationCostWithDataSource } from "../common/costs";
-import { recordIntrantStockMovement } from "../common/intrant-stock";
+import {
+  prepareIntrantStock,
+  recordIntrantStockMovement,
+} from "../common/intrant-stock";
 import { CreateOperationIntrantDto } from "./dto/create-operation-intrant.dto";
 import { UpdateOperationIntrantDto } from "./dto/update-operation-intrant.dto";
+import { returnedRows } from "../common/utils/returned-rows";
 
 type QueryExecutor = {
   query: (query: string, parameters?: any[]) => Promise<any>;
@@ -117,7 +125,7 @@ export class OperationIntrantService {
 
     if (!rows[0].id_stock) {
       throw new BadRequestException(
-        `Intrant ${label} non lie a un stock. La quantite disponible doit venir du stock.`,
+        `Intrant ${label} non lié à un stock. La quantité disponible doit venir du stock.`,
       );
     }
 
@@ -127,14 +135,14 @@ export class OperationIntrantService {
     );
     if (Number(rows[0].id_exploitation) !== operationExploitation) {
       throw new BadRequestException(
-        `Intrant ${label} non lie a l'exploitation de cette operation.`,
+        `Intrant ${label} non lié à l'exploitation de cette opération.`,
       );
     }
 
     const stockQuantity = Number(rows[0].quantite_stock ?? 0);
     if (stockQuantity < quantity) {
       throw new BadRequestException(
-        `Stock ${label} insuffisant. Disponible: ${stockQuantity}, demande: ${quantity}.`,
+        `Stock ${label} insuffisant. Disponible : ${stockQuantity}, demandé : ${quantity}.`,
       );
     }
   }
@@ -174,7 +182,7 @@ export class OperationIntrantService {
     const idExploitation = Number(rows[0]?.id_exploitation ?? 0);
     if (!idExploitation) {
       throw new BadRequestException(
-        "Impossible de trouver l'exploitation de cette operation.",
+        "Impossible de trouver l'exploitation de cette opération.",
       );
     }
     return idExploitation;
@@ -206,6 +214,7 @@ export class OperationIntrantService {
 
   async create(dto: CreateOperationIntrantDto) {
     const normalized = this.normalizeIntrant(dto as Record<string, any>);
+    await prepareIntrantStock(this.dataSource);
     const inserted = await this.dataSource.transaction(async (manager) => {
       await this.assertAvailable(manager, normalized);
       const result = await manager.query(
@@ -236,7 +245,7 @@ export class OperationIntrantService {
     return {
       operation_intrant: inserted,
       cout_operation: cout,
-      message: "Intrant affecte, stock diminue et cout recalcule",
+      message: "Intrant affecté, stock diminué et coût recalculé",
     };
   }
 
@@ -296,12 +305,13 @@ export class OperationIntrantService {
       [id],
     );
     if (!result[0]) {
-      throw new NotFoundException("Operation intrant introuvable");
+      throw new NotFoundException("Opération intrant introuvable");
     }
     return result[0];
   }
 
   async update(id: number, dto: UpdateOperationIntrantDto) {
+    await prepareIntrantStock(this.dataSource);
     const transactionResult = await this.dataSource.transaction(
       async (manager) => {
         const oldRows = await manager.query(
@@ -321,20 +331,22 @@ export class OperationIntrantService {
         );
         await this.assertAvailable(manager, normalized);
 
-        const result = await manager.query(
-          `UPDATE operation_intrant
+        const result = returnedRows(
+          await manager.query(
+            `UPDATE operation_intrant
          SET id_operation = $1, type_intrant = $2, id_semence = $3, id_fertilisant = $4, id_produit_phyto = $5, quantite_utilisee = $6
          WHERE id_operation_intrant = $7
          RETURNING *`,
-          [
-            normalized.id_operation,
-            normalized.type_intrant,
-            normalized.id_semence,
-            normalized.id_fertilisant,
-            normalized.id_produit_phyto,
-            normalized.quantite_utilisee,
-            id,
-          ],
+            [
+              normalized.id_operation,
+              normalized.type_intrant,
+              normalized.id_semence,
+              normalized.id_fertilisant,
+              normalized.id_produit_phyto,
+              normalized.quantite_utilisee,
+              id,
+            ],
+          ),
         );
 
         await this.applyStockMovement(
@@ -347,7 +359,7 @@ export class OperationIntrantService {
     );
 
     if (!transactionResult.updated) {
-      throw new NotFoundException("Operation intrant introuvable");
+      throw new NotFoundException("Opération intrant introuvable");
     }
 
     const coutOld =
@@ -368,11 +380,12 @@ export class OperationIntrantService {
       cout_operation: coutNew,
       cout_operation_precedente: coutOld,
       message:
-        "Intrant mis a jour, ancien mouvement annule, nouveau mouvement applique et cout recalcule",
+        "Intrant mis à jour, ancien mouvement annulé, nouveau mouvement appliqué et coût recalculé",
     };
   }
 
   async remove(id: number) {
+    await prepareIntrantStock(this.dataSource);
     const transactionResult = await this.dataSource.transaction(
       async (manager) => {
         const oldRows = await manager.query(
@@ -388,16 +401,18 @@ export class OperationIntrantService {
           oldRow,
           Number(oldRow.quantite_utilisee ?? 0),
         );
-        const result = await manager.query(
-          "DELETE FROM operation_intrant WHERE id_operation_intrant = $1 RETURNING *",
-          [id],
+        const result = returnedRows(
+          await manager.query(
+            "DELETE FROM operation_intrant WHERE id_operation_intrant = $1 RETURNING *",
+            [id],
+          ),
         );
         return { oldRow, deleted: result[0] };
       },
     );
 
     if (!transactionResult) {
-      throw new NotFoundException("Operation intrant introuvable");
+      throw new NotFoundException("Opération intrant introuvable");
     }
 
     const cout = await calculateOperationCostWithDataSource(
@@ -408,7 +423,7 @@ export class OperationIntrantService {
       operation_intrant: transactionResult.deleted,
       cout_operation: cout,
       message:
-        "Intrant supprime, quantite restituee au stock et cout recalcule",
+        "Intrant supprimé, quantité restituée au stock et coût recalculé",
     };
   }
 }

@@ -1,7 +1,15 @@
-import { BadRequestException, Injectable, NotFoundException, OnModuleInit } from "@nestjs/common";
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  OnModuleInit,
+  Logger,
+} from "@nestjs/common";
 import { DataSource } from "typeorm";
+import { prepareAtStart } from "../common/utils/once";
 import { CreateEquipementDto } from "./dto/create-equipement.dto";
 import { UpdateEquipementDto } from "./dto/update-equipement.dto";
+import { returnedRows } from "../common/utils/returned-rows";
 
 type MaterialSeed = {
   nom: string;
@@ -857,12 +865,13 @@ const MATERIAL_REFERENCES: MaterialSeed[] = [
 
 @Injectable()
 export class EquipementService implements OnModuleInit {
+  private readonly logger = new Logger(EquipementService.name);
   private schemaReady?: Promise<void>;
 
   constructor(private readonly dataSource: DataSource) {}
 
   onModuleInit() {
-    void this.ensureSchema();
+    prepareAtStart(this.logger, () => this.ensureSchema());
   }
 
   async ensureSchema() {
@@ -1231,14 +1240,14 @@ export class EquipementService implements OnModuleInit {
       );
     }
     const usedRepairIncreasePct = isUsed
-      ? explicitUsedRepairIncreasePct ??
+      ? (explicitUsedRepairIncreasePct ??
         this.estimateUsedRepairIncreasePct(
           reference,
           acquisitionYear,
           manufacturingYear,
           usedHoursBeforePurchase,
           currentState,
-        )
+        ))
       : null;
     const reconditioningCost = isUsed
       ? this.nonNegative(
@@ -1507,12 +1516,14 @@ export class EquipementService implements OnModuleInit {
         .map((column, index) => `${column} = $${index + 1}`)
         .join(", ");
       const values = columns.map((column) => (data as any)[column] ?? null);
-      const result = await this.dataSource.query(
-        `UPDATE equipement_materiel
+      const result = returnedRows(
+        await this.dataSource.query(
+          `UPDATE equipement_materiel
          SET ${assignments}, updated_at = CURRENT_TIMESTAMP
          WHERE id_em = $${columns.length + 1}
          RETURNING *`,
-        [...values, id],
+          [...values, id],
+        ),
       );
       return { equipement: result[0] };
     } catch (error) {
@@ -1522,12 +1533,14 @@ export class EquipementService implements OnModuleInit {
 
   async setActive(id: number, actif: boolean) {
     await this.ensureSchema();
-    const result = await this.dataSource.query(
-      `UPDATE equipement_materiel
+    const result = returnedRows(
+      await this.dataSource.query(
+        `UPDATE equipement_materiel
        SET actif = $1, updated_at = CURRENT_TIMESTAMP
        WHERE id_em = $2
        RETURNING *`,
-      [actif, id],
+        [actif, id],
+      ),
     );
     if (!result[0]) {
       throw new NotFoundException("Équipement introuvable");

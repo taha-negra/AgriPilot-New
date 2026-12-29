@@ -1,17 +1,26 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
+  OnModuleInit,
 } from "@nestjs/common";
 import { DataSource } from "typeorm";
 import { calculateProductionCostWithDataSource } from "../common/costs";
+import { operationCampaignColumn } from "../common/campaigns";
+import { prepareAtStart, runOnce } from "../common/utils/once";
 import { CreateParcelleCultureDto } from "./dto/create-parcelle-culture.dto";
 import { UpdateParcelleCultureDto } from "./dto/update-parcelle-culture.dto";
 
 type CampaignStatus = "PLANIFIEE" | "EN_COURS" | "A_VERIFIER" | "CLOTUREE";
 
+type Executor = {
+  query: (sql: string, params?: any[]) => Promise<any>;
+};
+
 @Injectable()
-export class ParcelleCultureService {
+export class ParcelleCultureService implements OnModuleInit {
+  private readonly logger = new Logger(ParcelleCultureService.name);
   private readonly createColumns = [
     "id_parcelle",
     "id_culture",
@@ -34,12 +43,14 @@ export class ParcelleCultureService {
     "groupe_traitement_meme_culture",
     "campagne",
   ];
-  private schemaReady?: Promise<void>;
 
   constructor(private readonly dataSource: DataSource) {}
 
-  private async ensureSchema() {
-    this.schemaReady ??= (async () => {
+  onModuleInit() {
+    prepareAtStart(this.logger, () => this.ensureSchema());
+  }
+
+  private readonly ensureSchema = runOnce(async () => {
       await this.dataSource.query(
         `ALTER TABLE parcelle_culture
          ADD COLUMN IF NOT EXISTS precedent_cultural VARCHAR(120),
@@ -62,6 +73,7 @@ export class ParcelleCultureService {
       );
       await this.dataSource.query(
         `ALTER TABLE IF EXISTS operation_agricole
+         ${operationCampaignColumn},
          ADD COLUMN IF NOT EXISTS id_operation_planifiee INT,
          ADD COLUMN IF NOT EXISTS nombre_personnes_permanentes INT,
          ADD COLUMN IF NOT EXISTS heures_reelles_main_oeuvre_permanente NUMERIC(14,2),
@@ -90,9 +102,7 @@ export class ParcelleCultureService {
         `CREATE INDEX IF NOT EXISTS idx_parcelle_culture_cloture
          ON parcelle_culture(id_parcelle, statut_campagne, date_cloture)`,
       );
-    })();
-    return this.schemaReady;
-  }
+  });
 
   private preparePayload(dto: Record<string, any>): Record<string, any> {
     const data = { ...dto };
@@ -193,21 +203,95 @@ export class ParcelleCultureService {
             ${whereClause}`;
   }
 
+  /**
+   * Premiere campagne d'une parcelle, ou la suivante quand la derniere est
+   * cloturee. Les anciennes operations gardent alors leur campagne.
+   */
   async create(dto: CreateParcelleCultureDto) {
     await this.ensureSchema();
     const data = this.preparePayload(dto as Record<string, any>);
-    const fields = this.createColumns.filter(
-      (column) => data[column] !== undefined,
+    return this.dataSource.transaction(async (manager) => {
+      const previous = await this.latestCampaign(manager, data.id_parcelle);
+      if (previous) {
+        data.date_debut ??= new Date().toISOString().slice(0, 10);
+        await this.leaveCampaign(manager, previous, data.date_debut);
+      }
+      const fields = this.createColumns.filter(
+        (column) => data[column] !== undefined,
+      );
+      const values = fields.map((column) => data[column] ?? null);
+      const placeholders = fields
+        .map((_, index) => `$${index + 1}`)
+        .join(", ");
+      const result = await manager.query(
+        `INSERT INTO parcelle_culture (${fields.join(", ")})
+         VALUES (${placeholders})
+         RETURNING *`,
+        values,
+      );
+      return this.firstRow(result);
+    });
+  }
+
+  private async latestCampaign(executor: Executor, idParcelle: unknown) {
+    const rows = await executor.query(
+      `SELECT pc.id_parcelle_culture,
+              pc.id_parcelle,
+              pc.statut_campagne,
+              to_char(COALESCE(pc.date_debut, (
+                SELECT MIN(oa.date_operation)::date
+                FROM operation_agricole oa
+                WHERE oa.id_parcelle = pc.id_parcelle
+              )), 'YYYY-MM-DD') AS debut
+       FROM parcelle_culture pc
+       WHERE pc.id_parcelle = $1
+       ORDER BY pc.date_debut DESC NULLS LAST, pc.id_parcelle_culture DESC
+       LIMIT 1`,
+      [idParcelle],
     );
-    const values = fields.map((column) => data[column] ?? null);
-    const placeholders = fields.map((_, index) => `$${index + 1}`).join(", ");
-    const result = await this.dataSource.query(
-      `INSERT INTO parcelle_culture (${fields.join(", ")})
-       VALUES (${placeholders})
-       RETURNING *`,
-      values,
+    return this.firstRow(rows);
+  }
+
+  /** Range la campagne finie avant que la suivante commence le [nextStart]. */
+  private async leaveCampaign(
+    executor: Executor,
+    previous: any,
+    nextStart: string,
+  ) {
+    if (this.normalizeCampaignStatus(previous.statut_campagne) !== "CLOTUREE") {
+      throw new BadRequestException(
+        "Clôturez d'abord la campagne en cours de cette parcelle.",
+      );
+    }
+    if (previous.debut && nextStart <= previous.debut) {
+      const [year, month, day] = previous.debut.split("-");
+      throw new BadRequestException(
+        `La nouvelle campagne doit commencer après le ${day}/${month}/${year}, début de la précédente.`,
+      );
+    }
+    const { id_parcelle, id_parcelle_culture } = previous;
+    await executor.query(
+      `UPDATE operation_agricole oa
+       SET id_parcelle_culture = COALESCE((
+         SELECT po.id_parcelle_culture
+         FROM plan_operatoire po
+         WHERE po.id_plan = oa.id_plan
+       ), $2)
+       WHERE oa.id_parcelle = $1 AND oa.id_parcelle_culture IS NULL`,
+      [id_parcelle, id_parcelle_culture],
     );
-    return this.firstRow(result);
+    await executor.query(
+      `UPDATE parcelle_culture
+       SET date_fin = LEAST(date_fin, $2::date)
+       WHERE id_parcelle_culture = $1`,
+      [id_parcelle_culture, nextStart],
+    );
+    await executor.query(
+      `UPDATE plan_cultural
+       SET actif = FALSE, updated_at = CURRENT_TIMESTAMP
+       WHERE id_parcelle = $1 AND actif = TRUE`,
+      [id_parcelle],
+    );
   }
 
   async findAll() {
@@ -248,7 +332,7 @@ export class ParcelleCultureService {
       (column) => data[column] !== undefined,
     );
     if (fields.length === 0) {
-      return { message: "Aucun champ a mettre a jour" };
+      return { message: "Aucun champ à mettre à jour" };
     }
 
     const closed =
@@ -365,8 +449,8 @@ export class ParcelleCultureService {
       operationsRealiseesSansHeuresReelles: realizedWithoutHours,
       message:
         actualStatus === "CLOTUREE"
-          ? "Campagne deja cloturee."
-          : "La cloture est volontaire. Les avertissements n'empechent pas la confirmation.",
+          ? "Campagne déjà clôturée."
+          : "La clôture est volontaire. Les avertissements n'empêchent pas la confirmation.",
     };
   }
 
@@ -375,7 +459,7 @@ export class ParcelleCultureService {
     const diagnostic = await this.diagnosticCloture(id);
     if (diagnostic.statutCampagneActuel === "CLOTUREE") {
       return {
-        message: "Campagne deja cloturee.",
+        message: "Campagne déjà clôturée.",
         diagnostic,
       };
     }
@@ -390,7 +474,8 @@ export class ParcelleCultureService {
            commentaire_cloture = $3,
            statut_donnees_cloture = $4,
            date_fin = COALESCE(date_fin, CURRENT_DATE),
-           resultats_a_recalculer = TRUE
+           -- Rien n'a change depuis la cloture, qui a lieu maintenant.
+           resultats_a_recalculer = FALSE
        WHERE id_parcelle_culture = $1
        RETURNING *`,
       [id, clotureePar, commentaire, diagnostic.statutDonnees],
@@ -403,8 +488,8 @@ export class ParcelleCultureService {
     return {
       message:
         diagnostic.statutDonnees === "DONNEES_INCOMPLETES"
-          ? "Campagne cloturee avec donnees incompletes. Les resultats finaux peuvent etre partiels."
-          : "Campagne cloturee. Les resultats peuvent maintenant etre recalcules en final.",
+          ? "Campagne clôturée avec données incomplètes. Les résultats finaux peuvent être partiels."
+          : "Campagne clôturée. Les résultats peuvent maintenant être recalculés en final.",
       parcelleCulture: row,
       diagnostic: await this.diagnosticCloture(id),
     };
@@ -414,13 +499,25 @@ export class ParcelleCultureService {
     await this.ensureSchema();
     const current = await this.findOne(id);
     if (this.normalizeCampaignStatus(current.statut_campagne) !== "CLOTUREE") {
-      throw new BadRequestException("Cette campagne n'est pas cloturee.");
+      throw new BadRequestException("Cette campagne n'est pas clôturée.");
+    }
+    const latest = await this.latestCampaign(
+      this.dataSource,
+      current.id_parcelle,
+    );
+    if (Number(latest?.id_parcelle_culture) !== id) {
+      throw new BadRequestException(
+        "Une nouvelle campagne a déjà commencé sur cette parcelle : celle-ci reste clôturée.",
+      );
     }
     const result = await this.dataSource.query(
       `UPDATE parcelle_culture
        SET statut_campagne = 'EN_COURS',
            date_reouverture = CURRENT_TIMESTAMP,
            commentaire_reouverture = $2,
+           date_fin = NULL,
+           date_cloture = NULL,
+           statut_donnees_cloture = NULL,
            resultats_a_recalculer = TRUE
        WHERE id_parcelle_culture = $1
        RETURNING *`,
@@ -428,7 +525,7 @@ export class ParcelleCultureService {
     );
     return {
       message:
-        "Campagne rouverte. Les resultats finaux devront etre recalcules apres modification.",
+        "Campagne rouverte. Les résultats finaux devront être recalculés après modification.",
       parcelleCulture: this.firstRow(result),
     };
   }
@@ -448,7 +545,7 @@ export class ParcelleCultureService {
       [id],
     );
     return {
-      message: "Resultats recalcules pour la parcelle-culture.",
+      message: "Résultats recalculés pour la parcelle-culture.",
       production,
       diagnostic: await this.diagnosticCloture(id),
     };
@@ -518,16 +615,12 @@ export class ParcelleCultureService {
        LEFT JOIN operation_planifiee op ON op.id_operation_planifiee = oa.id_operation_planifiee
        LEFT JOIN plan_cultural pl_op ON pl_op.id_plan = op.id_plan
        LEFT JOIN plan_operatoire po ON po.id_plan = oa.id_plan
-       WHERE (
-           pl_op.id_parcelle_culture = pc.id_parcelle_culture
-           OR po.id_parcelle_culture = pc.id_parcelle_culture
-           OR (
-             oa.id_operation_planifiee IS NULL
-             AND oa.id_plan IS NULL
-             AND (pc.date_debut IS NULL OR oa.date_operation >= pc.date_debut)
-             AND (pc.date_fin IS NULL OR oa.date_operation <= pc.date_fin)
-           )
-         )
+       WHERE COALESCE(
+           oa.id_parcelle_culture,
+           pl_op.id_parcelle_culture,
+           po.id_parcelle_culture,
+           pc.id_parcelle_culture
+         ) = pc.id_parcelle_culture
        ORDER BY oa.id_operation, oa.date_operation`,
       [idParcelleCulture],
     );
@@ -607,7 +700,10 @@ export class ParcelleCultureService {
         code: "OPERATIONS_PREVUES_NON_REALISEES",
         niveau: "AVERTISSEMENT",
         count: input.plannedNonRealized.length,
-        message: `${input.plannedNonRealized.length} operation(s) prevue(s) ne sont pas realisees.`,
+        message:
+          input.plannedNonRealized.length === 1
+            ? "Une opération prévue n'est pas réalisée."
+            : `${input.plannedNonRealized.length} opérations prévues ne sont pas réalisées.`,
       });
     }
     if (input.realizedNonPlanned.length > 0) {
@@ -615,7 +711,10 @@ export class ParcelleCultureService {
         code: "OPERATIONS_REALISEES_NON_PLANIFIEES",
         niveau: "AVERTISSEMENT",
         count: input.realizedNonPlanned.length,
-        message: `${input.realizedNonPlanned.length} operation(s) realisee(s) n'etaient pas planifiees.`,
+        message:
+          input.realizedNonPlanned.length === 1
+            ? "Une opération réalisée n'était pas planifiée."
+            : `${input.realizedNonPlanned.length} opérations réalisées n'étaient pas planifiées.`,
       });
     }
     if (input.realizedWithoutHours.length > 0) {
@@ -624,21 +723,21 @@ export class ParcelleCultureService {
         niveau: "AVERTISSEMENT",
         count: input.realizedWithoutHours.length,
         message:
-          "Certaines operations realisees n'ont pas d'heures reelles de main-d'oeuvre permanente.",
+          "Certaines opérations réalisées n'ont pas d'heures réelles de main-d'œuvre permanente.",
       });
     }
     if (input.realizedRows.length > 0 && input.realizedWithCost.length === 0) {
       warnings.push({
         code: "COUTS_NON_RENSEIGNES",
         niveau: "AVERTISSEMENT",
-        message: "Aucun cout direct d'operation n'est encore enregistre.",
+        message: "Aucun coût direct d'opération n'est encore enregistré.",
       });
     }
     if (input.sales.nombreVentes === 0) {
       warnings.push({
         code: "VENTES_NON_RENSEIGNEES",
         niveau: "INFO",
-        message: "Aucune vente n'est enregistree pour cette campagne.",
+        message: "Aucune vente n'est enregistrée pour cette campagne.",
       });
     }
     if (
@@ -649,7 +748,7 @@ export class ParcelleCultureService {
         code: "PRODUCTION_OU_COUTS_A_VERIFIER",
         niveau: "INFO",
         message:
-          "La production ou le cout de production n'est pas encore completement renseigne.",
+          "La production ou le coût de production n'est pas encore complètement renseigné.",
       });
     }
     return warnings;

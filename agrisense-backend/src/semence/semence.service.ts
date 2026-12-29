@@ -1,8 +1,13 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
 import { DataSource } from "typeorm";
 import { calculateOperationCostWithDataSource } from "../common/costs";
 import { CreateSemenceDto } from "./dto/create-semence.dto";
 import { UpdateSemenceDto } from "./dto/update-semence.dto";
+import { returnedRows } from "../common/utils/returned-rows";
 
 @Injectable()
 export class SemenceService {
@@ -50,7 +55,7 @@ export class SemenceService {
     const data = this.preparePayload(dto as Record<string, any>);
     if (!data.id_stock) {
       throw new BadRequestException(
-        "Une semence doit etre liee a un stock. La quantite disponible vient du stock.",
+        "Une semence doit être liée à un stock. La quantité disponible vient du stock.",
       );
     }
     const values = this.createColumns.map((column) => data[column] ?? null);
@@ -116,15 +121,17 @@ export class SemenceService {
       (column) => data[column] !== undefined,
     );
     if (fields.length === 0) {
-      return { message: "Aucun champ a mettre a jour" };
+      return { message: "Aucun champ à mettre à jour" };
     }
     const assignments = fields
       .map((column, index) => `${column} = $${index + 1}`)
       .join(", ");
     const values = fields.map((column) => data[column] ?? null);
-    const result = await this.dataSource.query(
-      `UPDATE semence SET ${assignments} WHERE id_semence = $${fields.length + 1} RETURNING *`,
-      [...values, id],
+    const result = returnedRows(
+      await this.dataSource.query(
+        `UPDATE semence SET ${assignments} WHERE id_semence = $${fields.length + 1} RETURNING *`,
+        [...values, id],
+      ),
     );
     if (!result[0]) {
       throw new NotFoundException("Semence introuvable");
@@ -140,9 +147,11 @@ export class SemenceService {
       "SELECT id_operation FROM operation_intrant WHERE id_semence = $1",
       [id],
     );
-    const result = await this.dataSource.query(
-      "DELETE FROM semence WHERE id_semence = $1 RETURNING *",
-      [id],
+    const result = returnedRows(
+      await this.dataSource.query(
+        "DELETE FROM semence WHERE id_semence = $1 RETURNING *",
+        [id],
+      ),
     );
     if (!result[0]) {
       throw new NotFoundException("Semence introuvable");

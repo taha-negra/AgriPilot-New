@@ -1,13 +1,15 @@
 ﻿import { Injectable, Logger } from "@nestjs/common";
 import axios from "axios";
+import { countryCode, CountryCode } from "../common/utils/country";
 
 interface SearchOptions {
   latitude?: number;
   longitude?: number;
   limit?: number;
+  country?: CountryCode;
 }
 
-interface PlaceSearchResult {
+export interface PlaceSearchResult {
   label: string;
   subtitle: string | null;
   latitude: number;
@@ -31,6 +33,7 @@ export class GeoService {
       options.latitude?.toFixed(2) ?? "",
       options.longitude?.toFixed(2) ?? "",
       limit,
+      countryCode(options.country),
     ].join("|");
 
     const cached = this.searchCache.get(cacheKey);
@@ -38,7 +41,8 @@ export class GeoService {
 
     const results = await this.searchWithFallbacks(cleanQuery, options, limit);
 
-    this.searchCache.set(cacheKey, results);
+    // Une liste vide peut venir d'une panne passagère : on réessaiera.
+    if (results.length > 0) this.searchCache.set(cacheKey, results);
     return results;
   }
 
@@ -53,15 +57,28 @@ export class GeoService {
         options,
         limit,
       );
-      if (nominatimResults.length > 0) return nominatimResults;
+      if (nominatimResults.length > 0) return this.distinct(nominatimResults);
     }
 
     for (const variant of this.queryVariants(query)) {
-      const openMeteoResults = await this.searchOpenMeteo(variant, limit);
-      if (openMeteoResults.length > 0) return openMeteoResults;
+      const openMeteoResults = await this.searchOpenMeteo(
+        variant,
+        limit,
+        countryCode(options.country),
+      );
+      if (openMeteoResults.length > 0) return this.distinct(openMeteoResults);
     }
 
     return [];
+  }
+
+  /** Une commune et sa mairie portent le même nom : on garde la première. */
+  private distinct(places: PlaceSearchResult[]) {
+    const seen = new Set<string>();
+    return places.filter((place) => {
+      const name = `${place.label}|${place.subtitle ?? ""}`.toLowerCase();
+      return seen.has(name) ? false : seen.add(name);
+    });
   }
 
   private async searchNominatim(
@@ -79,7 +96,7 @@ export class GeoService {
             q: query,
             addressdetails: 1,
             limit,
-            countrycodes: "ma",
+            countrycodes: countryCode(options.country).toLowerCase(),
             dedupe: 1,
             "accept-language": "fr",
             ...(viewbox ? { viewbox } : {}),
@@ -108,7 +125,11 @@ export class GeoService {
     }
   }
 
-  private async searchOpenMeteo(query: string, limit: number) {
+  private async searchOpenMeteo(
+    query: string,
+    limit: number,
+    country: CountryCode,
+  ) {
     try {
       const response = await axios.get(
         "https://geocoding-api.open-meteo.com/v1/search",
@@ -118,6 +139,7 @@ export class GeoService {
             count: limit,
             language: "fr",
             format: "json",
+            countryCode: country,
           },
           timeout: 6500,
         },

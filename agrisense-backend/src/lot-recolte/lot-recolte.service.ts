@@ -47,7 +47,7 @@ export class LotRecolteService {
       [id],
     );
     const row = this.firstRow(rows);
-    if (!row) throw new NotFoundException("Lot de recolte introuvable.");
+    if (!row) throw new NotFoundException("Lot de récolte introuvable.");
     return row;
   }
 

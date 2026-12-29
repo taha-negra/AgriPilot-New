@@ -1,10 +1,16 @@
-import { Injectable, Logger, NotFoundException } from "@nestjs/common";
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnModuleInit,
+} from "@nestjs/common";
 import { DataSource } from "typeorm";
+import { prepareAtStart, runOnce } from "../common/utils/once";
 import { CreateParcelleDto } from "./dto/create-parcelle.dto";
 import { UpdateParcelleDto } from "./dto/update-parcelle.dto";
 
 @Injectable()
-export class ParcelleService {
+export class ParcelleService implements OnModuleInit {
   private readonly logger = new Logger(ParcelleService.name);
   private readonly createColumns = [
     "id_exploitation",
@@ -22,13 +28,15 @@ export class ParcelleService {
     "methode_irrigation",
     "coordonnees_polygone",
   ];
-  private schemaReady?: Promise<void>;
 
   constructor(private readonly dataSource: DataSource) {}
 
-  private async ensureParcelleCultureSchema() {
-    this.schemaReady ??= this.dataSource
-      .query(
+  onModuleInit() {
+    prepareAtStart(this.logger, () => this.ensureParcelleCultureSchema());
+  }
+
+  private readonly ensureParcelleCultureSchema = runOnce(() =>
+    this.dataSource.query(
         `ALTER TABLE parcelle_culture
          ADD COLUMN IF NOT EXISTS precedent_cultural VARCHAR(120),
          ADD COLUMN IF NOT EXISTS campagne VARCHAR(120),
@@ -38,10 +46,8 @@ export class ParcelleService {
          ADD COLUMN IF NOT EXISTS commentaire_cloture TEXT,
          ADD COLUMN IF NOT EXISTS statut_donnees_cloture VARCHAR(80),
          ADD COLUMN IF NOT EXISTS resultats_a_recalculer BOOLEAN DEFAULT FALSE`,
-      )
-      .then(() => undefined);
-    return this.schemaReady;
-  }
+      ),
+  );
 
   private preparePayload(dto: Record<string, any>): Record<string, any> {
     const data = { ...dto };

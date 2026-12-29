@@ -122,7 +122,7 @@ export function normalizeIntrantCategory(value: unknown): IntrantCategory {
     return "autre";
   }
   throw new BadRequestException(
-    "Categorie invalide. Utiliser fertilisant, produit_phyto, semence, carburant ou autre.",
+    "Catégorie invalide. Utiliser fertilisant, produit_phyto, semence, carburant ou autre.",
   );
 }
 
@@ -180,7 +180,46 @@ export function intrantIdColumns(category: IntrantCategory, idIntrant: number) {
   };
 }
 
-export async function ensureIntrantStockArchitecture(executor: QueryExecutor) {
+let intrantStockReady: Promise<void> | undefined;
+
+/**
+ * Met a niveau les tables de stock, une seule fois par demarrage du serveur.
+ *
+ * A appeler AVANT d'ouvrir une transaction, jamais dedans : chaque `ALTER TABLE`
+ * verrouille toute la table jusqu'a la fin de la transaction, et deux achats
+ * simultanes se bloquaient alors l'un l'autre (« deadlock detected »).
+ */
+export function prepareIntrantStock(executor: QueryExecutor): Promise<void> {
+  intrantStockReady ??= ensureIntrantStockArchitecture(executor).catch(
+    (error) => {
+      // Une coupure passagere ne doit pas bloquer les achats jusqu'au redemarrage.
+      intrantStockReady = undefined;
+      throw error;
+    },
+  );
+  return intrantStockReady;
+}
+
+/** Premier nombre des verrous de stock, le second est l'id de l'exploitation. */
+const STOCK_LOCK_NAMESPACE = 7301;
+
+/**
+ * Fait passer l'un apres l'autre les mouvements de stock d'une exploitation,
+ * jusqu'a la fin de la transaction en cours. Sans cela, deux achats simultanes
+ * creeraient deux fois le meme article, et deux operations pourraient consommer
+ * le meme reste de stock. Les autres exploitations ne sont pas ralenties.
+ */
+export async function lockExploitationStock(
+  executor: QueryExecutor,
+  idExploitation: number,
+) {
+  await executor.query(`SELECT pg_advisory_xact_lock($1::int, $2::int)`, [
+    STOCK_LOCK_NAMESPACE,
+    idExploitation,
+  ]);
+}
+
+async function ensureIntrantStockArchitecture(executor: QueryExecutor) {
   await executor.query(`
     CREATE TABLE IF NOT EXISTS mouvement_stock_intrant (
       id_mouvement SERIAL PRIMARY KEY,
@@ -353,6 +392,11 @@ export async function ensureIntrantStockArchitecture(executor: QueryExecutor) {
   );
 }
 
+/**
+ * Reconstruit les sorties de stock des anciennes operations qui n'en ont aucune.
+ * Une sortie peut s'appeler `sortie_operation`, `utilisation_operation` ou
+ * `sortie` selon son origine : toutes comptent, seul un `ajustement` n'en est pas une.
+ */
 export async function backfillOperationStockMovements(executor: QueryExecutor) {
   await executor.query(`
     INSERT INTO mouvement_stock_intrant (
@@ -411,7 +455,7 @@ export async function backfillOperationStockMovements(executor: QueryExecutor) {
         FROM mouvement_stock_intrant m
         WHERE m.reference_type = 'operation_intrant'
           AND m.reference_id = oi.id_operation_intrant
-          AND m.type_mouvement = 'utilisation_operation'
+          AND m.type_mouvement <> 'ajustement'
       )
   `);
 }
@@ -443,7 +487,7 @@ export async function resolveIntrantForMovement(
   }
   if (!intrant.id_stock) {
     throw new BadRequestException(
-      "Intrant non lie a un stock. La quantite disponible doit venir du stock.",
+      "Intrant non lié à un stock. La quantité disponible doit venir du stock.",
     );
   }
   return {
@@ -493,6 +537,7 @@ async function operationDateForReference(
   return normalizeMovementDate(value);
 }
 
+/** Appeler `prepareIntrantStock` avant d'ouvrir la transaction de `executor`. */
 export async function recordIntrantStockMovement(
   executor: QueryExecutor,
   row: Record<string, any>,
@@ -513,8 +558,9 @@ export async function recordIntrantStockMovement(
   },
 ) {
   if (!options.stockDelta) return null;
-  await ensureIntrantStockArchitecture(executor);
   const intrant = await resolveIntrantForMovement(executor, row);
+  // Avant de lire la quantite disponible, plus bas.
+  await lockExploitationStock(executor, Number(intrant.id_exploitation));
   const movementDate =
     normalizeMovementDate(options.dateMouvement) ??
     (await operationDateForReference(
@@ -534,7 +580,7 @@ export async function recordIntrantStockMovement(
     const currentStock = Number(stockCheck[0]?.quantite_stock ?? 0);
     if (currentStock + Number(options.stockDelta) < 0) {
       throw new BadRequestException(
-        `Stock insuffisant. Disponible: ${currentStock}, demande: ${Math.abs(Number(options.stockDelta))}.`,
+        `Stock insuffisant. Disponible : ${currentStock}, demandé : ${Math.abs(Number(options.stockDelta))}.`,
       );
     }
   }

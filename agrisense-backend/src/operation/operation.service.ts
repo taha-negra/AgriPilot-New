@@ -6,11 +6,17 @@ import {
   OnModuleInit,
 } from "@nestjs/common";
 import { DataSource } from "typeorm";
+import { prepareAtStart } from "../common/utils/once";
 import {
   calculateOperationCostWithDataSource,
   calculateProductionCostWithDataSource,
+  flagClosedCampaign,
 } from "../common/costs";
-import { recordIntrantStockMovement } from "../common/intrant-stock";
+import { campaignAt, operationCampaignColumn } from "../common/campaigns";
+import {
+  prepareIntrantStock,
+  recordIntrantStockMovement,
+} from "../common/intrant-stock";
 import { CreateOperationDto } from "./dto/create-operation.dto";
 import { UpdateOperationDto } from "./dto/update-operation.dto";
 import { RecolteService } from "../recolte/recolte.service";
@@ -49,6 +55,7 @@ export class OperationService implements OnModuleInit {
     "id_plan",
     "id_operation_planifiee",
     "id_parcelle",
+    "id_parcelle_culture",
     "type_operation",
     "operation_code",
     "date_operation",
@@ -71,6 +78,7 @@ export class OperationService implements OnModuleInit {
     "id_plan",
     "id_operation_planifiee",
     "id_parcelle",
+    "id_parcelle_culture",
     "type_operation",
     "operation_code",
     "date_operation",
@@ -97,13 +105,14 @@ export class OperationService implements OnModuleInit {
   ) {}
 
   onModuleInit() {
-    void this.ensureOperationSchema();
+    prepareAtStart(this.logger, () => this.ensureOperationSchema());
   }
 
   private async ensureOperationSchema() {
     this.schemaReady ??= this.dataSource
       .query(
         `ALTER TABLE operation_agricole
+         ${operationCampaignColumn},
          ADD COLUMN IF NOT EXISTS origine_operation VARCHAR(40) DEFAULT 'planification',
          ADD COLUMN IF NOT EXISTS id_operation_planifiee INT,
          ADD COLUMN IF NOT EXISTS operation_code VARCHAR(120),
@@ -131,6 +140,11 @@ export class OperationService implements OnModuleInit {
       .then(() =>
         this.dataSource.query(
           `CREATE INDEX IF NOT EXISTS idx_operation_agricole_planifiee ON operation_agricole(id_operation_planifiee)`,
+        ),
+      )
+      .then(() =>
+        this.dataSource.query(
+          `CREATE INDEX IF NOT EXISTS idx_operation_agricole_campagne ON operation_agricole(id_parcelle_culture)`,
         ),
       )
       .then(() =>
@@ -234,6 +248,7 @@ export class OperationService implements OnModuleInit {
            ADD COLUMN IF NOT EXISTS amortissement_horaire_snapshot NUMERIC(14,4),
            ADD COLUMN IF NOT EXISTS entretien_horaire_snapshot NUMERIC(14,4),
            ADD COLUMN IF NOT EXISTS cout_hors_carburant NUMERIC(14,2),
+           ADD COLUMN IF NOT EXISTS fournisseur_snapshot VARCHAR(150),
            ADD COLUMN IF NOT EXISTS mode_facturation VARCHAR(30),
            ADD COLUMN IF NOT EXISTS tarif_unitaire_mad NUMERIC(14,2),
            ADD COLUMN IF NOT EXISTS quantite_facturee NUMERIC(14,3),
@@ -354,7 +369,7 @@ export class OperationService implements OnModuleInit {
     ) {
       const workers = Number(data.nombre_personnes_permanentes);
       data.nombre_personnes_permanentes =
-        Number.isFinite(workers) && workers > 0 ? Math.round(workers) : null;
+        Number.isFinite(workers) && workers >= 0 ? Math.round(workers) : null;
     }
     if (
       data.heures_reelles_main_oeuvre_permanente !== undefined &&
@@ -362,7 +377,7 @@ export class OperationService implements OnModuleInit {
     ) {
       const hours = Number(data.heures_reelles_main_oeuvre_permanente);
       data.heures_reelles_main_oeuvre_permanente =
-        Number.isFinite(hours) && hours > 0 ? hours : null;
+        Number.isFinite(hours) && hours >= 0 ? hours : null;
     }
     const permanentHours = this.numberOrNull(
       data.heures_reelles_main_oeuvre_permanente,
@@ -628,7 +643,7 @@ export class OperationService implements OnModuleInit {
     idOperationPlanifiee: number,
   ) {
     const rows = await executor.query(
-      `SELECT op.*, pc.id_parcelle, pc.culture, pc.variete, p.nom_parcelle
+      `SELECT op.*, pc.id_parcelle, pc.id_parcelle_culture, pc.culture, pc.variete, p.nom_parcelle
        FROM operation_planifiee op
        JOIN plan_cultural pc ON pc.id_plan = op.id_plan
        JOIN parcelle p ON p.id_parcelle = pc.id_parcelle
@@ -637,11 +652,11 @@ export class OperationService implements OnModuleInit {
     );
     const planned = rowsFromQueryResult(rows)[0] ?? rows[0];
     if (!planned) {
-      throw new BadRequestException("Operation planifiee introuvable.");
+      throw new BadRequestException("Opération planifiée introuvable.");
     }
     if (planned.actif_dans_plan === false) {
       throw new BadRequestException(
-        "Cette operation a ete retiree du planning.",
+        "Cette opération a été retirée du planning.",
       );
     }
     if (
@@ -649,7 +664,7 @@ export class OperationService implements OnModuleInit {
       planned.id_operation_reelle !== null
     ) {
       throw new BadRequestException(
-        "Cette operation planifiee est deja enregistree comme realisee.",
+        "Cette opération planifiée est déjà enregistrée comme réalisée.",
       );
     }
     return planned;
@@ -667,7 +682,7 @@ export class OperationService implements OnModuleInit {
       requestedParcelId !== plannedParcelId
     ) {
       throw new BadRequestException(
-        "La parcelle de l'operation realisee doit rester identique a celle de la planification.",
+        "La parcelle de l'opération réalisée doit rester identique à celle de la planification.",
       );
     }
 
@@ -806,7 +821,7 @@ export class OperationService implements OnModuleInit {
       return;
     }
     throw new BadRequestException(
-      `La tache "${task}" n'est pas compatible avec cette categorie d'operation.`,
+      `La tâche "${task}" n'est pas compatible avec cette catégorie d'opération.`,
     );
   }
 
@@ -907,7 +922,7 @@ export class OperationService implements OnModuleInit {
       normalized.quantite_utilisee <= 0
     ) {
       throw new BadRequestException(
-        "La quantite utilisee de chaque intrant doit etre strictement positive.",
+        "La quantité utilisée de chaque intrant doit être strictement positive.",
       );
     }
 
@@ -977,28 +992,28 @@ export class OperationService implements OnModuleInit {
     this.requiredText(data.date_operation, "La date reelle est obligatoire.");
     const duration = this.positiveNumber(
       data.duree_heures ?? data.duree_operation,
-      "La duree totale doit etre superieure a 0 heure.",
+      "La durée totale doit être supérieure à 0 heure.",
     );
     data.duree_heures = duration;
     data.duree_operation = Math.max(1, Math.round(duration));
 
     const area = this.positiveNumber(
       data.surface_concernee,
-      "La surface concernee doit etre superieure a 0.",
+      "La surface concernée doit être supérieure à 0.",
     );
     data.surface_concernee = area;
 
     const category = this.normalizeOperationCategory(
       this.requiredText(
         data.categorie_operation,
-        "La categorie d'operation est obligatoire.",
+        "La catégorie d'opération est obligatoire.",
       ),
     );
     data.categorie_operation = category;
 
     this.requiredText(
       data.categorie_operation,
-      "La categorie d'operation est obligatoire.",
+      "La catégorie d'opération est obligatoire.",
     );
 
     if (data.multi_jours) {
@@ -1008,7 +1023,7 @@ export class OperationService implements OnModuleInit {
       if (endDate) {
         if (!startDate || endDate < startDate) {
           throw new BadRequestException(
-            "La date de fin reelle doit etre posterieure ou egale a la date de debut.",
+            "La date de fin réelle doit être postérieure ou égale à la date de début.",
           );
         }
         const diffDays =
@@ -1025,7 +1040,7 @@ export class OperationService implements OnModuleInit {
         }
       } else {
         throw new BadRequestException(
-          "La date de fin reelle ou le nombre de jours est obligatoire si l'operation dure plusieurs jours.",
+          "La date de fin réelle ou le nombre de jours est obligatoire si l'opération dure plusieurs jours.",
         );
       }
     } else {
@@ -1078,15 +1093,15 @@ export class OperationService implements OnModuleInit {
       case "Recolte": {
         const quantity = this.positiveNumber(
           details.quantite_recoltee,
-          "La quantite recoltee doit etre superieure a 0.",
+          "La quantité récoltée doit être supérieure à 0.",
         );
         const unit = this.requiredText(
           details.unite_recolte,
-          "Veuillez choisir l'unite de recolte.",
+          "Veuillez choisir l'unité de récolte.",
         );
         detailedType = this.requiredText(
           details.mode_recolte ?? detailedType,
-          "Veuillez choisir le mode de recolte.",
+          "Veuillez choisir le mode de récolte.",
         );
         details.quantite_recoltee = quantity;
         details.unite_recolte = unit;
@@ -1097,18 +1112,18 @@ export class OperationService implements OnModuleInit {
       case "Autre":
         detailedType = this.requiredText(
           details.intitule ?? detailedType,
-          "Veuillez saisir l'intitule de l'operation.",
+          "Veuillez saisir l'intitulé de l'opération.",
         );
         this.requiredText(
           details.description_courte ?? data.remarques,
-          "Veuillez ajouter une courte description de l'operation.",
+          "Veuillez ajouter une courte description de l'opération.",
         );
         break;
       case "Irrigation":
         detailedType = detailedType || "Irrigation";
         break;
       default:
-        throw new BadRequestException("Categorie d'operation non reconnue.");
+        throw new BadRequestException("Catégorie d'opération non reconnue.");
     }
 
     data.type_detaille = detailedType;
@@ -1220,19 +1235,19 @@ export class OperationService implements OnModuleInit {
     }
     if (!stock.id_stock) {
       throw new BadRequestException(
-        `${label} non lie a un stock. La quantite disponible doit venir du stock.`,
+        `${label} non lié à un stock. La quantité disponible doit venir du stock.`,
       );
     }
     if (Number(stock.id_exploitation) !== idExploitation) {
       throw new BadRequestException(
-        `L'intrant ${label} n'appartient pas a l'exploitation de cette operation.`,
+        `L'intrant ${label} n'appartient pas à l'exploitation de cette opération.`,
       );
     }
     const available = Number(stock.quantite_stock ?? 0);
     const requested = Number(row.quantite_utilisee ?? 0);
     if (available < requested) {
       throw new BadRequestException(
-        `Stock ${label} insuffisant. Disponible: ${available}, demande: ${requested}.`,
+        `Stock ${label} insuffisant. Disponible : ${available}, demandé : ${requested}.`,
       );
     }
   }
@@ -1273,7 +1288,7 @@ export class OperationService implements OnModuleInit {
     );
     const operation = rows[0];
     if (!operation) {
-      throw new BadRequestException("Operation agricole introuvable.");
+      throw new BadRequestException("Opération agricole introuvable.");
     }
     return operation;
   }
@@ -1290,7 +1305,7 @@ export class OperationService implements OnModuleInit {
     }
     if (!Number.isFinite(surface) || surface <= 0) {
       throw new BadRequestException(
-        "La surface concernee doit etre superieure a 0.",
+        "La surface concernée doit être supérieure à 0.",
       );
     }
     const rows = await executor.query(
@@ -1310,7 +1325,7 @@ export class OperationService implements OnModuleInit {
       surface > parcelArea + 0.0001
     ) {
       throw new BadRequestException(
-        `La surface concernee (${surface} ha) ne peut pas depasser la surface de la parcelle (${parcelArea} ha).`,
+        `La surface concernée (${surface} ha) ne peut pas dépasser la surface de la parcelle (${parcelArea} ha).`,
       );
     }
   }
@@ -1347,7 +1362,7 @@ export class OperationService implements OnModuleInit {
     const mode = this.normalizeRemunerationMode(line.mode_remuneration);
     const tarif = this.nonNegativeNumber(
       line.tarif ?? line.tarif_snapshot,
-      "Le tarif habituel de l'intervenant doit etre positif ou nul.",
+      "Le tarif habituel de l'intervenant doit être positif ou nul.",
     );
     const result = await executor.query(
       `INSERT INTO main_oeuvre
@@ -1403,7 +1418,7 @@ export class OperationService implements OnModuleInit {
     if (type === "permanent" || mode === "horaire") {
       if (duration === null || duration <= 0) {
         throw new BadRequestException(
-          "La duree en heures est obligatoire pour une remuneration horaire.",
+          "La durée en heures est obligatoire pour une rémunération horaire.",
         );
       }
       usedDuration = duration;
@@ -1411,7 +1426,7 @@ export class OperationService implements OnModuleInit {
     } else if (mode === "journalier" || mode === "journee") {
       if (days === null || days <= 0) {
         throw new BadRequestException(
-          "Le nombre de jours est obligatoire pour une remuneration journaliere.",
+          "Le nombre de jours est obligatoire pour une rémunération journalière.",
         );
       }
       usedDays = days;
@@ -1421,12 +1436,12 @@ export class OperationService implements OnModuleInit {
     } else if (mode === "personne_heure") {
       if (workers === null || workers <= 0) {
         throw new BadRequestException(
-          "Le nombre d'ouvriers est obligatoire pour une equipe remuneree par heure.",
+          "Le nombre d'ouvriers est obligatoire pour une équipe rémunérée par heure.",
         );
       }
       if (duration === null || duration <= 0) {
         throw new BadRequestException(
-          "La duree en heures est obligatoire pour une equipe remuneree par heure.",
+          "La durée en heures est obligatoire pour une équipe rémunérée par heure.",
         );
       }
       usedWorkers = Math.round(workers);
@@ -1435,12 +1450,12 @@ export class OperationService implements OnModuleInit {
     } else if (mode === "personne_jour") {
       if (workers === null || workers <= 0) {
         throw new BadRequestException(
-          "Le nombre d'ouvriers est obligatoire pour une equipe remuneree par jour.",
+          "Le nombre d'ouvriers est obligatoire pour une équipe rémunérée par jour.",
         );
       }
       if (days === null || days <= 0) {
         throw new BadRequestException(
-          "Le nombre de jours est obligatoire pour une equipe remuneree par jour.",
+          "Le nombre de jours est obligatoire pour une équipe rémunérée par jour.",
         );
       }
       usedWorkers = Math.round(workers);
@@ -1449,7 +1464,7 @@ export class OperationService implements OnModuleInit {
     } else if (mode === "hectare") {
       if (surface === null || surface <= 0) {
         throw new BadRequestException(
-          "La surface concernee est obligatoire pour une facturation par hectare.",
+          "La surface concernée est obligatoire pour une facturation par hectare.",
         );
       }
       usedQuantity = surface;
@@ -1457,24 +1472,24 @@ export class OperationService implements OnModuleInit {
     } else if (mode === "tonne") {
       if (!isHarvest) {
         throw new BadRequestException(
-          "La facturation par tonne est disponible seulement pour une operation de recolte.",
+          "La facturation par tonne est disponible seulement pour une opération de récolte.",
         );
       }
       const harvestQuantity = billedQuantity ?? this.harvestTons(operation);
       if (harvestQuantity === null || harvestQuantity <= 0) {
         throw new BadRequestException(
-          "La quantite recoltee en tonnes est obligatoire pour une facturation par tonne.",
+          "La quantité récoltée en tonnes est obligatoire pour une facturation par tonne.",
         );
       }
       usedQuantity = harvestQuantity;
       coutTotal = tarif * harvestQuantity;
     } else {
-      throw new BadRequestException("Mode de remuneration non reconnu.");
+      throw new BadRequestException("Mode de rémunération non reconnu.");
     }
 
     if (!Number.isFinite(coutTotal) || coutTotal < 0) {
       throw new BadRequestException(
-        "Le cout de main-d'oeuvre calcule doit etre positif ou nul.",
+        "Le coût de main-d'œuvre calculé doit être positif ou nul.",
       );
     }
 
@@ -1495,17 +1510,17 @@ export class OperationService implements OnModuleInit {
     const type = this.normalizeWorkforceType(line.type_intervenant);
     if (type === "permanent") {
       throw new BadRequestException(
-        "La main-d'oeuvre permanente n'est pas imputee dans les operations. Elle sera traitee comme cout fixe de campagne; ajoutez uniquement la main-d'oeuvre occasionnelle ici.",
+        "La main-d'œuvre permanente n'est pas imputée dans les opérations. Elle sera traitée comme coût fixe de campagne; ajoutez uniquement la main-d'œuvre occasionnelle ici.",
       );
     }
     if (type === "occasionnelle_globale") {
       const dureeHeures = this.positiveNumber(
         line.heures_totales_travaillees ?? line.duree_heures_imputee,
-        "Les heures totales de main-d'oeuvre occasionnelle doivent etre superieures a 0.",
+        "Les heures totales de main-d'œuvre occasionnelle doivent être supérieures à 0.",
       );
       const coutTotal = this.nonNegativeNumber(
         line.montant_total_paye ?? line.cout_total,
-        "Le montant total paye pour la main-d'oeuvre occasionnelle doit etre positif ou nul.",
+        "Le montant total payé pour la main-d'œuvre occasionnelle doit être positif ou nul.",
       );
       const nombreOuvriers = this.numberOrNull(line.nombre_ouvriers);
       const tarif = dureeHeures > 0 ? coutTotal / dureeHeures : 0;
@@ -1546,17 +1561,17 @@ export class OperationService implements OnModuleInit {
     if (type === "permanent") {
       if (!cin) {
         throw new BadRequestException(
-          "Veuillez selectionner un permanent deja enregistre.",
+          "Veuillez sélectionner un permanent déjà enregistré.",
         );
       }
       workforce = await this.findWorkforce(executor, cin, idExploitation);
       if (!workforce) {
         throw new BadRequestException(
-          "Le permanent selectionne n'appartient pas a cette exploitation.",
+          "Le permanent sélectionné n'appartient pas à cette exploitation.",
         );
       }
       if (workforce.actif === false) {
-        throw new BadRequestException("Le permanent selectionne est inactif.");
+        throw new BadRequestException("Le permanent sélectionné est inactif.");
       }
       tarif = this.nonNegativeNumber(
         workforce.cout_horaire_retenu_mad_h ??
@@ -1569,7 +1584,7 @@ export class OperationService implements OnModuleInit {
       );
       if (tarif <= 0) {
         throw new BadRequestException(
-          "Impossible de calculer le cout: ce permanent n'a pas de cout horaire.",
+          "Impossible de calculer le coût: ce permanent n'a pas de coût horaire.",
         );
       }
       mode = "horaire";
@@ -1581,7 +1596,7 @@ export class OperationService implements OnModuleInit {
       workforce = await this.findWorkforce(executor, cin, idExploitation);
       if (!workforce) {
         throw new BadRequestException(
-          "L'intervenant selectionne n'appartient pas a cette exploitation.",
+          "L'intervenant sélectionné n'appartient pas à cette exploitation.",
         );
       }
       idMainOeuvre = workforce.id_main_oeuvre
@@ -1598,13 +1613,13 @@ export class OperationService implements OnModuleInit {
           line.tarif_snapshot ??
           workforce.tarif_defaut ??
           workforce.cout,
-        "Le tarif de main-d'oeuvre doit etre positif ou nul.",
+        "Le tarif de main-d'œuvre doit être positif ou nul.",
       );
     } else {
       mode = mode || this.normalizeRemunerationMode(line.mode_remuneration);
       tarif = this.nonNegativeNumber(
         line.tarif ?? line.tarif_snapshot,
-        "Le tarif de main-d'oeuvre doit etre positif ou nul.",
+        "Le tarif de main-d'œuvre doit être positif ou nul.",
       );
       const shouldSave = line.enregistrer_intervenant !== false;
       if (shouldSave) {
@@ -1737,7 +1752,7 @@ export class OperationService implements OnModuleInit {
       );
       if (!allowed.length) {
         throw new BadRequestException(
-          "L'equipement selectionne n'appartient pas a l'exploitation de cette operation.",
+          "L'équipement sélectionné n'appartient pas à l'exploitation de cette opération.",
         );
       }
       await executor.query(
@@ -1928,7 +1943,7 @@ export class OperationService implements OnModuleInit {
     const origin = this.normalizeFuelOrigin(line.origine_carburant);
     if (origin !== "stock") {
       throw new BadRequestException(
-        "Le carburant utilise dans une operation doit provenir du stock de l'exploitation. Enregistrez d'abord ce carburant dans le stock.",
+        "Le carburant utilisé dans une opération doit provenir du stock de l'exploitation. Enregistrez d'abord ce carburant dans le stock.",
       );
     }
     if (origin === "stock") {
@@ -2258,6 +2273,8 @@ export class OperationService implements OnModuleInit {
       amortissement_horaire_snapshot: null,
       entretien_horaire_snapshot: null,
       cout_hors_carburant: null,
+      fournisseur_snapshot:
+        this.text(line.fournisseur_snapshot)?.slice(0, 150) ?? null,
       mode_facturation: billingMode,
       tarif_unitaire_mad: tariff,
       quantite_facturee: billedQuantity,
@@ -2320,6 +2337,7 @@ export class OperationService implements OnModuleInit {
       "amortissement_horaire_snapshot",
       "entretien_horaire_snapshot",
       "cout_hors_carburant",
+      "fournisseur_snapshot",
       "mode_facturation",
       "tarif_unitaire_mad",
       "quantite_facturee",
@@ -2455,12 +2473,12 @@ export class OperationService implements OnModuleInit {
       const unit = this.text(stock?.unite) ?? "unite";
       const unitPrice = this.nonNegativeNumber(
         stock?.prix_unitaire,
-        "Le prix unitaire pondere de l'intrant doit etre positif ou nul.",
+        "Le prix unitaire pondéré de l'intrant doit être positif ou nul.",
       );
       const quantity = Number(intrant.quantite_utilisee ?? 0);
       const area = this.positiveNumber(
         operation.surface_concernee,
-        "La surface concernee est obligatoire pour calculer la dose par hectare.",
+        "La surface concernée est obligatoire pour calculer la dose par hectare.",
       );
       const cost = Number((quantity * unitPrice).toFixed(2));
       const dose = Number((quantity / area).toFixed(3));
@@ -2524,13 +2542,18 @@ export class OperationService implements OnModuleInit {
     const idExploitation = Number(rows[0]?.id_exploitation ?? 0);
     if (!idExploitation) {
       throw new BadRequestException(
-        "Impossible de trouver l'exploitation de cette operation.",
+        "Impossible de trouver l'exploitation de cette opération.",
       );
     }
     return idExploitation;
   }
 
-  private async findParcelleCultureForPlan(idPlan: number | null) {
+  /** Campagne d'une operation enregistree. */
+  private async findCampaign(operation: Record<string, any>) {
+    if (operation.id_parcelle_culture) {
+      return Number(operation.id_parcelle_culture);
+    }
+    const idPlan = operation.id_plan;
     if (!idPlan) {
       return null;
     }
@@ -2545,6 +2568,7 @@ export class OperationService implements OnModuleInit {
 
   async create(dto: CreateOperationDto) {
     await this.ensureOperationSchema();
+    await prepareIntrantStock(this.dataSource);
     const data = this.preparePayload(dto as Record<string, any>);
     const plannedOperationId = this.plannedOperationIdFromPayload(data);
     if (plannedOperationId) {
@@ -2569,13 +2593,18 @@ export class OperationService implements OnModuleInit {
     const intrants = this.normalizeIntrants(data.intrants);
 
     const inserted = await this.dataSource.transaction(async (manager) => {
+      let plannedCampaign: number | null = null;
       if (plannedOperationId) {
         const planned = await this.findExecutablePlannedOperation(
           manager,
           plannedOperationId,
         );
+        plannedCampaign = planned.id_parcelle_culture ?? null;
         this.applyPlanningContextToRealOperation(data, planned);
       }
+      data.id_parcelle_culture =
+        plannedCampaign ??
+        (await campaignAt(manager, data.id_parcelle, data.date_operation));
       if (this.isRealizedOperation(data)) {
         this.validateRealizedOperation(data);
         await this.assertSurfaceWithinParcel(
@@ -2657,7 +2686,8 @@ export class OperationService implements OnModuleInit {
   async findAll() {
     await this.ensureOperationSchema();
     const rows = await this.dataSource.query(
-      `SELECT oa.*, p.nom_parcelle, po.id_parcelle_culture
+      `SELECT oa.*, p.nom_parcelle,
+              COALESCE(oa.id_parcelle_culture, po.id_parcelle_culture) AS id_parcelle_culture
        FROM operation_agricole oa
        LEFT JOIN parcelle p ON p.id_parcelle = oa.id_parcelle
        LEFT JOIN plan_operatoire po ON po.id_plan = oa.id_plan
@@ -2678,7 +2708,8 @@ export class OperationService implements OnModuleInit {
     const params =
       cleanOrigin && !realizedFilter ? [idParcelle, cleanOrigin] : [idParcelle];
     const rows = await this.dataSource.query(
-      `SELECT oa.*, p.nom_parcelle, po.id_parcelle_culture
+      `SELECT oa.*, p.nom_parcelle,
+              COALESCE(oa.id_parcelle_culture, po.id_parcelle_culture) AS id_parcelle_culture
        FROM operation_agricole oa
        LEFT JOIN parcelle p ON p.id_parcelle = oa.id_parcelle
        LEFT JOIN plan_operatoire po ON po.id_plan = oa.id_plan
@@ -2707,7 +2738,7 @@ export class OperationService implements OnModuleInit {
       `SELECT oa.*,
               p.nom_parcelle,
               p.id_exploitation,
-              po.id_parcelle_culture,
+              COALESCE(oa.id_parcelle_culture, po.id_parcelle_culture) AS id_parcelle_culture,
               COALESCE(labor.nombre_intervenants, 0) AS nombre_intervenants
        FROM operation_agricole oa
        LEFT JOIN parcelle p ON p.id_parcelle = oa.id_parcelle
@@ -2728,7 +2759,8 @@ export class OperationService implements OnModuleInit {
   async findByPlan(idPlan: number) {
     await this.ensureOperationSchema();
     const rows = await this.dataSource.query(
-      `SELECT oa.*, p.nom_parcelle, po.id_parcelle_culture
+      `SELECT oa.*, p.nom_parcelle,
+              COALESCE(oa.id_parcelle_culture, po.id_parcelle_culture) AS id_parcelle_culture
        FROM operation_agricole oa
        LEFT JOIN parcelle p ON p.id_parcelle = oa.id_parcelle
        LEFT JOIN plan_operatoire po ON po.id_plan = oa.id_plan
@@ -2814,7 +2846,8 @@ export class OperationService implements OnModuleInit {
   async findOne(id: number) {
     await this.ensureOperationSchema();
     const result = await this.dataSource.query(
-      `SELECT oa.*, p.nom_parcelle, po.id_parcelle_culture,
+      `SELECT oa.*, p.nom_parcelle,
+              COALESCE(oa.id_parcelle_culture, po.id_parcelle_culture) AS id_parcelle_culture,
               op.nom_operation AS nom_operation_planifiee,
               COALESCE(op.date_planifiee_utilisateur, op.date_cible_calculee) AS date_planifiee_source,
               op.ecart_jours_execution
@@ -2826,7 +2859,7 @@ export class OperationService implements OnModuleInit {
       [id],
     );
     if (!result[0]) {
-      throw new NotFoundException("Operation agricole introuvable");
+      throw new NotFoundException("Opération agricole introuvable");
     }
     const operation = this.formatOperationRow(result[0]);
     const mainOeuvre = await this.findMainOeuvreByOperation(id);
@@ -2842,19 +2875,31 @@ export class OperationService implements OnModuleInit {
 
   async update(id: number, dto: UpdateOperationDto) {
     await this.ensureOperationSchema();
+    await prepareIntrantStock(this.dataSource);
     const currentRows = await this.dataSource.query(
       "SELECT * FROM operation_agricole WHERE id_operation = $1",
       [id],
     );
     if (!currentRows.length) {
-      throw new NotFoundException("Operation agricole introuvable");
+      throw new NotFoundException("Opération agricole introuvable");
     }
-    const oldParcelleCulture = await this.findParcelleCultureForPlan(
-      currentRows[0].id_plan,
-    );
+    const oldParcelleCulture = await this.findCampaign(currentRows[0]);
 
     const data = this.preparePayload(dto as Record<string, any>);
+    delete data.id_parcelle_culture;
     const candidate = { ...currentRows[0], ...data };
+    // Une autre date ou une autre parcelle peut changer de campagne.
+    if (
+      (data.date_operation !== undefined || data.id_parcelle !== undefined) &&
+      !this.plannedOperationIdFromPayload(candidate)
+    ) {
+      candidate.id_parcelle_culture = await campaignAt(
+        this.dataSource,
+        candidate.id_parcelle,
+        candidate.date_operation,
+      );
+      data.id_parcelle_culture = candidate.id_parcelle_culture;
+    }
     if (this.isRealizedOperation(candidate)) {
       this.validateRealizedOperation(candidate);
       for (const column of this.updateColumns) {
@@ -2879,7 +2924,7 @@ export class OperationService implements OnModuleInit {
       !hasEquipementPayload &&
       !hasIntrantPayload
     ) {
-      return { message: "Aucun champ a mettre a jour" };
+      return { message: "Aucun champ à mettre à jour" };
     }
 
     const updated = await this.dataSource.transaction(async (manager) => {
@@ -2963,11 +3008,16 @@ export class OperationService implements OnModuleInit {
       this.dataSource,
       id,
     );
-    const newParcelleCulture = await this.findParcelleCultureForPlan(
-      updated.id_plan,
-    );
+    const newParcelleCulture = await this.findCampaign(updated);
+    const changedCampaign =
+      oldParcelleCulture !== null && oldParcelleCulture !== newParcelleCulture;
+    if (changedCampaign) {
+      await flagClosedCampaign(this.dataSource, {
+        id_parcelle_culture: oldParcelleCulture,
+      });
+    }
     const ancienneProduction =
-      oldParcelleCulture && oldParcelleCulture !== newParcelleCulture
+      changedCampaign
         ? await calculateProductionCostWithDataSource(
             this.dataSource,
             oldParcelleCulture,
@@ -2984,16 +3034,15 @@ export class OperationService implements OnModuleInit {
 
   async remove(id: number) {
     await this.ensureOperationSchema();
+    await prepareIntrantStock(this.dataSource);
     const currentRows = await this.dataSource.query(
       "SELECT * FROM operation_agricole WHERE id_operation = $1",
       [id],
     );
     if (!currentRows.length) {
-      throw new NotFoundException("Operation agricole introuvable");
+      throw new NotFoundException("Opération agricole introuvable");
     }
-    const oldParcelleCulture = await this.findParcelleCultureForPlan(
-      currentRows[0].id_plan,
-    );
+    const oldParcelleCulture = await this.findCampaign(currentRows[0]);
     const result = await this.dataSource.transaction(async (manager) => {
       const oldIntrants = await manager.query(
         "SELECT * FROM operation_intrant WHERE id_operation = $1",
@@ -3043,6 +3092,10 @@ export class OperationService implements OnModuleInit {
           [id],
         ),
       );
+    });
+    await flagClosedCampaign(this.dataSource, {
+      id_parcelle: currentRows[0].id_parcelle,
+      id_parcelle_culture: oldParcelleCulture,
     });
     const productionRecalculee = oldParcelleCulture
       ? await calculateProductionCostWithDataSource(

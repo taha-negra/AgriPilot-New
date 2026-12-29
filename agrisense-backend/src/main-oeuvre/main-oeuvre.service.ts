@@ -1,10 +1,19 @@
-import { BadRequestException, Injectable, NotFoundException, OnModuleInit } from "@nestjs/common";
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  OnModuleInit,
+  Logger,
+} from "@nestjs/common";
 import { DataSource } from "typeorm";
+import { prepareAtStart } from "../common/utils/once";
 import { CreateMainOeuvreDto } from "./dto/create-main-oeuvre.dto";
 import { UpdateMainOeuvreDto } from "./dto/update-main-oeuvre.dto";
+import { returnedRows } from "../common/utils/returned-rows";
 
 @Injectable()
 export class MainOeuvreService implements OnModuleInit {
+  private readonly logger = new Logger(MainOeuvreService.name);
   private readonly createColumns = [
     "cin",
     "id_exploitation",
@@ -84,7 +93,7 @@ export class MainOeuvreService implements OnModuleInit {
   constructor(private readonly dataSource: DataSource) {}
 
   onModuleInit() {
-    void this.ensureSchema();
+    prepareAtStart(this.logger, () => this.ensureSchema());
   }
 
   private async ensureSchema() {
@@ -280,7 +289,8 @@ export class MainOeuvreService implements OnModuleInit {
       this.number(dto.salaire_mensuel_mad) ?? this.number(dto.salaire_mensuel);
     const cotisations =
       this.number(dto.cotisations_sociales_mensuelles_mad) ?? 0;
-    const heures = this.number(dto.heures_mensuelles_reference) ?? 208;
+    // 208 h par mois au Maroc, 151,67 h en France : l'application l'indique.
+    const heures = this.number(dto.heures_mensuelles_reference) || 208;
     const direct =
       this.number(dto.cout_horaire_personnalise_mad_h) ??
       this.number(dto.cout_horaire_direct);
@@ -292,7 +302,7 @@ export class MainOeuvreService implements OnModuleInit {
           : "automatique"),
     );
     const calculated = Number(
-      (((salaire ?? 0) + cotisations) / 208).toFixed(2),
+      (((salaire ?? 0) + cotisations) / heures).toFixed(2),
     );
     const retainedHourly =
       type === "permanent"
@@ -341,7 +351,7 @@ export class MainOeuvreService implements OnModuleInit {
         type === "permanent"
           ? this.requiredBoolean(
               dto.declare_cnss,
-              "Indiquez si le salarie est declare a la CNSS.",
+              "Indiquez si le salarie est declare.",
             )
           : this.optionalBoolean(dto.declare_cnss),
       numero_cnss: this.text(dto.numero_cnss),
@@ -364,12 +374,12 @@ export class MainOeuvreService implements OnModuleInit {
       this.requiredText(data.poste, "Le poste du permanent est obligatoire.");
       if ((salaire ?? 0) < 0) {
         throw new BadRequestException(
-          "Le salaire mensuel doit etre positif ou nul.",
+          "Le salaire mensuel doit être positif ou nul.",
         );
       }
       if (cotisations < 0) {
         throw new BadRequestException(
-          "Les cotisations sociales mensuelles doivent etre positives ou nulles.",
+          "Les cotisations sociales mensuelles doivent être positives ou nulles.",
         );
       }
       if (
@@ -377,12 +387,12 @@ export class MainOeuvreService implements OnModuleInit {
         (direct === null || direct <= 0)
       ) {
         throw new BadRequestException(
-          "Le cout horaire personnalise doit etre superieur a 0.",
+          "Le coût horaire personnalisé doit être supérieur à 0.",
         );
       }
       if (data.actif && (retainedHourly === null || retainedHourly <= 0)) {
         throw new BadRequestException(
-          "Le cout horaire retenu du permanent doit etre superieur a 0.",
+          "Le coût horaire retenu du permanent doit être supérieur à 0.",
         );
       }
     } else {
@@ -392,7 +402,7 @@ export class MainOeuvreService implements OnModuleInit {
       );
       if (defaultTariff === null || defaultTariff < 0) {
         throw new BadRequestException(
-          "Le tarif habituel doit etre positif ou nul.",
+          "Le tarif habituel doit être positif ou nul.",
         );
       }
     }
@@ -481,7 +491,7 @@ export class MainOeuvreService implements OnModuleInit {
       [id],
     );
     if (!result[0]) {
-      throw new NotFoundException("Main-oeuvre introuvable");
+      throw new NotFoundException("Main-d'œuvre introuvable");
     }
     return result[0];
   }
@@ -493,7 +503,7 @@ export class MainOeuvreService implements OnModuleInit {
       [id],
     );
     if (!existing.length) {
-      throw new NotFoundException("Main-oeuvre introuvable");
+      throw new NotFoundException("Main-d'œuvre introuvable");
     }
     const data = this.preparePayload({ ...existing[0], ...dto, cin: id });
     const fields = this.updateColumns.filter(
@@ -503,27 +513,31 @@ export class MainOeuvreService implements OnModuleInit {
       .map((column, index) => `${column} = $${index + 1}`)
       .join(", ");
     const values = fields.map((column) => data[column] ?? null);
-    const result = await this.dataSource.query(
-      `UPDATE main_oeuvre
+    const result = returnedRows(
+      await this.dataSource.query(
+        `UPDATE main_oeuvre
        SET ${assignments}
        WHERE cin = $${fields.length + 1}
        RETURNING *`,
-      [...values, id],
+        [...values, id],
+      ),
     );
     return { main_oeuvre: result[0] };
   }
 
   async setActive(id: string, actif: boolean) {
     await this.ensureSchema();
-    const result = await this.dataSource.query(
-      `UPDATE main_oeuvre
+    const result = returnedRows(
+      await this.dataSource.query(
+        `UPDATE main_oeuvre
        SET actif = $1, updated_at = CURRENT_TIMESTAMP
        WHERE cin = $2
        RETURNING *`,
-      [actif, id],
+        [actif, id],
+      ),
     );
     if (!result[0]) {
-      throw new NotFoundException("Main-oeuvre introuvable");
+      throw new NotFoundException("Main-d'œuvre introuvable");
     }
     return result[0];
   }

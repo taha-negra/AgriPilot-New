@@ -254,3 +254,96 @@ describe("AnalyseEconomiqueService - main-d'oeuvre permanente hybride", () => {
     expect(result.ajustements).toEqual([]);
   });
 });
+
+describe("AnalyseEconomiqueService - historique annuel d'une parcelle", () => {
+  function historyService(fixed: { available: boolean; fixed: Map<number, number> }) {
+    const service = serviceWithMocks();
+    service.marginParcelContext = jest.fn().mockResolvedValue({ idExploitation: 73 });
+    service.saleAmountExpression = jest.fn().mockReturnValue("v.montant");
+    service.operationDirectCostExpression = jest.fn().mockReturnValue("oa.cout");
+    service.fixedCostsByParcel = jest.fn().mockResolvedValue(fixed);
+    service.dataSource.query
+      .mockResolvedValueOnce([{ annee: 2026, recettes: "246700", charges_vente: "9800" }])
+      .mockResolvedValueOnce([{ annee: 2026, charges_directes: "78103.27" }]);
+    return service;
+  }
+
+  it("deduit aussi les frais de vente, comme la marge de la parcelle", async () => {
+    const service = historyService({ available: true, fixed: new Map([[1, 35360.58]]) });
+    const [row] = await service.historiqueEconomiqueParcelle(1);
+
+    expect(row.chargesVente).toBe(9800);
+    expect(row.charges).toBe(123263.85);
+    expect(row.margeComplete).toBe(123436.15);
+    expect(row.marge).toBe(123436.15);
+  });
+
+  it("garde la marge brute quand le cout fixe est inconnu", async () => {
+    const service = historyService({ available: false, fixed: new Map() });
+    const [row] = await service.historiqueEconomiqueParcelle(1);
+
+    expect(row.charges).toBe(78103.27);
+    expect(row.margeComplete).toBeNull();
+    expect(row.marge).toBe(168596.73);
+  });
+
+  it("n'est finale qu'une fois la campagne cloturee", async () => {
+    const statutAvec = async (context: Record<string, unknown>) => {
+      const service = historyService({ available: true, fixed: new Map() });
+      service.marginParcelContext.mockResolvedValue({ idExploitation: 73, ...context });
+      const [row] = await service.historiqueEconomiqueParcelle(1);
+      return row.statut;
+    };
+
+    expect(await statutAvec({ campagneCloturee: true, dateDebut: "2026-04-12" })).toBe("FINAL");
+    expect(await statutAvec({ campagneCloturee: false, dateDebut: "2026-04-12" })).toBe("PROVISOIRE");
+  });
+});
+
+describe("AnalyseEconomiqueService - marge d'une campagne cloturee", () => {
+  function marginService(statut: string) {
+    const service = serviceWithMocks();
+    service.marginBaseParcels = jest.fn().mockResolvedValue([
+      { id_parcelle: 1, nom_parcelle: "Nord", superficie_parcelle: "2", statut_campagne: statut },
+    ]);
+    service.marginCostsByParcel = jest.fn().mockResolvedValue(new Map([[1, { couts_directs: "4000" }]]));
+    service.marginSalesByParcel = jest.fn().mockResolvedValue(new Map([[1, { recettes: "10000" }]]));
+    service.fixedCostsByParcel = jest
+      .fn()
+      .mockResolvedValue({ available: true, fixed: new Map([[1, 1000]]) });
+    return service;
+  }
+
+  it("est finale sans avoir a le demander", async () => {
+    const [closed] = await marginService("CLOTUREE").margesParParcelle(73, { annee: 2026 });
+    const [open] = await marginService("EN_COURS").margesParParcelle(73, { annee: 2026 });
+
+    expect(closed.statutCampagne).toBe("FINALE");
+    expect(open.statutCampagne).toBe("PROVISOIRE");
+  });
+
+  it("repartit les salaires permanents comme la page Marges", async () => {
+    const service = serviceWithMocks();
+    service.fixedCostsByParcel = jest
+      .fn()
+      .mockResolvedValueOnce({ available: true, fixed: new Map([[1, 1200]]) })
+      .mockResolvedValueOnce({ available: false, fixed: new Map([[1, 999]]) })
+      .mockResolvedValueOnce({ available: true, fixed: new Map([[1, 800.5]]) });
+
+    const fixed = await service.fixedCostsForFinalCampaign(
+      73,
+      1,
+      "2026-11-12",
+      "2027-01-08",
+      new Map(),
+    );
+
+    expect(service.fixedCostsByParcel.mock.calls.map((call: any[]) => call[1])).toEqual([
+      { annee: 2026, mois: 11 },
+      { annee: 2026, mois: 12 },
+      { annee: 2027, mois: 1 },
+    ]);
+    expect(fixed.cout).toBe(2000.5);
+    expect(fixed.disponible).toBe(true);
+  });
+});

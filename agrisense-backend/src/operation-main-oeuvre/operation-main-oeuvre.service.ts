@@ -1,8 +1,13 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
 import { DataSource } from "typeorm";
 import { calculateOperationCostWithDataSource } from "../common/costs";
 import { CreateOperationMainOeuvreDto } from "./dto/create-operation-main-oeuvre.dto";
 import { UpdateOperationMainOeuvreDto } from "./dto/update-operation-main-oeuvre.dto";
+import { returnedRows } from "../common/utils/returned-rows";
 
 @Injectable()
 export class OperationMainOeuvreService {
@@ -39,14 +44,14 @@ export class OperationMainOeuvreService {
       [idOperation, cin],
     );
     if (!rows.length) {
-      throw new BadRequestException("Operation ou main-d'oeuvre introuvable.");
+      throw new BadRequestException("Opération ou main-d'œuvre introuvable.");
     }
     if (
       Number(rows[0].operation_exploitation) !==
       Number(rows[0].main_exploitation)
     ) {
       throw new BadRequestException(
-        "La main-d'oeuvre selectionnee n'appartient pas a l'exploitation de cette operation.",
+        "La main-d'œuvre sélectionnée n'appartient pas à l'exploitation de cette opération.",
       );
     }
     return rows[0];
@@ -58,7 +63,7 @@ export class OperationMainOeuvreService {
     const type = this.text(dto.type_intervenant_snapshot) ?? "permanent";
     if (type === "permanent") {
       throw new BadRequestException(
-        "La main-d'oeuvre permanente n'est pas imputee dans les operations. Elle sera traitee comme cout fixe de campagne.",
+        "La main-d'œuvre permanente n'est pas imputée dans les opérations. Elle sera traitée comme coût fixe de campagne.",
       );
     }
     const mode = this.text(dto.mode_remuneration) ?? "horaire";
@@ -66,7 +71,7 @@ export class OperationMainOeuvreService {
     const cout = this.numberOrNull(dto.cout_total) ?? 0;
     if (tarif < 0 || cout < 0) {
       throw new BadRequestException(
-        "Les tarifs et les couts de main-d'oeuvre ne peuvent pas etre negatifs.",
+        "Les tarifs et les coûts de main-d'œuvre ne peuvent pas être négatifs.",
       );
     }
     return {
@@ -152,7 +157,7 @@ export class OperationMainOeuvreService {
       [id],
     );
     if (!existing.length) {
-      throw new NotFoundException("Affectation main-d'oeuvre introuvable");
+      throw new NotFoundException("Affectation main-d'œuvre introuvable");
     }
     const data = this.prepare({
       ...existing[0],
@@ -163,8 +168,9 @@ export class OperationMainOeuvreService {
       data.id_operation,
       data.cin,
     );
-    const result = await this.dataSource.query(
-      `UPDATE operation_main_oeuvre
+    const result = returnedRows(
+      await this.dataSource.query(
+        `UPDATE operation_main_oeuvre
        SET cin = $1,
            id_main_oeuvre = $2,
            type_intervenant_snapshot = $3,
@@ -180,22 +186,23 @@ export class OperationMainOeuvreService {
            remarque = $13
        WHERE id_operation_main_oeuvre = $14
        RETURNING *`,
-      [
-        data.cin,
-        data.id_main_oeuvre ?? worker?.id_main_oeuvre ?? null,
-        data.type_intervenant_snapshot,
-        data.nom_snapshot ?? worker?.nom_mo ?? null,
-        data.tache,
-        data.mode_remuneration,
-        data.tarif_snapshot,
-        data.duree_heures_imputee,
-        data.nombre_jours_imputes,
-        data.nombre_ouvriers,
-        data.quantite_facturee,
-        data.cout_total,
-        data.remarque,
-        id,
-      ],
+        [
+          data.cin,
+          data.id_main_oeuvre ?? worker?.id_main_oeuvre ?? null,
+          data.type_intervenant_snapshot,
+          data.nom_snapshot ?? worker?.nom_mo ?? null,
+          data.tache,
+          data.mode_remuneration,
+          data.tarif_snapshot,
+          data.duree_heures_imputee,
+          data.nombre_jours_imputes,
+          data.nombre_ouvriers,
+          data.quantite_facturee,
+          data.cout_total,
+          data.remarque,
+          id,
+        ],
+      ),
     );
     const cout = await calculateOperationCostWithDataSource(
       this.dataSource,
@@ -218,21 +225,23 @@ export class OperationMainOeuvreService {
       [idOperation, cin],
     );
     if (!rows.length) {
-      throw new NotFoundException("Affectation main-d'oeuvre introuvable");
+      throw new NotFoundException("Affectation main-d'œuvre introuvable");
     }
     return this.updateLine(Number(rows[0].id_operation_main_oeuvre), dto);
   }
 
   async removeLine(id: number) {
-    const result = await this.dataSource.query(
-      `DELETE FROM operation_main_oeuvre
+    const result = returnedRows(
+      await this.dataSource.query(
+        `DELETE FROM operation_main_oeuvre
        WHERE id_operation_main_oeuvre = $1
        RETURNING *`,
-      [id],
+        [id],
+      ),
     );
     const row = result[0];
     if (!row) {
-      throw new NotFoundException("Affectation main-d'oeuvre introuvable");
+      throw new NotFoundException("Affectation main-d'œuvre introuvable");
     }
     const cout = await calculateOperationCostWithDataSource(
       this.dataSource,
@@ -251,7 +260,7 @@ export class OperationMainOeuvreService {
       [idOperation, cin],
     );
     if (!rows.length) {
-      throw new NotFoundException("Affectation main-d'oeuvre introuvable");
+      throw new NotFoundException("Affectation main-d'œuvre introuvable");
     }
     return this.removeLine(Number(rows[0].id_operation_main_oeuvre));
   }

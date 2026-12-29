@@ -35,7 +35,7 @@ export async function calculateOperationCostWithDataSource(
       cout_intrants: 0,
       cout_total_operation: 0,
       production_recalculee: null,
-      message: "Operation agricole introuvable",
+      message: "Opération agricole introuvable",
     };
   }
 
@@ -163,17 +163,21 @@ export async function calculateOperationCostWithDataSource(
   );
 
   const affectedParcelleCulture = await dataSource.query(
-    `SELECT po.id_parcelle_culture
+    `SELECT COALESCE(
+              oa.id_parcelle_culture,
+              po.id_parcelle_culture,
+              latest.id_parcelle_culture
+            ) AS id_parcelle_culture
      FROM operation_agricole oa
-     JOIN plan_operatoire po ON po.id_plan = oa.id_plan
-     WHERE oa.id_operation = $1
-     UNION
-     SELECT pc.id_parcelle_culture
-     FROM operation_agricole oa
-     JOIN parcelle p ON p.id_parcelle = oa.id_parcelle
-     JOIN parcelle_culture pc ON pc.id_parcelle = p.id_parcelle
-     WHERE oa.id_operation = $1
-       AND oa.id_plan IS NULL`,
+     LEFT JOIN plan_operatoire po ON po.id_plan = oa.id_plan
+     LEFT JOIN LATERAL (
+       SELECT pc.id_parcelle_culture
+       FROM parcelle_culture pc
+       WHERE pc.id_parcelle = oa.id_parcelle
+       ORDER BY pc.date_debut DESC NULLS LAST, pc.id_parcelle_culture DESC
+       LIMIT 1
+     ) latest ON TRUE
+     WHERE oa.id_operation = $1`,
     [idOperation],
   );
 
@@ -206,8 +210,35 @@ export async function calculateOperationCostWithDataSource(
     cout_autres: coutAutres,
     cout_total_operation: coutTotalOperation,
     production_recalculee: productionRecalculee,
-    message: "Cout de l operation calcule et mis a jour",
+    message: "Coût de l'opération calculé et mis à jour",
   };
+}
+
+/**
+ * Une vente ou une operation a change : si la campagne etait deja cloturee, son
+ * bilan final previendra que les chiffres ont bouge depuis.
+ */
+export async function flagClosedCampaign(
+  dataSource: DataSource,
+  row: { id_parcelle?: unknown; id_parcelle_culture?: unknown } | undefined,
+) {
+  const campaign = Number(row?.id_parcelle_culture) || null;
+  const parcel = Number(row?.id_parcelle) || null;
+  if (!campaign && !parcel) return;
+  await dataSource.query(
+    `UPDATE parcelle_culture
+     SET resultats_a_recalculer = TRUE
+     WHERE statut_campagne = 'CLOTUREE'
+       AND id_parcelle_culture = COALESCE($1::int, (
+         SELECT latest.id_parcelle_culture
+         FROM parcelle_culture latest
+         WHERE latest.id_parcelle = $2::int
+         ORDER BY latest.date_debut DESC NULLS LAST,
+                  latest.id_parcelle_culture DESC
+         LIMIT 1
+       ))`,
+    [campaign, parcel],
+  );
 }
 
 export async function calculateProductionCostWithDataSource(
@@ -244,6 +275,7 @@ export async function calculateProductionCostWithDataSource(
        JOIN parcelle_culture pc ON pc.id_parcelle = p.id_parcelle
        WHERE pc.id_parcelle_culture = $1
          AND oa.id_plan IS NULL
+         AND COALESCE(oa.id_parcelle_culture, $1) = $1
      ),
      main_cost AS (
        SELECT omo.id_operation,
@@ -368,6 +400,7 @@ export async function calculateProductionCostWithDataSource(
        JOIN parcelle_culture pc ON pc.id_parcelle = p.id_parcelle
        WHERE pc.id_parcelle_culture = $1
          AND oa.id_plan IS NULL
+         AND COALESCE(oa.id_parcelle_culture, $1) = $1
      ) oa`,
     [idParcelleCulture],
   );
@@ -412,8 +445,8 @@ export async function calculateProductionCostWithDataSource(
     productions_mises_a_jour: updatedProductions,
     analyses_mises_a_jour: updatedAnalyses,
     message: updatedProductions.length
-      ? "Cout de production recalcule depuis les couts reels des operations"
-      : "Aucune production trouvee pour cette parcelle-culture",
+      ? "Coût de production recalculé depuis les coûts réels des opérations"
+      : "Aucune production trouvée pour cette parcelle-culture",
   };
 }
 
@@ -496,7 +529,7 @@ export async function calculateEconomicAnalysisForProductionWithDataSource(
     );
     return {
       ...updated[0],
-      message: "Analyse economique mise a jour depuis production et ventes",
+      message: "Analyse économique mise à jour depuis production et ventes",
     };
   }
 
@@ -509,6 +542,6 @@ export async function calculateEconomicAnalysisForProductionWithDataSource(
 
   return {
     ...inserted[0],
-    message: "Analyse economique creee depuis production et ventes",
+    message: "Analyse économique créée depuis production et ventes",
   };
 }

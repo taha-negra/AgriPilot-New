@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from "@nestjs/common";
 import { DataSource } from "typeorm";
 import { CreateClientDto } from "./dto/create-client.dto";
 import { UpdateClientDto } from "./dto/update-client.dto";
+import { returnedRows } from "../common/utils/returned-rows";
 
 @Injectable()
 export class ClientService {
@@ -70,9 +71,11 @@ export class ClientService {
       .map((column, index) => `${column} = $${index + 1}`)
       .join(", ");
     const values = fields.map((column) => data[column] ?? null);
-    const result = await this.dataSource.query(
-      `UPDATE client SET ${assignments} WHERE id_client = $${fields.length + 1} RETURNING *`,
-      [...values, id],
+    const result = returnedRows(
+      await this.dataSource.query(
+        `UPDATE client SET ${assignments} WHERE id_client = $${fields.length + 1} RETURNING *`,
+        [...values, id],
+      ),
     );
     if (!result[0]) {
       throw new NotFoundException("Client introuvable");
@@ -81,9 +84,11 @@ export class ClientService {
   }
 
   async remove(id: number) {
-    const result = await this.dataSource.query(
-      `DELETE FROM client WHERE id_client = $1 RETURNING *`,
-      [id],
+    const result = returnedRows(
+      await this.dataSource.query(
+        `DELETE FROM client WHERE id_client = $1 RETURNING *`,
+        [id],
+      ),
     );
     if (!result[0]) {
       throw new NotFoundException("Client introuvable");

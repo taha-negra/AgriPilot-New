@@ -1,8 +1,13 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
 import { DataSource } from "typeorm";
 import { calculateOperationCostWithDataSource } from "../common/costs";
 import { CreateOperationEquipementDto } from "./dto/create-operation-equipement.dto";
 import { UpdateOperationEquipementDto } from "./dto/update-operation-equipement.dto";
+import { returnedRows } from "../common/utils/returned-rows";
 
 @Injectable()
 export class OperationEquipementService {
@@ -18,14 +23,14 @@ export class OperationEquipementService {
       [idOperation, idEm],
     );
     if (!rows.length) {
-      throw new BadRequestException("Operation ou equipement introuvable.");
+      throw new BadRequestException("Opération ou équipement introuvable.");
     }
     if (
       Number(rows[0].operation_exploitation) !==
       Number(rows[0].equipement_exploitation)
     ) {
       throw new BadRequestException(
-        "L'equipement selectionne n'appartient pas a l'exploitation de cette operation.",
+        "L'équipement sélectionné n'appartient pas à l'exploitation de cette opération.",
       );
     }
   }
@@ -77,9 +82,11 @@ export class OperationEquipementService {
   }
 
   async remove(idOperation: number, idEm: number) {
-    const result = await this.dataSource.query(
-      `DELETE FROM operation_equipement WHERE id_operation = $1 AND id_em = $2 RETURNING *`,
-      [idOperation, idEm],
+    const result = returnedRows(
+      await this.dataSource.query(
+        `DELETE FROM operation_equipement WHERE id_operation = $1 AND id_em = $2 RETURNING *`,
+        [idOperation, idEm],
+      ),
     );
     const cout = await calculateOperationCostWithDataSource(
       this.dataSource,

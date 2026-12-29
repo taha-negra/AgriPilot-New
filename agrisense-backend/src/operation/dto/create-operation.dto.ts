@@ -132,7 +132,7 @@ export class OperationEquipmentLineDto {
     required: false,
     nullable: true,
     description:
-      "Le carburant consomme dans une operation doit provenir du stock.",
+      "Le carburant consommé dans une opération doit provenir du stock.",
   })
   origine_carburant?: string | null;
 

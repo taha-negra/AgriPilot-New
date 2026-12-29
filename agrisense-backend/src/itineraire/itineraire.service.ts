@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from "@nestjs/common";
 import { DataSource } from "typeorm";
 import { CreateItineraireDto } from "./dto/create-itineraire.dto";
 import { UpdateItineraireDto } from "./dto/update-itineraire.dto";
+import { returnedRows } from "../common/utils/returned-rows";
 
 @Injectable()
 export class ItineraireService {
@@ -54,9 +55,11 @@ export class ItineraireService {
       .map((column, index) => `${column} = $${index + 1}`)
       .join(", ");
     const values = fields.map((column) => data[column] ?? null);
-    const result = await this.dataSource.query(
-      `UPDATE itineraire_cultural SET ${assignments} WHERE id_itineraire = $${fields.length + 1} RETURNING *`,
-      [...values, id],
+    const result = returnedRows(
+      await this.dataSource.query(
+        `UPDATE itineraire_cultural SET ${assignments} WHERE id_itineraire = $${fields.length + 1} RETURNING *`,
+        [...values, id],
+      ),
     );
     if (!result[0]) {
       throw new NotFoundException("Itinéraire cultural introuvable");
@@ -65,9 +68,11 @@ export class ItineraireService {
   }
 
   async remove(id: number) {
-    const result = await this.dataSource.query(
-      `DELETE FROM itineraire_cultural WHERE id_itineraire = $1 RETURNING *`,
-      [id],
+    const result = returnedRows(
+      await this.dataSource.query(
+        `DELETE FROM itineraire_cultural WHERE id_itineraire = $1 RETURNING *`,
+        [id],
+      ),
     );
     if (!result[0]) {
       throw new NotFoundException("Itinéraire cultural introuvable");

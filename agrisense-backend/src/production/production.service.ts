@@ -3,6 +3,7 @@ import { DataSource } from "typeorm";
 import { calculateProductionCostWithDataSource } from "../common/costs";
 import { CreateProductionDto } from "./dto/create-production.dto";
 import { UpdateProductionDto } from "./dto/update-production.dto";
+import { returnedRows } from "../common/utils/returned-rows";
 
 @Injectable()
 export class ProductionService {
@@ -82,8 +83,9 @@ export class ProductionService {
   }
 
   async calculateRendement(idProduit: number) {
-    const updated = await this.dataSource.query(
-      `UPDATE production pr
+    const updated = returnedRows(
+      await this.dataSource.query(
+        `UPDATE production pr
        SET rendement_hectare = CASE
          WHEN COALESCE(p.superficie_parcelle, 0) > 0
          THEN ROUND((COALESCE(pr.quantite_produite, 0) / p.superficie_parcelle)::numeric, 2)
@@ -94,7 +96,8 @@ export class ProductionService {
        WHERE pr.id_parcelle_culture = pc.id_parcelle_culture
          AND pr.id_produit = $1
        RETURNING pr.id_produit, pr.quantite_produite, p.superficie_parcelle, pr.rendement_hectare`,
-      [idProduit],
+        [idProduit],
+      ),
     );
 
     if (!updated.length) {
@@ -104,7 +107,7 @@ export class ProductionService {
     return {
       ...updated[0],
       message:
-        "Rendement par hectare recalcule depuis la quantite produite et la superficie",
+        "Rendement par hectare recalculé depuis la quantité produite et la superficie",
     };
   }
 
@@ -122,16 +125,18 @@ export class ProductionService {
       (column) => data[column] !== undefined,
     );
     if (fields.length === 0) {
-      return { message: "Aucun champ a mettre a jour" };
+      return { message: "Aucun champ à mettre à jour" };
     }
 
     const assignments = fields
       .map((column, index) => `${column} = $${index + 1}`)
       .join(", ");
     const values = fields.map((column) => data[column] ?? null);
-    const result = await this.dataSource.query(
-      `UPDATE production SET ${assignments} WHERE id_produit = $${fields.length + 1} RETURNING *`,
-      [...values, id],
+    const result = returnedRows(
+      await this.dataSource.query(
+        `UPDATE production SET ${assignments} WHERE id_produit = $${fields.length + 1} RETURNING *`,
+        [...values, id],
+      ),
     );
     const updated = result[0];
 
@@ -164,9 +169,11 @@ export class ProductionService {
       throw new NotFoundException("Production introuvable");
     }
 
-    const result = await this.dataSource.query(
-      "DELETE FROM production WHERE id_produit = $1 RETURNING *",
-      [id],
+    const result = returnedRows(
+      await this.dataSource.query(
+        "DELETE FROM production WHERE id_produit = $1 RETURNING *",
+        [id],
+      ),
     );
     await calculateProductionCostWithDataSource(
       this.dataSource,

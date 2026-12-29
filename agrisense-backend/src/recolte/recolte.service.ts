@@ -6,6 +6,7 @@ import {
 import { DataSource } from "typeorm";
 import { CreateRecolteDto } from "./dto/create-recolte.dto";
 import { UpdateRecolteDto } from "./dto/update-recolte.dto";
+import { campaignAt } from "../common/campaigns";
 
 @Injectable()
 export class RecolteService {
@@ -55,7 +56,10 @@ export class RecolteService {
     return `${prefix}-${year}-${exploitationPart}-${String(maxSeq + 1).padStart(3, "0")}`;
   }
 
-  private async getParcelCultureContext(idParcelle: number) {
+  private async getParcelCultureContext(
+    idParcelle: number,
+    idParcelleCulture: number | null,
+  ) {
     const rows = await this.dataSource.query(
       `SELECT
          p.id_parcelle,
@@ -70,11 +74,12 @@ export class RecolteService {
          FROM parcelle_culture pc
          LEFT JOIN culture cu ON cu.id_culture = pc.id_culture
          WHERE pc.id_parcelle = p.id_parcelle
-         ORDER BY (pc.date_fin IS NULL) DESC, pc.date_debut DESC NULLS LAST, pc.id_parcelle_culture DESC
+           AND pc.id_parcelle_culture = COALESCE($2::int, pc.id_parcelle_culture)
+         ORDER BY pc.date_debut DESC NULLS LAST, pc.id_parcelle_culture DESC
          LIMIT 1
        ) pc ON TRUE
        WHERE p.id_parcelle = $1`,
-      [idParcelle],
+      [idParcelle, idParcelleCulture],
     );
     const row = this.firstRow(rows);
     if (!row) {
@@ -82,16 +87,19 @@ export class RecolteService {
     }
     if (!this.cleanText(row.nom_culture)) {
       throw new BadRequestException(
-        "Aucune culture active n'est associee a cette parcelle. Il est impossible d'enregistrer une recolte sans connaitre le produit concerne.",
+        "Aucune culture active n'est associée à cette parcelle. Il est impossible d'enregistrer une récolte sans connaître le produit concerné.",
       );
     }
     return row;
   }
 
   async create(dto: CreateRecolteDto) {
-    const context = await this.getParcelCultureContext(dto.id_parcelle);
     const dateRecolte =
       dto.date_recolte ?? new Date().toISOString().split("T")[0];
+    const context = await this.getParcelCultureContext(
+      dto.id_parcelle,
+      await campaignAt(this.dataSource, dto.id_parcelle, dateRecolte),
+    );
     const culture = this.cleanText(context.nom_culture)!;
     const variete = this.cleanText(context.variete);
 
@@ -187,6 +195,7 @@ export class RecolteService {
     const opRows = await exec.query(
       `SELECT o.id_operation,
               o.id_parcelle,
+              o.id_parcelle_culture,
               p.id_exploitation,
               o.surface_concernee,
               o.date_operation,
@@ -198,10 +207,13 @@ export class RecolteService {
     );
     const op = this.firstRow(opRows);
     if (!op || this.normalizeCategory(op.categorie_operation) !== "recolte") {
-      throw new NotFoundException("Operation de recolte introuvable.");
+      throw new NotFoundException("Opération de récolte introuvable.");
     }
 
-    const context = await this.getParcelCultureContext(op.id_parcelle);
+    const context = await this.getParcelCultureContext(
+      op.id_parcelle,
+      op.id_parcelle_culture ?? null,
+    );
     const dateRecolte =
       op.date_operation ?? new Date().toISOString().split("T")[0];
     const culture = this.cleanText(context.nom_culture)!;
@@ -309,7 +321,7 @@ export class RecolteService {
     );
     if (parseInt(this.firstRow(salesCheck)?.count ?? "0", 10) > 0) {
       throw new BadRequestException(
-        "Impossible de modifier le stock de recolte : des ventes y sont associees.",
+        "Impossible de modifier le stock de récolte : des ventes y sont associées.",
       );
     }
   }
@@ -334,7 +346,7 @@ export class RecolteService {
     const quantity = Number(details.quantite_recoltee);
     if (!Number.isFinite(quantity) || quantity <= 0) {
       throw new BadRequestException(
-        "La quantite recoltee doit etre superieure a 0 pour alimenter le stock de production.",
+        "La quantité récoltée doit être supérieure à 0 pour alimenter le stock de production.",
       );
     }
     const unit = this.cleanText(details.unite_recolte) ?? "kg";
@@ -346,7 +358,7 @@ export class RecolteService {
     const newRemaining = quantity - alreadySold;
     if (newRemaining < 0) {
       throw new BadRequestException(
-        "Impossible de reduire la quantite recoltee sous la quantite deja vendue.",
+        "Impossible de réduire la quantité récoltée sous la quantité déjà vendue.",
       );
     }
 
@@ -355,6 +367,11 @@ export class RecolteService {
        SET quantite_recoltee = $1,
            unite_recolte = $2,
            mode_recolte = $3,
+           id_parcelle_culture = COALESCE(
+             (SELECT oa.id_parcelle_culture FROM operation_agricole oa
+              WHERE oa.id_operation = recolte.id_operation),
+             id_parcelle_culture
+           ),
            updated_at = CURRENT_TIMESTAMP
        WHERE id_recolte = $4
        RETURNING *`,
@@ -412,7 +429,7 @@ export class RecolteService {
       [id],
     );
     const row = this.firstRow(rows);
-    if (!row) throw new NotFoundException("Recolte introuvable.");
+    if (!row) throw new NotFoundException("Récolte introuvable.");
     return row;
   }
 
@@ -440,7 +457,7 @@ export class RecolteService {
 
   async update(id: number, dto: UpdateRecolteDto) {
     const existing = await this.findOne(id);
-    if (!existing) throw new NotFoundException("Recolte introuvable.");
+    if (!existing) throw new NotFoundException("Récolte introuvable.");
 
     // Une recolte vendue via son lot ne doit plus changer retroactivement.
     await this.assertNoSalesOnRecolte(id, this.dataSource);
@@ -500,7 +517,7 @@ export class RecolteService {
 
   async remove(id: number) {
     const existing = await this.findOne(id);
-    if (!existing) throw new NotFoundException("Recolte introuvable.");
+    if (!existing) throw new NotFoundException("Récolte introuvable.");
 
     await this.assertNoSalesOnRecolte(id, this.dataSource);
 
@@ -511,6 +528,6 @@ export class RecolteService {
     await this.dataSource.query(`DELETE FROM recolte WHERE id_recolte = $1`, [
       id,
     ]);
-    return { message: "Recolte supprimee." };
+    return { message: "Récolte supprimée." };
   }
 }

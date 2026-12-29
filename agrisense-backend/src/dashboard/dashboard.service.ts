@@ -1,5 +1,15 @@
+import { runOnce } from "../common/utils/once";
 import { Injectable } from "@nestjs/common";
 import { DataSource } from "typeorm";
+
+/**
+ * Culture en place à cette date. L'application n'envoie pas de date de début :
+ * une culture sans date compte donc tant que sa campagne n'est pas clôturée.
+ */
+const cropInProgress = (today: string) =>
+  `(pc.date_debut IS NULL OR pc.date_debut <= ${today})
+          AND (pc.date_fin IS NULL OR pc.date_fin >= ${today})
+          AND COALESCE(pc.statut_campagne, '') <> 'CLOTUREE'`;
 
 @Injectable()
 export class DashboardService {
@@ -8,20 +18,8 @@ export class DashboardService {
   async summary(idExploitation: number) {
     await this.ensureDashboardSummarySchema();
 
-    const exploitations = await this.dataSource.query(
-      `SELECT e.id_exploitation, e.nom_exploitation, e.nombre_parcelle,
-              ex.id_exploitant, ex.nom, ex.prenom, ex.email
-       FROM exploitation e
-       LEFT JOIN exploitant ex ON ex.id_exploitant = e.id_exploitant
-       WHERE e.id_exploitation = $1`,
-      [idExploitation],
-    );
-
-    if (!exploitations.length) {
-      return { message: "Exploitation introuvable" };
-    }
-
     const [
+      exploitations,
       kpiRows,
       plannedOperations,
       parcelRows,
@@ -33,6 +31,14 @@ export class DashboardService {
       salesRows,
       meteoRows,
     ] = await Promise.all([
+      this.dataSource.query(
+        `SELECT e.id_exploitation, e.nom_exploitation, e.nombre_parcelle,
+                ex.id_exploitant, ex.nom, ex.prenom, ex.email
+         FROM exploitation e
+         LEFT JOIN exploitant ex ON ex.id_exploitant = e.id_exploitant
+         WHERE e.id_exploitation = $1`,
+        [idExploitation],
+      ),
       this.dataSource.query(this.dashboardKpiSql(), [idExploitation]),
       this.dataSource.query(this.dashboardPlannedOperationsSql(), [
         idExploitation,
@@ -80,16 +86,23 @@ export class DashboardService {
       ),
     ]);
 
+    if (!exploitations.length) {
+      return { message: "Exploitation introuvable" };
+    }
+
     const kpis = kpiRows[0] ?? {};
     const stockSummary = stockSummaryRows[0] ?? {};
     const equipment = equipmentRows[0] ?? {};
     const workforce = workforceRows[0] ?? {};
     const parcelEconomy = parcelEconomyRows ?? [];
-    const bestParcel = parcelEconomy[0] ?? null;
+    // Sans vente ni dépense dans le mois, aucune parcelle n'est « la plus
+    // rentable » ni « la plus coûteuse ».
+    const bestParcel =
+      parcelEconomy.find((row) => Number(row.recettes_mois ?? 0) > 0) ?? null;
     const mostExpensiveParcel =
-      [...parcelEconomy].sort(
-        (a, b) => Number(b.couts_mois ?? 0) - Number(a.couts_mois ?? 0),
-      )[0] ?? null;
+      parcelEconomy
+        .filter((row) => Number(row.couts_mois ?? 0) > 0)
+        .sort((a, b) => Number(b.couts_mois) - Number(a.couts_mois))[0] ?? null;
 
     const alerts = this.buildDashboardAlerts({
       kpis,
@@ -182,7 +195,7 @@ export class DashboardService {
   }
 
   async exploitationResume(idExploitation: number) {
-    const exploitations = await this.dataSource.query(
+    const readingExploitation = this.dataSource.query(
       `SELECT e.*, ex.nom, ex.prenom, ex.email, ex.telephone
        FROM exploitation e
        LEFT JOIN exploitant ex ON ex.id_exploitant = e.id_exploitant
@@ -190,11 +203,7 @@ export class DashboardService {
       [idExploitation],
     );
 
-    if (!exploitations.length) {
-      return { message: "Exploitation introuvable" };
-    }
-
-    const indicateurs = await this.dataSource.query(
+    const readingIndicators = this.dataSource.query(
       `WITH parcelles AS (
          SELECT id_parcelle, superficie_parcelle
          FROM parcelle
@@ -238,7 +247,7 @@ export class DashboardService {
       [idExploitation],
     );
 
-    const parcelles = await this.dataSource.query(
+    const readingParcels = this.dataSource.query(
       `WITH op AS (
          SELECT id_parcelle, COUNT(*) AS nombre_operations, COALESCE(SUM(COALESCE(cout_operation, 0)), 0) AS cout_operations
          FROM operation_agricole
@@ -273,7 +282,7 @@ export class DashboardService {
          p.superficie_parcelle,
          p.type_sol,
          p.methode_irrigation,
-         STRING_AGG(DISTINCT c.nom_culture, ', ') AS cultures,
+         c.nom_culture AS cultures,
          COALESCE(op.nombre_operations, 0) AS nombre_operations,
          COALESCE(op.cout_operations, 0) AS cout_operations,
          COALESCE(prod.quantite_produite, 0) AS quantite_produite,
@@ -283,18 +292,23 @@ export class DashboardService {
          COALESCE(ca.charges_vente, 0) AS charges_vente,
          COALESCE(ca.chiffre_affaires, 0) - COALESCE(prod.cout_production, 0) - COALESCE(ca.charges_vente, 0) AS marge_nette
        FROM parcelle p
-       LEFT JOIN parcelle_culture pc ON pc.id_parcelle = p.id_parcelle
-       LEFT JOIN culture c ON c.id_culture = pc.id_culture
+       LEFT JOIN LATERAL (
+         SELECT cu.nom_culture
+         FROM parcelle_culture pc
+         JOIN culture cu ON cu.id_culture = pc.id_culture
+         WHERE pc.id_parcelle = p.id_parcelle
+         ORDER BY pc.date_debut DESC NULLS LAST, pc.id_parcelle_culture DESC
+         LIMIT 1
+       ) c ON TRUE
        LEFT JOIN op ON op.id_parcelle = p.id_parcelle
        LEFT JOIN prod ON prod.id_parcelle = p.id_parcelle
        LEFT JOIN ca ON ca.id_parcelle = p.id_parcelle
        WHERE p.id_exploitation = $1
-       GROUP BY p.id_parcelle, op.nombre_operations, op.cout_operations, prod.quantite_produite, prod.cout_production, prod.rendement_hectare, ca.chiffre_affaires
        ORDER BY p.id_parcelle`,
       [idExploitation],
     );
 
-    const meteoLatest = await this.dataSource.query(
+    const readingWeather = this.dataSource.query(
       `SELECT *
        FROM meteo
        WHERE id_exploitation = $1
@@ -303,7 +317,7 @@ export class DashboardService {
       [idExploitation],
     );
 
-    const stockAlertes = await this.dataSource.query(
+    const readingStockAlerts = this.dataSource.query(
       `SELECT *
        FROM stock
        WHERE id_exploitation = $1
@@ -311,6 +325,18 @@ export class DashboardService {
        ORDER BY id_stock`,
       [idExploitation],
     );
+
+    const [exploitations, indicateurs, parcelles, meteoLatest, stockAlertes] =
+      await Promise.all([
+        readingExploitation,
+        readingIndicators,
+        readingParcels,
+        readingWeather,
+        readingStockAlerts,
+      ]);
+    if (!exploitations.length) {
+      return { message: "Exploitation introuvable" };
+    }
 
     return {
       exploitation: exploitations[0],
@@ -324,7 +350,7 @@ export class DashboardService {
   async comparaisonParcelles(idExploitation: number) {
     return this.dataSource.query(
       `WITH prod AS (
-         SELECT pc.id_parcelle, pr.id_produit, pr.quantite_produite, pr.cout_production, pr.rendement_hectare
+         SELECT pc.id_parcelle_culture, pr.id_produit, pr.quantite_produite, pr.cout_production, pr.rendement_hectare
          FROM parcelle_culture pc
          LEFT JOIN production pr ON pr.id_parcelle_culture = pc.id_parcelle_culture
        ),
@@ -361,7 +387,7 @@ export class DashboardService {
        FROM parcelle p
        LEFT JOIN parcelle_culture pc ON pc.id_parcelle = p.id_parcelle
        LEFT JOIN culture c ON c.id_culture = pc.id_culture
-       LEFT JOIN prod ON prod.id_parcelle = p.id_parcelle
+       LEFT JOIN prod ON prod.id_parcelle_culture = pc.id_parcelle_culture
        LEFT JOIN ca ON ca.id_produit = prod.id_produit
        WHERE p.id_exploitation = $1
        GROUP BY p.id_parcelle, c.nom_culture
@@ -696,14 +722,14 @@ export class DashboardService {
     );
   }
 
-  private async ensureDashboardSummarySchema() {
-    await this.dataSource.query(
+  private readonly ensureDashboardSummarySchema = runOnce(() =>
+    this.dataSource.query(
       `ALTER TABLE operation_planifiee
        ADD COLUMN IF NOT EXISTS statut_execution VARCHAR(40) DEFAULT 'non_executee',
        ADD COLUMN IF NOT EXISTS id_operation_reelle INT,
        ADD COLUMN IF NOT EXISTS date_execution_reelle DATE`,
-    );
-  }
+    ),
+  );
 
   private dashboardKpiSql() {
     return `
@@ -723,8 +749,7 @@ export class DashboardService {
         SELECT pc.id_parcelle, pc.id_culture
         FROM parcelle_culture pc
         JOIN parcelles p ON p.id_parcelle = pc.id_parcelle
-        WHERE pc.date_debut <= (SELECT today FROM bounds)
-          AND (pc.date_fin IS NULL OR pc.date_fin >= (SELECT today FROM bounds))
+        WHERE ${cropInProgress("(SELECT today FROM bounds)")}
       ),
       planned AS (
         SELECT
@@ -837,8 +862,7 @@ export class DashboardService {
           pc.date_fin
         FROM parcelle_culture pc
         LEFT JOIN culture c ON c.id_culture = pc.id_culture
-        WHERE pc.date_debut <= CURRENT_DATE
-          AND (pc.date_fin IS NULL OR pc.date_fin >= CURRENT_DATE)
+        WHERE ${cropInProgress("CURRENT_DATE")}
         ORDER BY pc.id_parcelle, pc.date_debut DESC NULLS LAST
       ),
       last_operation AS (
@@ -922,8 +946,7 @@ export class DashboardService {
           c.nom_culture
         FROM parcelle_culture pc
         LEFT JOIN culture c ON c.id_culture = pc.id_culture
-        WHERE pc.date_debut <= CURRENT_DATE
-          AND (pc.date_fin IS NULL OR pc.date_fin >= CURRENT_DATE)
+        WHERE ${cropInProgress("CURRENT_DATE")}
         ORDER BY pc.id_parcelle, pc.date_debut DESC NULLS LAST
       )
       SELECT

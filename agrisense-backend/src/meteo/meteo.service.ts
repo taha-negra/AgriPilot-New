@@ -1,4 +1,4 @@
-﻿import { Injectable, Logger } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import { Cron } from "@nestjs/schedule";
 import axios from "axios";
 import { DataSource } from "typeorm";
@@ -96,7 +96,7 @@ export class MeteoService {
     return {
       meteo: await this.withLocationName(result[0]),
       source_payload: current,
-      message: "Meteo importee depuis Open-Meteo",
+      message: "Météo importée depuis Open-Meteo",
     };
   }
 
@@ -109,68 +109,80 @@ export class MeteoService {
     const hourly = payload.hourly ?? {};
     const times: string[] = hourly.time ?? [];
 
-    for (let index = 0; index < times.length; index += 1) {
-      await this.dataSource.query(
-        `INSERT INTO meteo_prevision (
-          id_exploitation,
-          latitude,
-          longitude,
-          date_prevision,
-          temperature,
-          humidite,
-          probabilite_precipitation,
-          precipitation,
-          pluie,
-          vitesse_vent,
-          rafales_vent,
-          code_meteo,
-          source,
-          payload
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
-        ON CONFLICT (id_exploitation, date_prevision)
-        DO UPDATE SET
-          temperature = EXCLUDED.temperature,
-          humidite = EXCLUDED.humidite,
-          probabilite_precipitation = EXCLUDED.probabilite_precipitation,
-          precipitation = EXCLUDED.precipitation,
-          pluie = EXCLUDED.pluie,
-          vitesse_vent = EXCLUDED.vitesse_vent,
-          rafales_vent = EXCLUDED.rafales_vent,
-          code_meteo = EXCLUDED.code_meteo,
-          source = EXCLUDED.source,
-          payload = EXCLUDED.payload,
-          created_at = CURRENT_TIMESTAMP`,
-        [
-          idExploitation,
-          latitude,
-          longitude,
-          new Date(times[index]),
-          hourly.temperature_2m?.[index] ?? null,
-          hourly.relative_humidity_2m?.[index] ?? null,
-          hourly.precipitation_probability?.[index] ?? null,
-          hourly.precipitation?.[index] ?? null,
-          hourly.rain?.[index] ?? null,
-          hourly.wind_speed_10m?.[index] ?? null,
-          hourly.wind_gusts_10m?.[index] ?? null,
-          hourly.weather_code?.[index] ?? null,
-          "Open-Meteo",
-          {
-            time: times[index],
-            temperature_2m: hourly.temperature_2m?.[index] ?? null,
-            relative_humidity_2m: hourly.relative_humidity_2m?.[index] ?? null,
-            precipitation_probability:
-              hourly.precipitation_probability?.[index] ?? null,
-            precipitation: hourly.precipitation?.[index] ?? null,
-            rain: hourly.rain?.[index] ?? null,
-            wind_speed_10m: hourly.wind_speed_10m?.[index] ?? null,
-            wind_gusts_10m: hourly.wind_gusts_10m?.[index] ?? null,
-            weather_code: hourly.weather_code?.[index] ?? null,
-            surface_pressure: hourly.surface_pressure?.[index] ?? null,
-            is_day: hourly.is_day?.[index] ?? null,
-          },
-        ],
-      );
-    }
+    // Une heure presente deux fois (changement d'heure) ferait echouer l'envoi.
+    const forecasts = new Map<string, Record<string, unknown>>();
+    times.forEach((time, index) => {
+      const valueOf = (field: string) => hourly[field]?.[index] ?? null;
+      forecasts.set(time, {
+        time,
+        temperature_2m: valueOf("temperature_2m"),
+        relative_humidity_2m: valueOf("relative_humidity_2m"),
+        precipitation_probability: valueOf("precipitation_probability"),
+        precipitation: valueOf("precipitation"),
+        rain: valueOf("rain"),
+        wind_speed_10m: valueOf("wind_speed_10m"),
+        wind_gusts_10m: valueOf("wind_gusts_10m"),
+        weather_code: valueOf("weather_code"),
+        surface_pressure: valueOf("surface_pressure"),
+        is_day: valueOf("is_day"),
+      });
+    });
+    if (forecasts.size === 0) return;
+
+    // Un seul envoi : une requete par heure prenait 18 s avec la base cloud.
+    await this.dataSource.query(
+      `INSERT INTO meteo_prevision (
+        id_exploitation,
+        latitude,
+        longitude,
+        date_prevision,
+        temperature,
+        humidite,
+        probabilite_precipitation,
+        precipitation,
+        pluie,
+        vitesse_vent,
+        rafales_vent,
+        code_meteo,
+        source,
+        payload
+      )
+      SELECT
+        $1::int,
+        $2::numeric,
+        $3::numeric,
+        (heure->>'time')::timestamp,
+        (heure->>'temperature_2m')::numeric,
+        (heure->>'relative_humidity_2m')::numeric,
+        (heure->>'precipitation_probability')::numeric,
+        (heure->>'precipitation')::numeric,
+        (heure->>'rain')::numeric,
+        (heure->>'wind_speed_10m')::numeric,
+        (heure->>'wind_gusts_10m')::numeric,
+        (heure->>'weather_code')::int,
+        'Open-Meteo',
+        heure
+      FROM jsonb_array_elements($4::jsonb) AS heure
+      ON CONFLICT (id_exploitation, date_prevision)
+      DO UPDATE SET
+        temperature = EXCLUDED.temperature,
+        humidite = EXCLUDED.humidite,
+        probabilite_precipitation = EXCLUDED.probabilite_precipitation,
+        precipitation = EXCLUDED.precipitation,
+        pluie = EXCLUDED.pluie,
+        vitesse_vent = EXCLUDED.vitesse_vent,
+        rafales_vent = EXCLUDED.rafales_vent,
+        code_meteo = EXCLUDED.code_meteo,
+        source = EXCLUDED.source,
+        payload = EXCLUDED.payload,
+        created_at = CURRENT_TIMESTAMP`,
+      [
+        idExploitation,
+        latitude,
+        longitude,
+        JSON.stringify([...forecasts.values()]),
+      ],
+    );
   }
 
   async historique(idExploitation: number) {
@@ -184,8 +196,10 @@ export class MeteoService {
   }
 
   async latest(idExploitation: number) {
-    const latest = await this.findLatestForExploitation(idExploitation);
-    if (latest && !this.isWeatherSnapshotStale(latest)) {
+    const row = await this.findLatestForExploitation(idExploitation);
+    const { est_perimee: isStale, ...snapshot } = row ?? {};
+    const latest = row ? snapshot : null;
+    if (latest && !isStale) {
       return this.withLocationName(latest);
     }
 
@@ -207,14 +221,20 @@ export class MeteoService {
 
     return (
       imported ?? {
-        message: "Aucune donnee meteo trouvee pour cette exploitation",
+        message: "Aucune donnée météo trouvée pour cette exploitation",
       }
     );
   }
 
+  // created_at n'a pas de fuseau horaire : seule l'horloge de la base, qui l'a
+  // rempli, donne un age exact. Node le lirait comme une heure locale.
   private async findLatestForExploitation(idExploitation: number) {
     const result = await this.dataSource.query(
-      `SELECT *
+      `SELECT *,
+              COALESCE(
+                created_at < LOCALTIMESTAMP - INTERVAL '55 minutes',
+                TRUE
+              ) AS est_perimee
        FROM meteo
        WHERE id_exploitation = $1
        ORDER BY created_at DESC, date_mesure DESC NULLS LAST
@@ -223,17 +243,6 @@ export class MeteoService {
     );
 
     return result[0] ?? null;
-  }
-
-  private isWeatherSnapshotStale(row: any) {
-    const rawDate = row?.created_at ?? row?.date_mesure;
-    if (!rawDate) return true;
-
-    const importedAt = rawDate instanceof Date ? rawDate : new Date(rawDate);
-    if (Number.isNaN(importedAt.getTime())) return true;
-
-    const maxAgeMs = 55 * 60 * 1000;
-    return Date.now() - importedAt.getTime() > maxAgeMs;
   }
 
   private async withLocationName(row: any) {
@@ -368,7 +377,6 @@ export class MeteoService {
       .map((item: any) => this.cleanLocationPart(item?.name))
       .filter((part: string | null, index: number, all: (string | null)[]) => {
         if (!part) return false;
-        if (["Maroc", "Maroc (le)"].includes(part)) return false;
         return all.indexOf(part) === index;
       })
       .slice(-2);
@@ -418,6 +426,13 @@ export class MeteoService {
       "maroc",
       "maroc sauf sahara occidental",
       "provinces du nord",
+      "europe",
+      "europe de l'ouest",
+      "union europeenne",
+      "union européenne",
+      "france",
+      "france métropolitaine",
+      "france metropolitaine",
       "ocean atlantique",
       "océan atlantique",
     ]);
@@ -443,7 +458,7 @@ export class MeteoService {
         alerts: [],
         alertes: [],
         message:
-          "Latitude et longitude manquantes pour cette exploitation. Impossible de calculer les alertes meteo.",
+          "Latitude et longitude manquantes pour cette exploitation. Impossible de calculer les alertes météo.",
       };
     }
 
@@ -593,14 +608,15 @@ export class MeteoService {
     idExploitation: number,
   ): Promise<AgriWeatherAlert[]> {
     const latest = await this.findLatestForExploitation(idExploitation);
+    // Les previsions sont a l'heure locale, alors que NOW() suit la base (UTC).
     const forecasts = await this.dataSource.query(
       `SELECT *
        FROM meteo_prevision
        WHERE id_exploitation = $1
-         AND date_prevision >= NOW() - INTERVAL '1 hour'
-         AND date_prevision <= NOW() + INTERVAL '24 hours'
+         AND date_prevision >= $2::timestamp - INTERVAL '1 hour'
+         AND date_prevision <= $2::timestamp + INTERVAL '24 hours'
        ORDER BY date_prevision ASC`,
-      [idExploitation],
+      [idExploitation, new Date()],
     );
 
     const temperatures = this.numericSeries(forecasts, "temperature");
