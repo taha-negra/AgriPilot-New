@@ -524,7 +524,14 @@ export async function calculateEconomicAnalysisForProductionWithDataSource(
        SET id_vente = $1, chiffre_affaires = $2, charges = $3, marges = $4, charges_vente = $5
        WHERE id_analyse_eco = $6
        RETURNING *`,
-        [idVente, chiffreAffaires, charges, marges, chargesVente, existing[0].id_analyse_eco],
+        [
+          idVente,
+          chiffreAffaires,
+          charges,
+          marges,
+          chargesVente,
+          existing[0].id_analyse_eco,
+        ],
       ),
     );
     return {
@@ -544,4 +551,18 @@ export async function calculateEconomicAnalysisForProductionWithDataSource(
     ...inserted[0],
     message: "Analyse économique créée depuis production et ventes",
   };
+}
+
+/**
+ * SQL : cout direct d'une operation, somme de ses postes. Les anciennes
+ * operations n'ont que leur total.
+ */
+export function operationDirectCost(alias = "oa") {
+  const components =
+    `COALESCE(${alias}.cout_intrants, 0)` +
+    ` + COALESCE(${alias}.cout_carburant_mad, 0)` +
+    ` + COALESCE(${alias}.cout_equipement, 0)` +
+    ` + COALESCE(${alias}.cout_main_oeuvre_occasionnelle, ${alias}.cout_main_oeuvre, 0)` +
+    ` + COALESCE(${alias}.cout_autres, 0)`;
+  return `CASE WHEN (${components}) > 0 THEN (${components}) ELSE COALESCE(${alias}.cout_total_operation, ${alias}.cout_operation, 0) END`;
 }

@@ -6,7 +6,10 @@ import {
   OnModuleInit,
 } from "@nestjs/common";
 import { DataSource } from "typeorm";
-import { calculateProductionCostWithDataSource } from "../common/costs";
+import {
+  calculateProductionCostWithDataSource,
+  operationDirectCost,
+} from "../common/costs";
 import { operationCampaignColumn } from "../common/campaigns";
 import { prepareAtStart, runOnce } from "../common/utils/once";
 import { CreateParcelleCultureDto } from "./dto/create-parcelle-culture.dto";
@@ -51,8 +54,8 @@ export class ParcelleCultureService implements OnModuleInit {
   }
 
   private readonly ensureSchema = runOnce(async () => {
-      await this.dataSource.query(
-        `ALTER TABLE parcelle_culture
+    await this.dataSource.query(
+      `ALTER TABLE parcelle_culture
          ADD COLUMN IF NOT EXISTS precedent_cultural VARCHAR(120),
          ADD COLUMN IF NOT EXISTS mode_traitement_meme_culture VARCHAR(40),
          ADD COLUMN IF NOT EXISTS groupe_traitement_meme_culture VARCHAR(120),
@@ -65,22 +68,22 @@ export class ParcelleCultureService implements OnModuleInit {
          ADD COLUMN IF NOT EXISTS resultats_a_recalculer BOOLEAN DEFAULT FALSE,
          ADD COLUMN IF NOT EXISTS date_reouverture TIMESTAMP,
          ADD COLUMN IF NOT EXISTS commentaire_reouverture TEXT`,
-      );
-      await this.dataSource.query(
-        `UPDATE parcelle_culture
+    );
+    await this.dataSource.query(
+      `UPDATE parcelle_culture
          SET statut_campagne = COALESCE(statut_campagne, 'EN_COURS'),
              resultats_a_recalculer = COALESCE(resultats_a_recalculer, FALSE)`,
-      );
-      await this.dataSource.query(
-        `ALTER TABLE IF EXISTS operation_agricole
+    );
+    await this.dataSource.query(
+      `ALTER TABLE IF EXISTS operation_agricole
          ${operationCampaignColumn},
          ADD COLUMN IF NOT EXISTS id_operation_planifiee INT,
          ADD COLUMN IF NOT EXISTS nombre_personnes_permanentes INT,
          ADD COLUMN IF NOT EXISTS heures_reelles_main_oeuvre_permanente NUMERIC(14,2),
          ADD COLUMN IF NOT EXISTS heures_reelles_disponibles BOOLEAN DEFAULT FALSE`,
-      );
-      await this.dataSource.query(
-        `UPDATE parcelle_culture pc
+    );
+    await this.dataSource.query(
+      `UPDATE parcelle_culture pc
          SET campagne = COALESCE(pc.campagne, latest_plan.campagne)
          FROM (
            SELECT DISTINCT ON (id_parcelle_culture)
@@ -93,15 +96,15 @@ export class ParcelleCultureService implements OnModuleInit {
          ) latest_plan
          WHERE latest_plan.id_parcelle_culture = pc.id_parcelle_culture
            AND pc.campagne IS NULL`,
-      );
-      await this.dataSource.query(
-        `CREATE INDEX IF NOT EXISTS idx_parcelle_culture_statut_campagne
+    );
+    await this.dataSource.query(
+      `CREATE INDEX IF NOT EXISTS idx_parcelle_culture_statut_campagne
          ON parcelle_culture(statut_campagne)`,
-      );
-      await this.dataSource.query(
-        `CREATE INDEX IF NOT EXISTS idx_parcelle_culture_cloture
+    );
+    await this.dataSource.query(
+      `CREATE INDEX IF NOT EXISTS idx_parcelle_culture_cloture
          ON parcelle_culture(id_parcelle, statut_campagne, date_cloture)`,
-      );
+    );
   });
 
   private preparePayload(dto: Record<string, any>): Record<string, any> {
@@ -220,9 +223,7 @@ export class ParcelleCultureService implements OnModuleInit {
         (column) => data[column] !== undefined,
       );
       const values = fields.map((column) => data[column] ?? null);
-      const placeholders = fields
-        .map((_, index) => `$${index + 1}`)
-        .join(", ");
+      const placeholders = fields.map((_, index) => `$${index + 1}`).join(", ");
       const result = await manager.query(
         `INSERT INTO parcelle_culture (${fields.join(", ")})
          VALUES (${placeholders})
@@ -390,9 +391,15 @@ export class ParcelleCultureService implements OnModuleInit {
     const futurePlanned = plannedNonRealized.filter(
       (row: any) => !row.est_depassee,
     );
-    const margin = this.round(
-      sales.chiffreAffaires - production.coutProduction,
+    // La marge brute des autres pages : sans recolte, les travaux ont deja coute.
+    const operationsCost = this.round(
+      realizedRows.reduce(
+        (total: number, row: any) =>
+          total + this.number(row.cout_total_operation),
+        0,
+      ),
     );
+    const margin = this.round(sales.chiffreAffaires - operationsCost);
     const actualStatus = this.normalizeCampaignStatus(campaign.statut_campagne);
     const suggestedStatus = this.suggestCampaignStatus({
       actualStatus,
@@ -440,6 +447,7 @@ export class ParcelleCultureService implements OnModuleInit {
       },
       margeProvisoireActuelle: {
         chiffreAffaires: sales.chiffreAffaires,
+        coutOperations: operationsCost,
         coutProduction: production.coutProduction,
         marge: margin,
       },
@@ -609,7 +617,7 @@ export class ParcelleCultureService implements OnModuleInit {
               oa.nombre_personnes_permanentes,
               oa.heures_reelles_main_oeuvre_permanente,
               COALESCE(oa.heures_reelles_disponibles, FALSE) AS heures_reelles_disponibles,
-              COALESCE(oa.cout_total_operation, oa.cout_operation, 0) AS cout_total_operation
+              ${operationDirectCost("oa")} AS cout_total_operation
        FROM operation_agricole oa
        JOIN target pc ON pc.id_parcelle = oa.id_parcelle
        LEFT JOIN operation_planifiee op ON op.id_operation_planifiee = oa.id_operation_planifiee

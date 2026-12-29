@@ -15,6 +15,7 @@ import { DataSource } from "typeorm";
 import {
   calculateEconomicAnalysisForProductionWithDataSource,
   calculateProductionCostWithDataSource,
+  operationDirectCost,
 } from "../common/costs";
 import { CreateAnalyseEconomiqueDto } from "./dto/create-analyse-economique.dto";
 import { CoutFixeMainOeuvreMensuelDto } from "./dto/cout-fixe-main-oeuvre-mensuel.dto";
@@ -1788,16 +1789,6 @@ export class AnalyseEconomiqueService implements OnModuleInit {
     }
   }
 
-  private operationDirectCostExpression(alias = "oa") {
-    const components =
-      `COALESCE(${alias}.cout_intrants, 0)` +
-      ` + COALESCE(${alias}.cout_carburant_mad, 0)` +
-      ` + COALESCE(${alias}.cout_equipement, 0)` +
-      ` + COALESCE(${alias}.cout_main_oeuvre_occasionnelle, ${alias}.cout_main_oeuvre, 0)` +
-      ` + COALESCE(${alias}.cout_autres, 0)`;
-    return `CASE WHEN (${components}) > 0 THEN (${components}) ELSE COALESCE(${alias}.cout_total_operation, ${alias}.cout_operation, 0) END`;
-  }
-
   private saleAmountExpression(alias = "v") {
     return `COALESCE(${alias}.montant_total_recu_mad, COALESCE(${alias}.quantite_vendue, 0) * COALESCE(${alias}.prix_unitaire_calcule_mad, ${alias}.prix_unitaire, 0), 0)`;
   }
@@ -1996,7 +1987,7 @@ export class AnalyseEconomiqueService implements OnModuleInit {
       );
     }
     this.addDateFilters(filters, "oa.date_operation", where, params);
-    const costExpression = this.operationDirectCostExpression("oa");
+    const costExpression = operationDirectCost("oa");
     const rows = await this.dataSource.query(
       `SELECT
          oa.id_parcelle,
@@ -2613,7 +2604,8 @@ export class AnalyseEconomiqueService implements OnModuleInit {
     const counted = finPrecedente?.slice(0, 7);
     const months =
       window.length > 1 &&
-      counted === `${window[0].annee}-${String(window[0].mois).padStart(2, "0")}`
+      counted ===
+        `${window[0].annee}-${String(window[0].mois).padStart(2, "0")}`
         ? window.slice(1)
         : window;
     const byMonth = await Promise.all(
@@ -2830,7 +2822,7 @@ export class AnalyseEconomiqueService implements OnModuleInit {
       );
     }
     this.addDateFilters(filters, "oa.date_operation", where, params);
-    const totalExpression = this.operationDirectCostExpression("oa");
+    const totalExpression = operationDirectCost("oa");
     const rows = await this.dataSource.query(
       `SELECT
          oa.date_operation AS date,
@@ -3082,7 +3074,7 @@ export class AnalyseEconomiqueService implements OnModuleInit {
   async historiqueEconomiqueParcelle(idParcelle: number) {
     const context = await this.marginParcelContext(idParcelle);
     const amountExpression = this.saleAmountExpression("v");
-    const costExpression = this.operationDirectCostExpression("oa");
+    const costExpression = operationDirectCost("oa");
     const readingSales = this.dataSource.query(
       `SELECT
          EXTRACT(YEAR FROM v.date_vente)::int AS annee,
@@ -3194,10 +3186,9 @@ export class AnalyseEconomiqueService implements OnModuleInit {
         marge: margeComplete ?? margeBrute,
         margeComplete,
         statut: isFinal(year) ? "FINAL" : "PROVISOIRE",
-        message:
-          isFinal(year)
-            ? "Campagne historique calculée à partir des données enregistrées."
-            : "Les résultats sont provisoires et peuvent évoluer.",
+        message: isFinal(year)
+          ? "Campagne historique calculée à partir des données enregistrées."
+          : "Les résultats sont provisoires et peuvent évoluer.",
       });
     }
     return rows;

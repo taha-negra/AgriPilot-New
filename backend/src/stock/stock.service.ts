@@ -1276,30 +1276,48 @@ export class StockService implements OnModuleInit {
       throw new NotFoundException("Intrant introuvable");
     }
 
-    const mouvements = await this.dataSource.query(
-      `SELECT
-         id_mouvement::text AS id_mouvement,
-         date_mouvement,
-         type_mouvement,
-         quantite,
-         unite,
-         prix_unitaire,
-         fournisseur,
-         source_module,
-         reference_type,
-         reference_id,
-         note,
-         lot,
-         date_expiration,
-         conditionnement
-       FROM mouvement_stock_intrant
-       WHERE type_intrant = $1
-         AND ${config.operationColumn} = $2
-       ORDER BY date_mouvement DESC, created_at DESC, id_mouvement DESC`,
+    const mouvements = await this.movementsWhere(
+      `m.type_intrant = $1 AND m.${config.operationColumn} = $2`,
       [category, idIntrant],
     );
 
     return { intrant, mouvements };
+  }
+
+  /** Du plus recent au plus ancien, avec le travail qui a cause chacun. */
+  private movementsWhere(condition: string, parameters: any[]) {
+    return this.dataSource.query(
+      `SELECT
+         m.id_mouvement::text AS id_mouvement,
+         m.date_mouvement,
+         m.type_mouvement,
+         m.quantite,
+         m.unite,
+         m.prix_unitaire,
+         m.fournisseur,
+         m.source_module,
+         m.reference_type,
+         m.reference_id,
+         m.note,
+         m.lot,
+         m.date_expiration,
+         m.conditionnement,
+         oa.type_operation AS nom_operation,
+         p.nom_parcelle
+       FROM mouvement_stock_intrant m
+       LEFT JOIN operation_intrant oi
+         ON m.reference_type = 'operation_intrant'
+        AND oi.id_operation_intrant = m.reference_id
+       LEFT JOIN operation_equipement oe
+         ON m.reference_type = 'operation_equipement'
+        AND oe.id_operation_equipement = m.reference_id
+       LEFT JOIN operation_agricole oa
+         ON oa.id_operation = COALESCE(oi.id_operation, oe.id_operation)
+       LEFT JOIN parcelle p ON p.id_parcelle = oa.id_parcelle
+       WHERE ${condition}
+       ORDER BY m.date_mouvement DESC, m.created_at DESC, m.id_mouvement DESC`,
+      parameters,
+    );
   }
 
   async findArticleMovements(idStock: number) {
@@ -1314,27 +1332,7 @@ export class StockService implements OnModuleInit {
     if (!articleRows.length) {
       throw new NotFoundException("Article de stock introuvable");
     }
-    const mouvements = await this.dataSource.query(
-      `SELECT
-         id_mouvement::text AS id_mouvement,
-         date_mouvement,
-         type_mouvement,
-         quantite,
-         unite,
-         prix_unitaire,
-         fournisseur,
-         source_module,
-         reference_type,
-         reference_id,
-         note,
-         lot,
-         date_expiration,
-         conditionnement
-       FROM mouvement_stock_intrant
-       WHERE id_stock = $1
-       ORDER BY date_mouvement DESC, created_at DESC, id_mouvement DESC`,
-      [idStock],
-    );
+    const mouvements = await this.movementsWhere("m.id_stock = $1", [idStock]);
     return { article: articleRows[0], mouvements };
   }
 
