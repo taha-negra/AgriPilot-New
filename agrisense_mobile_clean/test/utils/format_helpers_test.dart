@@ -1,11 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:agrisense_mobile_clean/utils/format_helpers.dart';
+import 'package:agrisense_mobile_clean/utils/french_text.dart';
 
 void main() {
   group('formatNumber', () {
     test('insere des espaces tous les 3 chiffres', () {
-      expect(formatNumber(1234.5, decimals: 1), '1 234,5');
-      expect(formatNumber(1234567.89, decimals: 2), '1 234 567,89');
+      expect(formatNumber(1234.5, decimals: 1), '1 234,5');
+      expect(formatNumber(1234567.89, decimals: 2), '1 234 567,89');
     });
     test('retourne -- pour null', () {
       expect(formatNumber(null), '--');
@@ -16,25 +17,26 @@ void main() {
     });
   });
 
-  group('formatCurrencyMad', () {
+  group('formatMoney', () {
     test('ajoute le suffixe MAD', () {
-      expect(formatCurrencyMad(1234.5), '1 234,50 MAD');
-      expect(formatCurrencyMad(0), '0,00 MAD');
+      expect(formatMoney(1234.5), '1 234,50 MAD');
+      expect(formatMoney(0), '0 MAD');
+      expect(formatMoney(1234), '1 234 MAD');
     });
     test('retourne -- pour null', () {
-      expect(formatCurrencyMad(null), '--');
+      expect(formatMoney(null), '--');
     });
   });
 
   group('formatCostPerHour', () {
     test('ajoute MAD/h', () {
-      expect(formatCostPerHour(76.625), '76,63 MAD/h');
+      expect(formatCostPerHour(76.625), '76,63 MAD/h');
     });
   });
 
   group('formatHectares', () {
     test('ajoute ha', () {
-      expect(formatHectares(2.12), '2,12 ha');
+      expect(formatHectares(2.12), '2,12 ha');
       expect(formatHectares(null), '--');
     });
   });
@@ -63,5 +65,57 @@ void main() {
     test('retourne -- pour null', () {
       expect(formatDateTimeFr(null), '--');
     });
+  });
+
+  group('formatQuantity', () {
+    test('garde deux décimales au plus, avec une virgule', () {
+      expect(formatQuantity(189.6), '189,6');
+      expect(formatQuantity(22.125), '22,13');
+      expect(formatQuantity(100), '100');
+      expect(formatQuantity(1250), '1 250');
+      expect(formatQuantity(0), '0');
+      expect(formatQuantity(null), '--');
+    });
+  });
+
+  group('countLabel', () {
+    test('accorde le nom avec le nombre', () {
+      expect(countLabel(0, 'article'), '0 article');
+      expect(countLabel(1, 'article'), '1 article');
+      expect(countLabel(4, 'article'), '4 articles');
+      expect(
+        countLabel(2, 'valeur ajoutée', 'valeurs ajoutées'),
+        '2 valeurs ajoutées',
+      );
+    });
+  });
+
+  group('withAccents', () {
+    test('rend ses accents à un texte enregistré sans', () {
+      expect(
+        withAccents('Ouvrier recolte manuelle specialisee'),
+        'Ouvrier récolte manuelle spécialisée',
+      );
+      expect(withAccents('Engrais azotes (N)'), 'Engrais azotés (N)');
+      expect(withAccents('Requete refusee par X'), 'Requête refusée par X');
+      expect(withAccents('Équipement récolté'), 'Équipement récolté');
+    });
+  });
+
+  test(
+    'withFrenchNumbers met la virgule et l’espace avant les deux-points',
+    () {
+      expect(
+        withFrenchNumbers('Température minimale prévue: 2.7 °C.'),
+        'Température minimale prévue\u00A0: 2,7 °C.',
+      );
+      expect(withFrenchNumbers('Vent : 30 km/h.'), 'Vent : 30 km/h.');
+    },
+  );
+
+  test('formatNumber garde le signe moins collé au nombre', () {
+    expect(formatNumber(-900, decimals: 0), '-900');
+    expect(formatNumber(-1234.5), '-1 234,5');
+    expect(formatNumber(-123456, decimals: 0), '-123 456');
   });
 }

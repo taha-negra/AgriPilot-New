@@ -11,6 +11,9 @@ void main() {
       final parcels = [
         _parcel(id: 1, name: 'Parcelle Nord', culture: 'Oignon'),
         _parcel(id: 2, name: 'Parcelle Sud', culture: 'Tomate'),
+        // La recherche n'apparaît que dans une longue liste.
+        for (var id = 3; id < 9; id += 1)
+          _parcel(id: id, name: 'Terrain $id', culture: 'Tomate'),
       ];
       FarmParcel? selected;
 
@@ -47,6 +50,9 @@ void main() {
     final parcels = [
       _parcel(id: 1, name: 'Parcelle Nord', culture: 'Oignon'),
       _parcel(id: 2, name: 'Parcelle Sud', culture: 'Tomate'),
+      // La recherche n'apparaît que dans une longue liste.
+      for (var id = 3; id < 9; id += 1)
+        _parcel(id: id, name: 'Terrain $id', culture: 'Tomate'),
     ];
 
     await tester.pumpWidget(
@@ -68,7 +74,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Aucune parcelle ne correspond a cette recherche.'),
+      find.text('Aucune parcelle ne correspond à cette recherche.'),
       findsOneWidget,
     );
   });
