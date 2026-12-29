@@ -33,7 +33,25 @@ const SHARED = new Set([
   "fertilisant_reference",
 ]);
 
-const server = await startThrowawayServer();
+/**
+ * GitHub ne montre le journal complet qu'aux personnes connectées. Une erreur
+ * annoncée ainsi s'affiche pour tous, en haut de la page du contrôle.
+ */
+function announce(title, text) {
+  if (!process.env.GITHUB_ACTIONS || !text) return;
+  const line = text
+    .slice(0, 3500)
+    .replaceAll("%", "%25")
+    .replaceAll("\r", "%0D")
+    .replaceAll("\n", "%0A");
+  console.log(`::error title=${title}::${line}`);
+}
+
+const server = await startThrowawayServer().catch((error) => {
+  announce("Serveur de test", error.message);
+  throw error;
+});
+let output = "";
 let code = 1;
 try {
   const before = await server.countRows();
@@ -51,7 +69,7 @@ try {
       {
         cwd: app,
         shell: true,
-        stdio: "inherit",
+        stdio: ["inherit", "pipe", "inherit"],
         env: {
           ...process.env,
           PATH: [join(homedir(), "Git", "cmd"), process.env.PATH].join(
@@ -60,8 +78,12 @@ try {
         },
       },
     );
+    tests.stdout.on("data", (text) => {
+      process.stdout.write(text);
+      output += text;
+    });
     tests.once("error", reject);
-    tests.once("exit", (status) => resolve(status ?? 1));
+    tests.once("close", (status) => resolve(status ?? 1));
   });
   // Le dernier test a supprimé tous les comptes : rien ne doit en rester.
   const after = await server.countRows();
@@ -82,6 +104,14 @@ try {
   if (failures.length) {
     console.log("\nErreurs relevées par le serveur :");
     console.log(failures.slice(0, 30).join("\n"));
+  }
+  if (code !== 0) {
+    // Du nom du test raté jusqu'au test suivant.
+    const failed = output
+      .split(/\r?\n(?=\d\d:\d\d )/)
+      .filter((part) => /\[E\]/.test(part));
+    announce("Parcours complet", failed.join("\n") || output.slice(-3000));
+    announce("Serveur", failures.slice(-15).join("\n"));
   }
 } finally {
   await server.stop();

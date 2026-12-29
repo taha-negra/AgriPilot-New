@@ -122,7 +122,9 @@ describe("Mise en ligne", () => {
       logger: false,
     });
     expect(serveInterface(app, folder)).toBe(true);
-    await app.init();
+    // Ouvert une seule fois : sinon chaque demande ouvre puis ferme le serveur,
+    // et coupe celles lancees en meme temps.
+    await app.listen(0);
     const jwt = moduleRef.get(JwtService);
     visitor = jwt.sign({ sub: 1, email: "Vitrine@exemple.test" });
     farmer = jwt.sign({ sub: 2, email: "ferme@exemple.test" });

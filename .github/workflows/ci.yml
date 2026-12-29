@@ -39,7 +39,7 @@ jobs:
         run: npm run typecheck
 
       - name: Tests unitaires
-        run: npm test
+        run: npm run test:github
 
   frontend:
     name: Interface (Flutter)

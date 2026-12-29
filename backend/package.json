@@ -12,6 +12,7 @@
     "start:prod": "node dist/main.js",
     "typecheck": "tsc --noEmit",
     "test": "jest --config jest.config.js",
+    "test:github": "jest --config jest.config.js --ci --reporters=default --reporters=github-actions",
     "test:watch": "jest --config jest.config.js --watch",
     "test:cov": "jest --config jest.config.js --coverage",
     "test:e2e": "jest --config jest.e2e.config.js --runInBand",
