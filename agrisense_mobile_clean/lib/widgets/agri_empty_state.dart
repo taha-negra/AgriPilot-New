@@ -53,7 +53,7 @@ class AgriEmptyState extends StatelessWidget {
             title,
             textAlign: TextAlign.center,
             style: AppTextStyles.headlineSmall.copyWith(
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
             ),
           ),
           if (description != null) ...[

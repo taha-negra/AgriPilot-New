@@ -30,6 +30,22 @@ void moveAgriMap(
   controller.move(center, clampAgriMapZoom(zoom));
 }
 
+/// Cadrage d'une carte de taille [size], calculé avant de la créer : elle
+/// demande ainsi tout de suite les bonnes images.
+MapCamera agriMapCameraFor(CameraFit fit, Size size) {
+  return fit.fit(
+    MapCamera(
+      crs: const Epsg3857(),
+      center: const LatLng(0, 0),
+      zoom: 15,
+      rotation: 0,
+      nonRotatedSize: size,
+      minZoom: agriMapMinZoom,
+      maxZoom: agriMapMaxZoom,
+    ),
+  );
+}
+
 class AgriMapZoomControls extends StatelessWidget {
   const AgriMapZoomControls({
     super.key,
@@ -48,9 +64,7 @@ class AgriMapZoomControls extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(10),
-      elevation: 5,
-      shadowColor: Colors.black.withValues(alpha: 0.16),
+      borderRadius: BorderRadius.circular(6),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -61,13 +75,9 @@ class AgriMapZoomControls extends StatelessWidget {
             size: buttonSize,
             iconSize: iconSize,
           ),
-          Container(
-            width: buttonSize,
-            height: 1,
-            color: const Color(0xFFE4E8E6),
-          ),
+          Container(width: buttonSize, height: 1, color: AppColors.border),
           _ZoomButton(
-            tooltip: 'Dezoomer',
+            tooltip: 'Dézoomer',
             icon: Icons.remove,
             onTap: onZoomOut,
             size: buttonSize,
@@ -103,12 +113,10 @@ class AgriMapSquareButton extends StatelessWidget {
       message: tooltip,
       child: Material(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(9),
-        elevation: 5,
-        shadowColor: Colors.black.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(6),
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(9),
+          borderRadius: BorderRadius.circular(6),
           child: SizedBox(
             width: size,
             height: size,

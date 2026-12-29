@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import '../theme/app_fonts.dart';
 
 /// Header "hero" type accueil moderne :
 /// - fond vert primary avec degrade subtil
@@ -47,8 +48,8 @@ class GreetingHeroHeader extends StatelessWidget {
           colors: [AppColors.primaryDark, AppColors.primary],
         ),
         borderRadius: const BorderRadius.only(
-          bottomLeft: Radius.circular(36),
-          bottomRight: Radius.circular(36),
+          bottomLeft: Radius.circular(8),
+          bottomRight: Radius.circular(8),
         ),
       ),
       padding: EdgeInsets.only(
@@ -81,7 +82,7 @@ class GreetingHeroHeader extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyles.headlineMedium.copyWith(
                         color: Colors.white,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w600,
                         letterSpacing: 0,
                       ),
                     ),
@@ -122,9 +123,10 @@ class GreetingHeroHeader extends StatelessWidget {
                       Text(
                         _initialOf(userName),
                         style: const TextStyle(
+                          fontFamily: AppFonts.family,
                           color: Colors.white,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 15,
                         ),
                       ),
                 ),
@@ -200,7 +202,7 @@ class HeroSearchField extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.18),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(6),
         border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
@@ -214,12 +216,17 @@ class HeroSearchField extends StatelessWidget {
               onChanged: onChanged,
               style: const TextStyle(color: Colors.white, fontSize: 14),
               cursorColor: Colors.white,
+              // Le theme general pose un fond blanc et une bordure sur les
+              // champs : ici le texte est blanc, il deviendrait illisible.
               decoration: InputDecoration(
+                filled: false,
                 border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
                 isCollapsed: true,
                 hintText: hintText,
                 hintStyle: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.6),
+                  color: Colors.white.withValues(alpha: 0.85),
                   fontSize: 14,
                 ),
                 contentPadding: const EdgeInsets.symmetric(vertical: 12),

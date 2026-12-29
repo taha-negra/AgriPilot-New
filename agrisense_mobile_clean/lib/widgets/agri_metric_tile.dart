@@ -77,7 +77,7 @@ class AgriMetricTile extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: AppColors.muted,
-                    fontSize: compact ? 10.5 : 11.5,
+                    fontSize: compact ? 12 : 12,
                     fontWeight: FontWeight.w600,
                     letterSpacing: 0,
                   ),
@@ -89,8 +89,8 @@ class AgriMetricTile extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: AppColors.text,
-                    fontSize: compact ? 14 : 16,
-                    fontWeight: FontWeight.w900,
+                    fontSize: compact ? 14 : 15,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
                 if (progress != null) ...[

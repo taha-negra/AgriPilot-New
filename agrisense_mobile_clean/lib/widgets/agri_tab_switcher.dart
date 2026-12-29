@@ -28,7 +28,7 @@ class AgriTabSwitcher extends StatelessWidget {
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(40),
+        borderRadius: BorderRadius.circular(6),
         border: Border.all(color: AppColors.border),
       ),
       child: Row(
@@ -44,7 +44,7 @@ class AgriTabSwitcher extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   decoration: BoxDecoration(
                     color: i == selectedIndex ? AppColors.primary : null,
-                    borderRadius: BorderRadius.circular(36),
+                    borderRadius: BorderRadius.circular(6),
                     boxShadow: i == selectedIndex
                         ? [
                             BoxShadow(
@@ -63,8 +63,8 @@ class AgriTabSwitcher extends StatelessWidget {
                           ? Colors.white
                           : AppColors.textSecondary,
                       fontWeight: i == selectedIndex
-                          ? FontWeight.w800
-                          : FontWeight.w600,
+                          ? FontWeight.w500
+                          : FontWeight.w500,
                       fontSize: 14,
                       letterSpacing: 0,
                     ),
@@ -102,7 +102,7 @@ class AgriTabSwitcherCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(40),
+        borderRadius: BorderRadius.circular(6),
         boxShadow: AppShadows.md,
       ),
       child: AgriTabSwitcher(

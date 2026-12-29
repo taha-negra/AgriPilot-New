@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
-import '../theme/app_shadows.dart';
 import '../theme/app_spacing.dart';
 
 class AgriCard extends StatelessWidget {
@@ -32,10 +31,8 @@ class AgriCard extends StatelessWidget {
     final decoration = BoxDecoration(
       color: backgroundColor ?? AppColors.white,
       borderRadius: BorderRadius.circular(radius),
-      border: borderColor != null
-          ? Border.all(color: borderColor!, width: 1)
-          : null,
-      boxShadow: shadows ?? AppShadows.md,
+      border: Border.all(color: borderColor ?? AppColors.border),
+      boxShadow: shadows,
     );
 
     if (onTap != null) {

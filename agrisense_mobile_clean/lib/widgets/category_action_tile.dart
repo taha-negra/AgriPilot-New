@@ -44,14 +44,7 @@ class CategoryActionTile extends StatelessWidget {
                     Color.lerp(color, Colors.black, 0.18) ?? color,
                   ],
                 ),
-                borderRadius: BorderRadius.circular(18),
-                boxShadow: [
-                  BoxShadow(
-                    color: color.withValues(alpha: 0.25),
-                    blurRadius: 10,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
+                borderRadius: BorderRadius.circular(6),
               ),
               alignment: Alignment.center,
               child: Icon(icon, color: Colors.white, size: 28),
@@ -64,8 +57,8 @@ class CategoryActionTile extends StatelessWidget {
               textAlign: TextAlign.center,
               style: const TextStyle(
                 color: AppColors.text,
-                fontWeight: FontWeight.w700,
-                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                fontSize: 13,
               ),
             ),
           ],

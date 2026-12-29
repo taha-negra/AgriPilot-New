@@ -26,17 +26,7 @@ class AgriPilotLogo extends StatelessWidget {
       width: size,
       height: size,
       padding: EdgeInsets.all(size * 0.08),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.16),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
+      decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle),
       child: logo,
     );
   }

@@ -31,7 +31,7 @@ class AgriInfoChip extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(6),
         border: onDark
             ? Border.all(color: Colors.white.withValues(alpha: 0.25))
             : Border.all(color: AppColors.border),
@@ -47,8 +47,8 @@ class AgriInfoChip extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: textColor,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
               letterSpacing: 0,
             ),
           ),

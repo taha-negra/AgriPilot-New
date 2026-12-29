@@ -5,7 +5,7 @@ import '../theme/app_colors.dart';
 /// Niveaux semantiques d'un badge de statut.
 enum AgriBadgeTone { success, info, warning, danger, neutral, primary }
 
-/// Badge pillule colorée affichant un statut court, avec icône optionnelle.
+/// Étiquette affichant un statut court, avec icône optionnelle.
 ///
 /// Exemples d'usage :
 /// ```dart
@@ -38,7 +38,7 @@ class AgriStatusBadge extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: background,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(4),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -51,8 +51,8 @@ class AgriStatusBadge extends StatelessWidget {
             label,
             style: TextStyle(
               color: foreground,
-              fontSize: compact ? 10 : 11.5,
-              fontWeight: FontWeight.w800,
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
               letterSpacing: 0,
             ),
           ),

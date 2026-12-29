@@ -2,59 +2,40 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 
-/// Affiche un dialogue de confirmation reutilisable.
+/// Demande confirmation. Renvoie `true` si la personne confirme.
 ///
-/// Retourne `true` si l'utilisateur confirme, `false` ou `null` si annulation.
-/// L'action est presentee comme destructive par defaut (bouton rouge) — passer
-/// `destructive: false` pour une confirmation neutre (bouton vert).
-///
-/// Exemple :
-/// ```dart
-/// final ok = await showConfirmDialog(
-///   context,
-///   title: 'Supprimer la parcelle',
-///   message: 'Cette action supprimera definitivement la parcelle et toutes ses operations.',
-/// );
-/// if (ok == true) { ... }
-/// ```
+/// [confirmLabel] dit ce qui va se passer (« Supprimer », « Clôturer »). Le
+/// bouton est rouge quand l'action fait perdre quelque chose ; sinon, passer
+/// `destructive: false`.
 Future<bool?> showConfirmDialog(
   BuildContext context, {
   required String title,
   required String message,
-  String confirmLabel = 'Confirmer',
+  required String confirmLabel,
   String cancelLabel = 'Annuler',
   bool destructive = true,
-  IconData? icon,
 }) {
   return showDialog<bool>(
     context: context,
-    builder: (ctx) {
-      final accent = destructive ? const Color(0xFFD64545) : AppColors.primary;
-      return AlertDialog(
-        icon: icon != null ? Icon(icon, color: accent, size: 36) : null,
-        title: Text(
-          title,
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontWeight: FontWeight.w900),
+    builder: (dialogContext) => AlertDialog(
+      title: Text(title),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Text(message),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: Text(cancelLabel),
         ),
-        content: Text(
-          message,
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 14, height: 1.4),
+        FilledButton(
+          style: destructive
+              ? FilledButton.styleFrom(backgroundColor: AppColors.error)
+              : null,
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: Text(confirmLabel),
         ),
-        actionsAlignment: MainAxisAlignment.spaceEvenly,
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(cancelLabel),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: accent),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(confirmLabel),
-          ),
-        ],
-      );
-    },
+      ],
+    ),
   );
 }

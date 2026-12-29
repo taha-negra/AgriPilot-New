@@ -27,9 +27,10 @@ class SearchField extends StatelessWidget {
         hintText: hintText,
         hintStyle: const TextStyle(
           color: AppColors.muted,
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w400,
         ),
         prefixIcon: const Icon(Icons.search, color: AppColors.muted),
+        suffixIconConstraints: const BoxConstraints(),
         suffixIcon: ValueListenableBuilder<TextEditingValue>(
           valueListenable: controller,
           builder: (context, value, child) {
@@ -46,17 +47,17 @@ class SearchField extends StatelessWidget {
         ),
         filled: true,
         fillColor: Colors.white,
-        contentPadding: const EdgeInsets.symmetric(vertical: 12),
+        contentPadding: const EdgeInsets.fromLTRB(0, 12, 12, 12),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(6),
           borderSide: const BorderSide(color: AppColors.fieldBorder),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(6),
           borderSide: const BorderSide(color: AppColors.fieldBorder),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(6),
           borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
         ),
       ),

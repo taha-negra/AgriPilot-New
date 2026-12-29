@@ -7,9 +7,9 @@ class AppDecorations {
   AppDecorations._();
 
   // ─── Radius ───
-  static const double radiusSmall = 12;
-  static const double radiusMedium = 14;
-  static const double radiusLarge = 16;
+  static const double radiusSmall = 6;
+  static const double radiusMedium = 6;
+  static const double radiusLarge = 6;
 
   // ─── Cards ───
   static BoxDecoration card({Color? color, double radius = radiusLarge}) {
@@ -72,19 +72,16 @@ class AppDecorations {
     );
   }
 
-  // ─── Gradient & elevated cards ───
+  // ─── Panneaux ───
+
+  /// Panneau de couleur unie : la première des [colors].
   static BoxDecoration gradientCard({
     List<Color> colors = AppColors.gradientPrimary,
     double radius = radiusLarge,
   }) {
     return BoxDecoration(
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: colors,
-      ),
+      color: colors.first,
       borderRadius: BorderRadius.circular(radius),
-      boxShadow: AppShadows.md,
     );
   }
 

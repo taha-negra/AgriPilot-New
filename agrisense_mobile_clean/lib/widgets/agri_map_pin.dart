@@ -22,8 +22,8 @@ class AgriMapPin extends StatelessWidget {
          '$number',
          style: TextStyle(
            color: Colors.white,
-           fontSize: size * 0.28,
-           fontWeight: FontWeight.w700,
+           fontSize: size * 11,
+           fontWeight: FontWeight.w600,
          ),
        );
 

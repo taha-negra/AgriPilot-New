@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import '../services/auth_api.dart';
+import '../theme/app_colors.dart';
 
 /// Petit indicateur (pastille colore + tooltip) qui montre si le backend est
 /// joignable. Ping toutes les `interval` secondes via `GET /api-docs`.
@@ -72,11 +73,11 @@ class _BackendStatusIndicatorState extends State<BackendStatusIndicator> {
   Color get _color {
     switch (_status) {
       case _BackendStatus.online:
-        return const Color(0xFF12A36F);
+        return AppColors.success;
       case _BackendStatus.offline:
-        return const Color(0xFFD64545);
+        return AppColors.error;
       case _BackendStatus.unknown:
-        return const Color(0xFFB3B6B5);
+        return AppColors.muted;
     }
   }
 
@@ -85,9 +86,9 @@ class _BackendStatusIndicatorState extends State<BackendStatusIndicator> {
       case _BackendStatus.online:
         return 'Serveur joignable';
       case _BackendStatus.offline:
-        return 'Serveur injoignable — verifiez que le backend est demarre';
+        return 'Serveur injoignable. Vérifiez votre connexion.';
       case _BackendStatus.unknown:
-        return 'Verification du serveur...';
+        return 'Vérification du serveur...';
     }
   }
 

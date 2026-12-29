@@ -49,7 +49,7 @@ class AgriStatTile extends StatelessWidget {
                 valueStyle ??
                 AppTextStyles.headlineMedium.copyWith(
                   color: AppColors.text,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w600,
                 ),
           ),
           const SizedBox(height: 4),

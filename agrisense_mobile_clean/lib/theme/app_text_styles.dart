@@ -1,123 +1,157 @@
 import 'package:flutter/material.dart';
 
 import 'app_colors.dart';
+import 'app_fonts.dart';
 
+/// Échelle typographique : 12, 13, 14, 15, 18, 22, 28.
+///
+/// Les chiffres ont tous la même largeur : dans une colonne de montants, les
+/// unités tombent les unes sous les autres.
 class AppTextStyles {
   AppTextStyles._();
 
-  // ─── Display ───
+  static const _digits = [FontFeature.tabularFigures()];
+
+  // ─── Titres ───
   static const displayLarge = TextStyle(
-    fontSize: 32,
-    fontWeight: FontWeight.w700,
+    fontFamily: AppFonts.family,
+    fontSize: 28,
+    fontWeight: FontWeight.w600,
     height: 1.2,
-    letterSpacing: 0,
+    letterSpacing: -0.3,
     color: AppColors.text,
+    fontFeatures: _digits,
   );
   static const displayMedium = TextStyle(
-    fontSize: 28,
-    fontWeight: FontWeight.w700,
-    height: 1.2,
-    letterSpacing: 0,
-    color: AppColors.text,
-  );
-
-  // ─── Headlines ───
-  static const headlineLarge = TextStyle(
-    fontSize: 24,
-    fontWeight: FontWeight.w700,
+    fontFamily: AppFonts.family,
+    fontSize: 22,
+    fontWeight: FontWeight.w600,
     height: 1.25,
     letterSpacing: 0,
     color: AppColors.text,
+    fontFeatures: _digits,
   );
+  static const headlineLarge = displayMedium;
+
+  /// Titre de page.
   static const headlineMedium = TextStyle(
-    fontSize: 20,
-    fontWeight: FontWeight.w600,
-    height: 1.3,
-    letterSpacing: 0,
-    color: AppColors.text,
-  );
-  static const headlineSmall = TextStyle(
+    fontFamily: AppFonts.family,
     fontSize: 18,
     fontWeight: FontWeight.w600,
     height: 1.3,
     letterSpacing: 0,
     color: AppColors.text,
+    fontFeatures: _digits,
   );
 
-  // ─── Titles ───
-  static const titleLarge = TextStyle(
-    fontSize: 16,
-    fontWeight: FontWeight.w600,
-    height: 1.4,
-    color: AppColors.text,
-  );
-  static const titleMedium = TextStyle(
+  /// Titre d'une partie de page.
+  static const headlineSmall = TextStyle(
+    fontFamily: AppFonts.family,
     fontSize: 15,
     fontWeight: FontWeight.w600,
-    height: 1.4,
+    height: 1.35,
+    letterSpacing: 0,
     color: AppColors.text,
+    fontFeatures: _digits,
+  );
+
+  // ─── Intitulés de lignes et de blocs ───
+  static const titleLarge = headlineSmall;
+  static const titleMedium = TextStyle(
+    fontFamily: AppFonts.family,
+    fontSize: 14,
+    fontWeight: FontWeight.w600,
+    height: 1.4,
+    letterSpacing: 0,
+    color: AppColors.text,
+    fontFeatures: _digits,
   );
   static const titleSmall = TextStyle(
+    fontFamily: AppFonts.family,
     fontSize: 14,
-    fontWeight: FontWeight.w600,
+    fontWeight: FontWeight.w500,
     height: 1.4,
+    letterSpacing: 0,
     color: AppColors.text,
+    fontFeatures: _digits,
   );
 
-  // ─── Body ───
+  // ─── Textes courants ───
   static const bodyLarge = TextStyle(
+    fontFamily: AppFonts.family,
     fontSize: 15,
     fontWeight: FontWeight.w400,
     height: 1.5,
+    letterSpacing: 0,
     color: AppColors.textSecondary,
+    fontFeatures: _digits,
   );
   static const bodyMedium = TextStyle(
+    fontFamily: AppFonts.family,
     fontSize: 14,
     fontWeight: FontWeight.w400,
     height: 1.5,
+    letterSpacing: 0,
     color: AppColors.textSecondary,
+    fontFeatures: _digits,
   );
   static const bodySmall = TextStyle(
+    fontFamily: AppFonts.family,
     fontSize: 13,
     fontWeight: FontWeight.w400,
-    height: 1.5,
+    height: 1.45,
+    letterSpacing: 0,
     color: AppColors.muted,
+    fontFeatures: _digits,
   );
 
-  // ─── Labels / Caption ───
+  // ─── Libellés ───
   static const labelLarge = TextStyle(
-    fontSize: 13,
+    fontFamily: AppFonts.family,
+    fontSize: 14,
     fontWeight: FontWeight.w500,
-    height: 1.4,
+    height: 1.35,
+    letterSpacing: 0,
     color: AppColors.textSecondary,
+    fontFeatures: _digits,
   );
   static const labelMedium = TextStyle(
-    fontSize: 12,
+    fontFamily: AppFonts.family,
+    fontSize: 13,
     fontWeight: FontWeight.w500,
-    height: 1.4,
+    height: 1.35,
+    letterSpacing: 0,
     color: AppColors.muted,
+    fontFeatures: _digits,
   );
   static const labelSmall = TextStyle(
-    fontSize: 11,
+    fontFamily: AppFonts.family,
+    fontSize: 12,
     fontWeight: FontWeight.w500,
-    height: 1.3,
+    height: 1.35,
+    letterSpacing: 0,
     color: AppColors.muted,
+    fontFeatures: _digits,
   );
 
-  // ─── Button ───
   static const button = TextStyle(
+    fontFamily: AppFonts.family,
     fontSize: 14,
     fontWeight: FontWeight.w600,
     height: 1.25,
     letterSpacing: 0,
   );
 
-  // ─── Overline ───
-  static const overline = TextStyle(
-    fontSize: 10,
+  static const overline = labelSmall;
+
+  /// Résultat chiffré mis en avant.
+  static const figure = TextStyle(
+    fontFamily: AppFonts.family,
+    fontSize: 22,
     fontWeight: FontWeight.w600,
-    height: 1.2,
+    height: 1.25,
     letterSpacing: 0,
-    color: AppColors.muted,
+    color: AppColors.text,
+    fontFeatures: _digits,
   );
 }
