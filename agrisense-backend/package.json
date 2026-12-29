@@ -15,6 +15,7 @@
     "test:watch": "jest --config jest.config.js --watch",
     "test:cov": "jest --config jest.config.js --coverage",
     "test:e2e": "jest --config jest.e2e.config.js --runInBand",
+    "test:a-a-z": "nest build && node test/a-a-z/lancer.mjs",
     "repair:operation-costs": "node scripts/repair-operation-cost-aggregates.js",
     "repair:operation-costs:apply": "node scripts/repair-operation-cost-aggregates.js --apply"
   },
@@ -44,6 +45,7 @@
     "@types/node": "^22.10.2",
     "@types/supertest": "^7.2.0",
     "@types/swagger-ui-express": "^4.1.8",
+    "embedded-postgres": "18.7.0-beta.19",
     "jest": "^30.4.2",
     "prettier": "^3.4.2",
     "supertest": "^7.2.2",

@@ -1,4 +1,4 @@
-name: CI AgriSense
+name: Contrôles AgriPilot
 
 on:
   push:
@@ -6,25 +6,14 @@ on:
   pull_request:
     branches: [main, master]
 
+env:
+  NODE_VERSION: "22"
+  FLUTTER_VERSION: "3.41.9"
+
 jobs:
   backend:
-    name: Backend (NestJS)
+    name: Serveur (NestJS)
     runs-on: ubuntu-latest
-
-    services:
-      postgres:
-        image: postgis/postgis:16-3.4
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: 01102003
-          POSTGRES_DB: AgriSense
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
 
     defaults:
       run:
@@ -35,47 +24,25 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: ${{ env.NODE_VERSION }}
           cache: "npm"
           cache-dependency-path: agrisense-backend/package-lock.json
 
-      - name: Install
+      - name: Installation
         run: npm ci
 
-      - name: Lint / Prettier check
+      - name: Mise en forme
         run: npx prettier --check "src/**/*.ts"
         continue-on-error: true
 
-      - name: Typecheck
+      - name: Types
         run: npm run typecheck
 
-      - name: Build
-        run: npm run build
-
-      - name: Apply migrations
-        env:
-          PGPASSWORD: 01102003
-        run: |
-          for f in migrations/*.sql; do
-            echo "--> $f"
-            psql -h localhost -U postgres -d AgriSense -v ON_ERROR_STOP=1 --quiet -f "$f"
-          done
-
-      - name: Unit tests
+      - name: Tests unitaires
         run: npm test
 
-      - name: E2E auth flow
-        env:
-          DB_HOST: localhost
-          DB_PORT: 5432
-          DB_USERNAME: postgres
-          DB_PASSWORD: 01102003
-          DB_DATABASE: AgriSense
-          PORT: 3002
-        run: npm run test:e2e
-
   frontend:
-    name: Frontend (Flutter)
+    name: Interface (Flutter)
     runs-on: ubuntu-latest
 
     defaults:
@@ -87,17 +54,48 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: "3.x"
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: "stable"
 
-      - name: Pub get
+      - name: Installation
         run: flutter pub get
 
-      - name: Analyze
+      - name: Analyse
         run: flutter analyze
 
-      - name: Widget tests
+      - name: Tests
         run: flutter test
 
-      - name: Web build (release)
-        run: flutter build web --release --dart-define=API_BASE_URL=http://localhost:3002
+      - name: Compilation web
+        run: flutter build web --release --no-web-resources-cdn --dart-define=API_BASE_URL=http://localhost:3002
+
+  # Base vide, vrai serveur et vrais services de l'application.
+  a-a-z:
+    name: Application de A à Z
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "npm"
+          cache-dependency-path: agrisense-backend/package-lock.json
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: "stable"
+
+      - name: Installation du serveur
+        working-directory: ./agrisense-backend
+        run: npm ci
+
+      - name: Installation de l'interface
+        working-directory: ./agrisense_mobile_clean
+        run: flutter pub get
+
+      - name: Parcours complet
+        working-directory: ./agrisense-backend
+        run: npm run test:a-a-z

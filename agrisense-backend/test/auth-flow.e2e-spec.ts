@@ -99,4 +99,24 @@ describe("Auth flow (e2e)", () => {
     expect(typeof res.body.access_token).toBe("string");
     expect(res.body.access_token.split(".").length).toBe(3); // JWT = 3 segments
   });
+
+  it("sans connexion, l'API refuse de donner les donnees", async () => {
+    for (const path of ["/exploitants", "/parcelles", "/ventes"]) {
+      await request(app.getHttpServer()).get(path).expect(401);
+    }
+  });
+
+  it("un compte ne voit que lui-meme", async () => {
+    const api = request.agent(app.getHttpServer());
+    const login = await api
+      .post("/exploitants/login")
+      .send({ email: testEmail, mot_de_passe: testPassword })
+      .expect(201);
+    const res = await api.get("/exploitants").expect(200);
+    expect(res.body.map((user: any) => user.id_exploitant)).toEqual([
+      login.body.id_exploitant,
+    ]);
+    const parcelles = await api.get("/parcelles").expect(200);
+    expect(parcelles.body).toEqual([]);
+  });
 });

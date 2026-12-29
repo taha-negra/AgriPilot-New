@@ -45,6 +45,8 @@ let firstPlanId = 0;
 
 describe("Demo Tour - parcours complet d'AgriSense (e2e)", () => {
   let app: INestApplication;
+  // Conserve le cookie de session entre les appels, comme un navigateur.
+  let api: ReturnType<typeof request.agent>;
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -54,6 +56,7 @@ describe("Demo Tour - parcours complet d'AgriSense (e2e)", () => {
     app.useGlobalPipes(new ValidationPipe());
     app.useGlobalFilters(new HttpExceptionFilter());
     await app.init();
+    api = request.agent(app.getHttpServer());
   });
 
   afterAll(async () => {
@@ -65,7 +68,7 @@ describe("Demo Tour - parcours complet d'AgriSense (e2e)", () => {
   // -------------------------------------------------------------------------
   describe("1. Authentification", () => {
     it("login avec le compte demo riche -> JWT + identifiants", async () => {
-      const res = await request(app.getHttpServer())
+      const res = await api
         .post("/exploitants/login")
         .send({ email: DEMO_EMAIL, mot_de_passe: DEMO_PASSWORD });
 
@@ -95,7 +98,7 @@ describe("Demo Tour - parcours complet d'AgriSense (e2e)", () => {
   describe("2. Exploitation & parcelles", () => {
     it("liste des exploitations du compte demo", async () => {
       if (!demoReady) return;
-      const res = await request(app.getHttpServer())
+      const res = await api
         .get(`/exploitations/exploitant/${exploitantId}`)
         .expect(200);
       expect(Array.isArray(res.body)).toBe(true);
@@ -106,7 +109,7 @@ describe("Demo Tour - parcours complet d'AgriSense (e2e)", () => {
 
     it("liste des parcelles de l'exploitation", async () => {
       if (!demoReady || !exploitationId) return;
-      const res = await request(app.getHttpServer())
+      const res = await api
         .get(`/parcelles/exploitation/${exploitationId}`)
         .expect(200);
       expect(Array.isArray(res.body)).toBe(true);
@@ -116,7 +119,7 @@ describe("Demo Tour - parcours complet d'AgriSense (e2e)", () => {
 
     it("calcul de superficie PostGIS pour la 1ere parcelle", async () => {
       if (!demoReady || !firstParcelId) return;
-      const res = await request(app.getHttpServer())
+      const res = await api
         .get(`/parcelles/${firstParcelId}/superficie-postgis`)
         .expect(200);
       // Le service retourne la ligne brute : { id_parcelle, nom_parcelle,
@@ -138,7 +141,7 @@ describe("Demo Tour - parcours complet d'AgriSense (e2e)", () => {
 
     it("liste des parcelle_cultures (lien parcelle <-> culture <-> itineraire)", async () => {
       if (!demoReady || !firstParcelId) return;
-      const res = await request(app.getHttpServer())
+      const res = await api
         .get(`/parcelle-cultures/parcelle/${firstParcelId}`)
         .expect(200);
       expect(Array.isArray(res.body)).toBe(true);
@@ -154,7 +157,7 @@ describe("Demo Tour - parcours complet d'AgriSense (e2e)", () => {
   describe("3. Planification & operations", () => {
     it("plans culturaux de la parcelle", async () => {
       if (!demoReady || !firstParcelId) return;
-      const res = await request(app.getHttpServer())
+      const res = await api
         .get(`/plans/parcelle/${firstParcelId}/actif`)
         .expect((r) => {
           if (![200, 404].includes(r.status)) {
@@ -168,7 +171,7 @@ describe("Demo Tour - parcours complet d'AgriSense (e2e)", () => {
 
     it("operations a faire de l'exploitation (planning du tableau de bord)", async () => {
       if (!demoReady || !exploitationId) return;
-      const res = await request(app.getHttpServer())
+      const res = await api
         .get(`/plans/exploitation/${exploitationId}/operations-a-faire`)
         .expect(200);
       expect(Array.isArray(res.body)).toBe(true);
@@ -182,7 +185,7 @@ describe("Demo Tour - parcours complet d'AgriSense (e2e)", () => {
 
     it("calendrier reel des operations realisees", async () => {
       if (!demoReady || !exploitationId) return;
-      const res = await request(app.getHttpServer())
+      const res = await api
         .get(`/operations/exploitation/${exploitationId}/calendrier-reel`)
         .expect(200);
       expect(Array.isArray(res.body)).toBe(true);
@@ -190,7 +193,7 @@ describe("Demo Tour - parcours complet d'AgriSense (e2e)", () => {
 
     it("historique des operations realisees", async () => {
       if (!demoReady || !exploitationId) return;
-      const res = await request(app.getHttpServer())
+      const res = await api
         .get(`/operations/exploitation/${exploitationId}/historique`)
         .expect(200);
       expect(Array.isArray(res.body)).toBe(true);
@@ -203,7 +206,7 @@ describe("Demo Tour - parcours complet d'AgriSense (e2e)", () => {
   describe("4. Stocks & intrants", () => {
     it("liste des stocks de l'exploitation", async () => {
       if (!demoReady || !exploitationId) return;
-      const res = await request(app.getHttpServer())
+      const res = await api
         .get(`/stocks/exploitation/${exploitationId}`)
         .expect(200);
       expect(Array.isArray(res.body)).toBe(true);
@@ -211,7 +214,7 @@ describe("Demo Tour - parcours complet d'AgriSense (e2e)", () => {
 
     it("intrants groupes (semences, fertilisants, phytos, carburant, autres)", async () => {
       if (!demoReady || !exploitationId) return;
-      const res = await request(app.getHttpServer())
+      const res = await api
         .get(`/stocks/intrants/exploitation/${exploitationId}`)
         .expect(200);
       // L'endpoint regroupe tous les intrants en un seul payload.
@@ -223,7 +226,7 @@ describe("Demo Tour - parcours complet d'AgriSense (e2e)", () => {
 
     it("references du referentiel fertilisants", async () => {
       if (!demoReady) return;
-      const res = await request(app.getHttpServer())
+      const res = await api
         .get("/stocks/fertilisants/references")
         .expect(200);
       expect(Array.isArray(res.body)).toBe(true);
@@ -237,7 +240,7 @@ describe("Demo Tour - parcours complet d'AgriSense (e2e)", () => {
   describe("5. Equipements", () => {
     it("liste des equipements de l'exploitation", async () => {
       if (!demoReady || !exploitationId) return;
-      const res = await request(app.getHttpServer())
+      const res = await api
         .get(`/equipements/exploitation/${exploitationId}`)
         .expect(200);
       expect(Array.isArray(res.body)).toBe(true);
@@ -245,7 +248,7 @@ describe("Demo Tour - parcours complet d'AgriSense (e2e)", () => {
 
     it("referentiel des materiels (lecture)", async () => {
       if (!demoReady) return;
-      const res = await request(app.getHttpServer())
+      const res = await api
         .get("/equipements/referentiel")
         .expect(200);
       expect(Array.isArray(res.body)).toBe(true);
@@ -269,7 +272,7 @@ describe("Demo Tour - parcours complet d'AgriSense (e2e)", () => {
   describe("6. Main d'oeuvre", () => {
     it("liste des employes permanents de l'exploitation", async () => {
       if (!demoReady || !exploitationId) return;
-      const res = await request(app.getHttpServer())
+      const res = await api
         .get(`/main-oeuvre/exploitation/${exploitationId}`)
         .expect(200);
       expect(Array.isArray(res.body)).toBe(true);
@@ -282,13 +285,13 @@ describe("Demo Tour - parcours complet d'AgriSense (e2e)", () => {
   describe("7. Commercial (clients, ventes)", () => {
     it("liste des clients du compte demo", async () => {
       if (!demoReady) return;
-      const res = await request(app.getHttpServer()).get("/clients").expect(200);
+      const res = await api.get("/clients").expect(200);
       expect(Array.isArray(res.body)).toBe(true);
     });
 
     it("liste des ventes", async () => {
       if (!demoReady) return;
-      const res = await request(app.getHttpServer()).get("/ventes").expect(200);
+      const res = await api.get("/ventes").expect(200);
       expect(Array.isArray(res.body)).toBe(true);
     });
   });
@@ -299,7 +302,7 @@ describe("Demo Tour - parcours complet d'AgriSense (e2e)", () => {
   describe("8. Meteo", () => {
     it("dernieres mesures meteo de l'exploitation", async () => {
       if (!demoReady || !exploitationId) return;
-      const res = await request(app.getHttpServer())
+      const res = await api
         .get(`/meteo/exploitation/${exploitationId}/latest`)
         .expect((r) => {
           // 200 normal, 404 si pas encore de releve cache : c'est tolere.
@@ -314,7 +317,7 @@ describe("Demo Tour - parcours complet d'AgriSense (e2e)", () => {
 
     it("previsions meteo journalieres de l'exploitation", async () => {
       if (!demoReady || !exploitationId) return;
-      const res = await request(app.getHttpServer())
+      const res = await api
         .get(`/meteo/exploitation/${exploitationId}/previsions`)
         .expect((r) => {
           if (![200, 404].includes(r.status)) {
@@ -336,7 +339,7 @@ describe("Demo Tour - parcours complet d'AgriSense (e2e)", () => {
   describe("9. Dashboard", () => {
     it("KPIs principaux de l'exploitation", async () => {
       if (!demoReady || !exploitationId) return;
-      const res = await request(app.getHttpServer())
+      const res = await api
         .get(`/dashboard/exploitation/${exploitationId}`)
         .expect(200);
       expect(typeof res.body).toBe("object");
@@ -344,7 +347,7 @@ describe("Demo Tour - parcours complet d'AgriSense (e2e)", () => {
 
     it("comparaison entre parcelles de l'exploitation", async () => {
       if (!demoReady || !exploitationId) return;
-      const res = await request(app.getHttpServer())
+      const res = await api
         .get(
           `/dashboard/exploitation/${exploitationId}/comparaison-parcelles`,
         )
@@ -354,14 +357,14 @@ describe("Demo Tour - parcours complet d'AgriSense (e2e)", () => {
 
     it("stocks agreges du tableau de bord", async () => {
       if (!demoReady || !exploitationId) return;
-      await request(app.getHttpServer())
+      await api
         .get(`/dashboard/stocks/exploitation/${exploitationId}`)
         .expect(200);
     });
 
     it("couts detail d'une parcelle", async () => {
       if (!demoReady || !firstParcelId) return;
-      await request(app.getHttpServer())
+      await api
         .get(`/dashboard/parcelle/${firstParcelId}/couts-detail`)
         .expect((r) => {
           if (![200, 404].includes(r.status)) {
@@ -377,14 +380,14 @@ describe("Demo Tour - parcours complet d'AgriSense (e2e)", () => {
   describe("10. Referentiels", () => {
     it("liste des cultures disponibles", async () => {
       if (!demoReady) return;
-      const res = await request(app.getHttpServer()).get("/cultures").expect(200);
+      const res = await api.get("/cultures").expect(200);
       expect(Array.isArray(res.body)).toBe(true);
       expect(res.body.length).toBeGreaterThan(0);
     });
 
     it("liste des itineraires culturaux", async () => {
       if (!demoReady) return;
-      const res = await request(app.getHttpServer())
+      const res = await api
         .get("/itineraires")
         .expect(200);
       expect(Array.isArray(res.body)).toBe(true);
@@ -392,7 +395,7 @@ describe("Demo Tour - parcours complet d'AgriSense (e2e)", () => {
 
     it("liste des fournisseurs", async () => {
       if (!demoReady) return;
-      const res = await request(app.getHttpServer())
+      const res = await api
         .get("/fournisseurs")
         .expect(200);
       expect(Array.isArray(res.body)).toBe(true);
@@ -404,7 +407,7 @@ describe("Demo Tour - parcours complet d'AgriSense (e2e)", () => {
   // -------------------------------------------------------------------------
   describe("11. Robustesse (validation des entrees)", () => {
     it("POST /exploitants avec payload invalide -> 400 standardise", async () => {
-      const res = await request(app.getHttpServer())
+      const res = await api
         .post("/exploitants")
         .send({ email: "pas-un-email", mot_de_passe: "abc" })
         .expect(400);
@@ -417,7 +420,7 @@ describe("Demo Tour - parcours complet d'AgriSense (e2e)", () => {
       // pour les ids inexistants au lieu d'un vrai 404. C'est volontaire (le
       // frontend lit le champ message). On verifie juste qu'il n'y a pas de
       // crash 500.
-      const res = await request(app.getHttpServer()).get("/parcelles/999999");
+      const res = await api.get("/parcelles/999999");
       expect([200, 404]).toContain(res.status);
       if (res.status === 200) {
         expect(res.body.message).toMatch(/introuvable/i);
