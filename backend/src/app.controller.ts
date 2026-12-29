@@ -13,4 +13,10 @@ export class AppController {
   getHealth() {
     return this.appService.getHealth();
   }
+
+  /** Demandee par l'hebergeur : l'adresse « / » y affiche l'application. */
+  @Get("health")
+  getHealthForHost() {
+    return this.appService.getHealth();
+  }
 }

@@ -111,6 +111,7 @@ describe("Regles d'acces des routes", () => {
   it("n'ouvre sans connexion que l'accueil, l'inscription et la session", () => {
     expect(namesWithMode("public")).toEqual([
       "GET /",
+      "GET /health",
       "POST /exploitants",
       "POST /exploitants/login",
       "POST /exploitants/logout",

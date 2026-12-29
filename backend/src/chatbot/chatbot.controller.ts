@@ -16,10 +16,18 @@ import {
   RequireOwned,
   SelfScoped,
 } from "../common/auth/access.decorators";
+import type { AuthenticatedRequest } from "../common/auth/jwt-auth.guard";
+import { AllowedInDemo, HiddenInDemo, IsDemo } from "../common/auth/read-only";
+import { Limited, visitorAddress } from "../common/limits/limits";
 import { CreateChatbotDto } from "./dto/create-chatbot.dto";
 import { UpdateChatbotDto } from "./dto/update-chatbot.dto";
 import { ChatbotService } from "./chatbot.service";
 
+const TOO_MANY_QUESTIONS =
+  "Vous avez posé beaucoup de questions aujourd’hui. L’assistant vous répondra de nouveau demain.";
+
+// Un compte de demonstration est partage : les questions d'un visiteur ne sont
+// pas montrees aux autres.
 @ApiTags("chatbot")
 @Controller("chatbot")
 @OwnedParams({ id: "interactionChatbot" })
@@ -28,6 +36,24 @@ export class ChatbotController {
 
   @Post()
   @RequireOwned("body", "id_exploitant")
+  @AllowedInDemo()
+  @Limited(
+    {
+      max: 15,
+      minutes: 24 * 60,
+      key: (request) =>
+        `${visitorAddress(request)} ${(request as AuthenticatedRequest).user.id}`,
+      except: "failure",
+      message: TOO_MANY_QUESTIONS,
+    },
+    {
+      max: 40,
+      minutes: 24 * 60,
+      key: visitorAddress,
+      except: "failure",
+      message: TOO_MANY_QUESTIONS,
+    },
+  )
   @ApiBody({ type: CreateChatbotDto })
   create(@Body() dto: CreateChatbotDto) {
     return this.chatbotService.create(dto);
@@ -35,13 +61,18 @@ export class ChatbotController {
 
   @Get()
   @OwnedList("exploitant", "id_exploitant")
-  findAll() {
-    return this.chatbotService.findAll();
+  findAll(@IsDemo() isDemo: boolean) {
+    return isDemo ? [] : this.chatbotService.findAll();
   }
 
   @Get("exploitant/:idExploitant/conversations")
-  findConversations(@Param("idExploitant") idExploitant: string) {
-    return this.chatbotService.findConversations(Number(idExploitant));
+  findConversations(
+    @Param("idExploitant") idExploitant: string,
+    @IsDemo() isDemo: boolean,
+  ) {
+    return isDemo
+      ? []
+      : this.chatbotService.findConversations(Number(idExploitant));
   }
 
   @Get("conversations/:conversationId")
@@ -76,11 +107,17 @@ export class ChatbotController {
   }
 
   @Get("exploitant/:idExploitant")
-  findByExploitant(@Param("idExploitant") idExploitant: string) {
-    return this.chatbotService.findByExploitant(Number(idExploitant));
+  findByExploitant(
+    @Param("idExploitant") idExploitant: string,
+    @IsDemo() isDemo: boolean,
+  ) {
+    return isDemo
+      ? []
+      : this.chatbotService.findByExploitant(Number(idExploitant));
   }
 
   @Get(":id")
+  @HiddenInDemo()
   findOne(@Param("id", ParseIntPipe) id: number) {
     return this.chatbotService.findOne(Number(id));
   }

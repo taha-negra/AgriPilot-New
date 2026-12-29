@@ -6,6 +6,7 @@ import {
   Param,
   Post,
 } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import { APP_GUARD, APP_INTERCEPTOR } from "@nestjs/core";
 import { JwtModule, JwtService } from "@nestjs/jwt";
 import { Test } from "@nestjs/testing";
@@ -117,6 +118,7 @@ describe("Protection de l'API", () => {
       providers: [
         OwnershipService,
         { provide: DataSource, useValue: fakeDataSource },
+        { provide: ConfigService, useValue: { get: () => undefined } },
         { provide: APP_GUARD, useClass: JwtAuthGuard },
         { provide: APP_GUARD, useClass: OwnershipGuard },
         { provide: APP_INTERCEPTOR, useClass: OwnedListInterceptor },
@@ -159,9 +161,10 @@ describe("Protection de l'API", () => {
     it("refuse un jeton falsifie, expire ou sans compte", async () => {
       const forged = new JwtService({ secret: "un-autre-secret" });
       await get("/parcelles/10", forged.sign({ sub: 1 })).expect(401);
-      await get("/parcelles/10", jwt.sign({ sub: 1 }, { expiresIn: -1 })).expect(
-        401,
-      );
+      await get(
+        "/parcelles/10",
+        jwt.sign({ sub: 1 }, { expiresIn: -1 }),
+      ).expect(401);
       await get("/parcelles/10", jwt.sign({ email: "a@b.c" })).expect(401);
       await get("/parcelles/10", "n-importe-quoi").expect(401);
     });
@@ -248,7 +251,11 @@ describe("Protection de l'API", () => {
 describe("collectOwnedReferences", () => {
   it("reconnait les differentes ecritures d'un meme champ", () => {
     expect(
-      collectOwnedReferences({ idParcelle: 1, parcelleId: "2", id_parcelle: 3 }),
+      collectOwnedReferences({
+        idParcelle: 1,
+        parcelleId: "2",
+        id_parcelle: 3,
+      }),
     ).toEqual([
       { resource: "parcelle", id: "1" },
       { resource: "parcelle", id: "2" },

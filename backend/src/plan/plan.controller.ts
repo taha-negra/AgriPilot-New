@@ -15,6 +15,7 @@ import {
   OwnedParams,
   RequireOwned,
 } from "../common/auth/access.decorators";
+import { AllowedInDemo } from "../common/auth/read-only";
 import { CreatePlanDto } from "./dto/create-plan.dto";
 import { GeneratePlanDto } from "./dto/generate-plan.dto";
 import { UpdatePlanDto } from "./dto/update-plan.dto";
@@ -55,6 +56,7 @@ export class PlanController {
 
   @Post("proposer-itineraire")
   @RequireOwned("body", "id_parcelle")
+  @AllowedInDemo((request) => request.body?.preview === true)
   @ApiBody({ type: GeneratePlanDto })
   proposeItinerary(@Body() dto: GeneratePlanDto) {
     return this.planService.generateTechnicalPlan(dto);
@@ -62,6 +64,7 @@ export class PlanController {
 
   @Post("date-optimale")
   @RequireOwned("body", "id_parcelle")
+  @AllowedInDemo()
   @ApiBody({ type: GeneratePlanDto })
   suggestOptimalDate(@Body() dto: GeneratePlanDto) {
     return this.planService.suggestOptimalStartDate(dto);

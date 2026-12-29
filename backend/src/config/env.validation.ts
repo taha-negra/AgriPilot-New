@@ -17,7 +17,12 @@ export const envValidationSchema = Joi.object({
   DB_HOST: Joi.string().default("localhost"),
   DB_PORT: Joi.number().port().default(5432),
   DB_USERNAME: Joi.string().default("postgres"),
-  DB_PASSWORD: Joi.string().required(),
+  // Inutile quand DATABASE_URL donne deja toute la connexion.
+  DB_PASSWORD: Joi.string().when("DATABASE_URL", {
+    is: Joi.string().min(1).required(),
+    then: Joi.optional(),
+    otherwise: Joi.required(),
+  }),
   DB_DATABASE: Joi.string().default("AgriSense"),
   DATABASE_URL: Joi.string().uri().allow("").optional(),
   DB_SSL: Joi.boolean().truthy("true").falsy("false").default(false),
@@ -30,9 +35,16 @@ export const envValidationSchema = Joi.object({
     .uri()
     .default("https://api.open-meteo.com/v1/forecast"),
 
+  // La valeur par defaut est publique : en ligne, il en faut une vraie.
   SENSOR_API_ENCRYPTION_KEY: Joi.string()
     .min(24)
-    .default("agri-pilot-dev-sensor-api-key-change-me"),
+    .when("NODE_ENV", {
+      is: "production",
+      then: Joi.required(),
+      otherwise: Joi.string().default(
+        "agri-pilot-dev-sensor-api-key-change-me",
+      ),
+    }),
   DEFAULT_SENSOR_API_TIMEOUT: Joi.number().integer().min(1000).default(10000),
   PDG_API_KEY: Joi.string().allow("").optional(),
   PDG_API_BASE_URL: Joi.string()
@@ -51,7 +63,15 @@ export const envValidationSchema = Joi.object({
     .default("http://localhost:5556"),
   OPENROUTER_APP_TITLE: Joi.string().default("AgriPilot"),
 
-  CORS_ORIGIN: Joi.string().default("*"),
+  // Sites autorises a appeler l'API. En ligne, l'interface est a la meme
+  // adresse que l'API : aucun autre site n'en a besoin.
+  CORS_ORIGIN: Joi.string().allow("").optional(),
+
+  // Comptes de demonstration en lecture seule (voir common/auth/read-only.ts).
+  READ_ONLY_ACCOUNTS: Joi.string().allow("").optional(),
+
+  // Interface compilee a servir avec l'API. Par defaut, le dossier « public ».
+  WEB_DIR: Joi.string().allow("").optional(),
 
   JWT_SECRET: Joi.string().min(32).required(),
   JWT_EXPIRATION: Joi.string().default("7d"),

@@ -8,6 +8,10 @@ import {
 import { ConfigService } from "@nestjs/config";
 import axios from "axios";
 import {
+  assertPublicHost,
+  PUBLIC_ONLY,
+} from "../common/utils/public-address";
+import {
   createCipheriv,
   createDecipheriv,
   createHash,
@@ -542,9 +546,12 @@ export class SensorApiSourceService {
     this.logger.log(
       `Sensor API request ${input.provider_name || "provider"} ${endpoint}`,
     );
+    const isOnline = this.config.get<string>("NODE_ENV") === "production";
+    if (isOnline) assertPublicHost(url.hostname);
     const response = await axios.get(url.toString(), {
       headers,
       timeout: this.defaultTimeout,
+      ...(isOnline ? PUBLIC_ONLY : {}),
     });
     return response.data;
   }
