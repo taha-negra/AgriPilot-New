@@ -125,6 +125,8 @@ flutter build web --release --dart-define=API_BASE_URL=https://ton-backend-cloud
 
 Sans `API_BASE_URL`, Flutter utilise l'hote courant, ce qui reste pratique en local avec `https://localhost:5556`.
 
+L'API exige une connexion. L'interface envoie elle-meme le jeton, y compris vers un autre domaine : ajouter l'adresse de l'interface a `CORS_ORIGIN` cote serveur. Voir "Protection de l'API" dans `README.md`.
+
 ## 8. Strategie de secours
 
 Si le backend cloud ne fonctionne pas:
