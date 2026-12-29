@@ -3,10 +3,12 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../models/farm_parcel.dart';
+import 'api_client.dart';
 import 'auth_api.dart';
+import '../utils/form_input.dart';
 
 class ParcelleApi {
-  ParcelleApi({http.Client? client}) : _client = client ?? http.Client();
+  ParcelleApi({http.Client? client}) : _client = client ?? ApiClient();
 
   final http.Client _client;
 
@@ -62,7 +64,7 @@ class ParcelleApi {
       throw ParcelleApiException(message, response.statusCode);
     }
     throw ParcelleApiException(
-      'Creation de la parcelle impossible',
+      'Création de la parcelle impossible',
       response.statusCode,
     );
   }
@@ -126,7 +128,7 @@ class ParcelleApi {
     }
 
     throw ParcelleApiException(
-      'Creation de la culture impossible',
+      'Création de la culture impossible',
       response.statusCode,
     );
   }
@@ -134,6 +136,7 @@ class ParcelleApi {
   Future<Map<String, dynamic>> linkParcelleCulture({
     required int parcelId,
     required int cultureId,
+    String? startDate,
     String? previousCrop,
     String? sameCultureTreatment,
     String? sameCultureGroupCode,
@@ -145,7 +148,7 @@ class ParcelleApi {
         'id_parcelle': parcelId,
         'id_culture': cultureId,
         'id_itineraire': null,
-        'date_debut': null,
+        'date_debut': startDate,
         'date_fin': null,
         'precedent_cultural': _blankToNull(previousCrop),
         'mode_traitement_meme_culture': _blankToNull(sameCultureTreatment),
@@ -159,11 +162,40 @@ class ParcelleApi {
       return data;
     }
 
+    final message = data['message'];
     throw ParcelleApiException(
-      'Liaison parcelle-culture impossible',
+      message is String ? message : 'La culture n’a pas pu être enregistrée.',
       response.statusCode,
     );
   }
+
+  /// Commence la campagne suivante d'une parcelle dont la dernière est
+  /// clôturée.
+  Future<void> startCampaign({
+    required int parcelId,
+    required String culture,
+    required String variety,
+    required DateTime start,
+    String? previousCrop,
+  }) async {
+    final created = await createCulture(culture: culture, variety: variety);
+    final cultureId = int.tryParse('${created['id_culture']}');
+    if (cultureId == null) {
+      throw ParcelleApiException('Culture créée sans identifiant', 500);
+    }
+    await linkParcelleCulture(
+      parcelId: parcelId,
+      cultureId: cultureId,
+      startDate: apiDate(start),
+      previousCrop: previousCrop,
+    );
+  }
+
+  /// Toutes les campagnes d'une parcelle, la plus récente d'abord.
+  Future<List<ParcelCampaign>> findCampaigns(int parcelId) async => [
+    for (final row in await findParcelleCultures(parcelId))
+      ParcelCampaign.fromJson(row),
+  ];
 
   Future<List<Map<String, dynamic>>> findParcelleCultures(int parcelId) async {
     final response = await _client.get(
@@ -241,7 +273,7 @@ class ParcelleApi {
 
     final message = data['message'];
     throw ParcelleApiException(
-      message is String ? message : 'Diagnostic de cloture impossible',
+      message is String ? message : 'Diagnostic de clôture impossible',
       response.statusCode,
     );
   }
@@ -269,7 +301,7 @@ class ParcelleApi {
 
     final message = data['message'];
     throw ParcelleApiException(
-      message is String ? message : 'Cloture de campagne impossible',
+      message is String ? message : 'Clôture de campagne impossible',
       response.statusCode,
     );
   }
@@ -293,7 +325,7 @@ class ParcelleApi {
 
     final message = data['message'];
     throw ParcelleApiException(
-      message is String ? message : 'Reouverture de campagne impossible',
+      message is String ? message : 'Réouverture de campagne impossible',
       response.statusCode,
     );
   }
@@ -314,102 +346,80 @@ class ParcelleApi {
 
     final message = data['message'];
     throw ParcelleApiException(
-      message is String ? message : 'Recalcul des resultats impossible',
+      message is String ? message : 'Recalcul des résultats impossible',
       response.statusCode,
     );
   }
 
-  Future<void> createCompleteParcelle({
+  Future<void> deleteParcelle(int parcelId) async {
+    final response = await _client.delete(
+      Uri.parse('${AuthApi.baseUrl}/parcelles/$parcelId'),
+    );
+    if (response.statusCode >= 200 && response.statusCode < 300) return;
+    final message = _decodeObject(response.body)['message'];
+    throw ParcelleApiException(
+      message is String ? message : 'Suppression de la parcelle impossible',
+      response.statusCode,
+    );
+  }
+
+  /// Enregistre la parcelle, puis sa culture, et renvoie la parcelle avec son
+  /// identifiant.
+  ///
+  /// [onCreated] est appelé dès que la parcelle existe : si la culture échoue
+  /// ensuite, un nouvel essai la complète au lieu de créer un doublon.
+  Future<FarmParcel> saveCompleteParcelle({
     required int exploitationId,
     required FarmParcel parcel,
+    void Function(FarmParcel saved)? onCreated,
   }) async {
-    if (parcel.points.length < 3) {
+    if (parcel.backendId == null && parcel.points.length < 3) {
       throw ParcelleApiException(
         'Une parcelle doit contenir au moins 3 points GPS',
         400,
       );
     }
 
-    final createdParcel = await createParcelle(
-      exploitationId: exploitationId,
-      name: parcel.name,
-      area: parcel.areaHa,
-      polygon: parcel.toGeoJson(),
-      soilType: parcel.details.soilType,
-      irrigationMethod: parcel.details.irrigationMethod,
-    );
-    final parcelId = int.tryParse('${createdParcel['id_parcelle']}');
-    if (parcelId == null) {
-      throw ParcelleApiException('Parcelle créée sans identifiant', 500);
-    }
-
-    final culture = parcel.details.culture?.trim();
-    final variety = parcel.details.variety?.trim();
-    if (culture == null ||
-        culture.isEmpty ||
-        variety == null ||
-        variety.isEmpty) {
-      return;
-    }
-
-    final createdCulture = await createCulture(
-      culture: culture,
-      variety: variety,
-    );
-    final cultureId = int.tryParse('${createdCulture['id_culture']}');
-    if (cultureId == null) {
-      throw ParcelleApiException('Culture créée sans identifiant', 500);
-    }
-
-    await linkParcelleCulture(
-      parcelId: parcelId,
-      cultureId: cultureId,
-      previousCrop: parcel.details.previousCrop,
-      sameCultureTreatment: parcel.details.sameCultureTreatment,
-      sameCultureGroupCode: parcel.details.sameCultureGroupCode,
-    );
-  }
-
-  Future<void> saveCompleteParcelle({
-    required int exploitationId,
-    required FarmParcel parcel,
-  }) async {
-    final backendId = parcel.backendId;
-    if (backendId == null) {
-      await createCompleteParcelle(
+    var saved = parcel;
+    if (parcel.backendId == null) {
+      final created = await createParcelle(
         exploitationId: exploitationId,
-        parcel: parcel,
+        name: parcel.name,
+        area: parcel.areaHa,
+        polygon: parcel.toGeoJson(),
+        soilType: parcel.details.soilType,
+        irrigationMethod: parcel.details.irrigationMethod,
       );
-      return;
+      final id = int.tryParse('${created['id_parcelle']}');
+      if (id == null) {
+        throw ParcelleApiException('Parcelle créée sans identifiant', 500);
+      }
+      saved = parcel.copyWith(id: '$id', backendId: id, isSaved: true);
+      onCreated?.call(saved);
+    } else {
+      await updateParcelle(
+        parcelId: parcel.backendId!,
+        exploitationId: exploitationId,
+        name: parcel.name,
+        area: parcel.areaHa,
+        polygon: parcel.points.length >= 3 ? parcel.toGeoJson() : null,
+        soilType: parcel.details.soilType,
+        irrigationMethod: parcel.details.irrigationMethod,
+      );
     }
 
-    await updateParcelle(
-      parcelId: backendId,
-      exploitationId: exploitationId,
-      name: parcel.name,
-      area: parcel.areaHa,
-      polygon: parcel.points.length >= 3 ? parcel.toGeoJson() : null,
-      soilType: parcel.details.soilType,
-      irrigationMethod: parcel.details.irrigationMethod,
-    );
-
-    final culture = parcel.details.culture?.trim();
-    final variety = parcel.details.variety?.trim();
-    if (culture == null ||
-        culture.isEmpty ||
-        variety == null ||
-        variety.isEmpty) {
-      return;
-    }
-
+    final culture = parcel.details.culture?.trim() ?? '';
+    final variety = parcel.details.variety?.trim() ?? '';
+    if (culture.isEmpty || variety.isEmpty) return saved;
     await _saveCurrentCulture(
-      parcelId: backendId,
+      parcelId: saved.backendId!,
       culture: culture,
       variety: variety,
       previousCrop: parcel.details.previousCrop,
       sameCultureTreatment: parcel.details.sameCultureTreatment,
       sameCultureGroupCode: parcel.details.sameCultureGroupCode,
     );
+    return saved;
   }
 
   Future<void> _saveCurrentCulture({

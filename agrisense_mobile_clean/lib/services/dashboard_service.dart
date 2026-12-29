@@ -3,10 +3,11 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../models/dashboard_summary.dart';
+import 'api_client.dart';
 import 'auth_api.dart';
 
 class DashboardService {
-  DashboardService({http.Client? client}) : _client = client ?? http.Client();
+  DashboardService({http.Client? client}) : _client = client ?? ApiClient();
 
   final http.Client _client;
 

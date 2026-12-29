@@ -7,9 +7,9 @@ import '../services/recolte_api.dart';
 import '../theme/app_colors.dart';
 import '../utils/format_helpers.dart';
 import '../widgets/agri_app_bar.dart';
+import '../widgets/agri_page_body.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/parcel_selector_bar.dart';
-import '../widgets/profile_icon_button.dart';
 
 class HarvestScreen extends StatefulWidget {
   const HarvestScreen({
@@ -32,7 +32,6 @@ class HarvestScreen extends StatefulWidget {
 class _HarvestScreenState extends State<HarvestScreen> {
   final _api = RecolteApi();
 
-  late AppUser _currentUser;
   bool _isLoading = true;
   String? _error;
   late FarmParcel _selectedParcel;
@@ -51,7 +50,6 @@ class _HarvestScreenState extends State<HarvestScreen> {
   @override
   void initState() {
     super.initState();
-    _currentUser = widget.user;
     _selectedParcel = widget.parcel;
     _loadHarvests();
   }
@@ -94,19 +92,11 @@ class _HarvestScreenState extends State<HarvestScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF7FCFA),
-      body: SafeArea(
+      backgroundColor: AppColors.background,
+      body: AgriPageBody(
         child: Column(
           children: [
-            AgriAppBar(
-              title: 'Récoltes',
-              showBack: true,
-              onBack: () => Navigator.of(context).maybePop(),
-              trailing: ProfileIconButton(
-                user: _currentUser,
-                onUserChanged: (user) => setState(() => _currentUser = user),
-              ),
-            ),
+            AgriAppBar(title: 'Récoltes'),
             Expanded(
               child: RefreshIndicator(
                 onRefresh: _loadHarvests,
@@ -166,8 +156,8 @@ class _HarvestCard extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFDDE9E3)),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: AppColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -179,7 +169,7 @@ class _HarvestCard extends StatelessWidget {
                 height: 40,
                 decoration: BoxDecoration(
                   color: AppColors.wheatLight,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(6),
                 ),
                 child: const Icon(
                   Icons.agriculture_outlined,
@@ -198,8 +188,8 @@ class _HarvestCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: AppColors.text,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w900,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     if (harvest.variety != null)
@@ -207,8 +197,8 @@ class _HarvestCard extends StatelessWidget {
                         harvest.variety!,
                         style: const TextStyle(
                           color: AppColors.muted,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w400,
                         ),
                       ),
                   ],
@@ -218,8 +208,8 @@ class _HarvestCard extends StatelessWidget {
                 formatDateFr(harvest.date),
                 style: const TextStyle(
                   color: AppColors.muted,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w400,
                 ),
               ),
             ],
@@ -246,7 +236,7 @@ class _HarvestCard extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
                 color: _statusBgColor(status),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(6),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -261,11 +251,11 @@ class _HarvestCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    '${_statusLabel(status)} · ${formatNumber(remaining, decimals: 2)} ${harvest.unit} rest.',
+                    '${_statusLabel(status)}, ${formatNumber(remaining, decimals: 2)} ${harvest.unit} rest.',
                     style: TextStyle(
                       color: _statusColor(status),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ],
@@ -343,8 +333,8 @@ class _InfoItem extends StatelessWidget {
           label,
           style: const TextStyle(
             color: AppColors.muted,
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
+            fontSize: 12,
+            fontWeight: FontWeight.w400,
           ),
         ),
         const SizedBox(height: 3),
@@ -353,7 +343,7 @@ class _InfoItem extends StatelessWidget {
           style: const TextStyle(
             color: AppColors.primaryDark,
             fontSize: 14,
-            fontWeight: FontWeight.w900,
+            fontWeight: FontWeight.w600,
           ),
         ),
       ],
@@ -378,8 +368,8 @@ class _Tag extends StatelessWidget {
         text,
         style: const TextStyle(
           color: AppColors.primaryDark,
-          fontSize: 11,
-          fontWeight: FontWeight.w800,
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
         ),
       ),
     );
@@ -395,14 +385,14 @@ class _EmptyHarvestsCard extends StatelessWidget {
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFDDE9E3)),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: AppColors.border),
       ),
       child: const EmptyState(
         icon: Icons.agriculture_outlined,
         title: "Aucune récolte enregistrée pour cette parcelle.",
         subtitle:
-            "Enregistrez une opération de type 'Recolte' pour créer automatiquement une récolte et un lot.",
+            "Enregistrez une opération de type 'Récolte' pour créer automatiquement une récolte et un lot.",
       ),
     );
   }
@@ -419,22 +409,22 @@ class _HarvestMessageCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF7E8),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE4B45E)),
+        color: AppColors.warningLight,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: AppColors.warningBorder),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.warning_amber_rounded, color: Color(0xFF9B6500)),
+          const Icon(Icons.warning_amber_rounded, color: AppColors.warning),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               message,
               style: const TextStyle(
-                color: Color(0xFF6D4700),
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
+                color: AppColors.warning,
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
                 height: 1.3,
               ),
             ),

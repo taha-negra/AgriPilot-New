@@ -2,10 +2,11 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'api_client.dart';
 import 'auth_api.dart';
 
 class PdgSensorsApi {
-  PdgSensorsApi({http.Client? client}) : _client = client ?? http.Client();
+  PdgSensorsApi({http.Client? client}) : _client = client ?? ApiClient();
 
   final http.Client _client;
 
@@ -90,7 +91,7 @@ class PdgSensorsApi {
     final message = data['message'];
     if (message is String && message.trim().isNotEmpty) return message;
     if (message is List && message.isNotEmpty) return message.join(', ');
-    return 'Donnees capteurs indisponibles.';
+    return 'Données capteurs indisponibles.';
   }
 }
 
@@ -121,7 +122,7 @@ class PdgSensor {
     return PdgSensor(
       id: _asInt(json['id']) ?? 0,
       name: _asString(json['name'], fallback: 'Capteur'),
-      type: _asString(json['type'], fallback: 'Type non renseigne'),
+      type: _asString(json['type'], fallback: 'Type non renseigné'),
       category: _asString(json['category'], fallback: 'other'),
       farmName: _asString(json['farm_name'], fallback: 'ENA Meknes'),
       readingsCount: _asInt(json['readings_count']) ?? 0,

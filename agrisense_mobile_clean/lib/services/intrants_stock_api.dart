@@ -2,7 +2,10 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'api_client.dart';
 import 'auth_api.dart';
+
+import '../utils/format_helpers.dart';
 
 enum StockCategory {
   fertilizer('fertilisant', 'Fertilisants'),
@@ -26,7 +29,7 @@ enum StockCategory {
 }
 
 class IntrantsStockApi {
-  IntrantsStockApi({http.Client? client}) : _client = client ?? http.Client();
+  IntrantsStockApi({http.Client? client}) : _client = client ?? ApiClient();
 
   final http.Client _client;
 
@@ -314,7 +317,8 @@ class IntrantStockItem {
   final DateTime? nextExpirationDate;
 
   StockCategory get category => StockCategory.fromApi(typeIntrant);
-  String get unitLabel => unit.trim().isEmpty ? 'unite' : unit;
+  String get unitLabel =>
+      unit.trim().isEmpty || unit == 'unite' ? 'unité' : unit;
 
   factory IntrantStockItem.fromJson(Map<String, dynamic> json) {
     return IntrantStockItem(
@@ -493,10 +497,7 @@ String formatStockDate(DateTime date) {
   return '$day/$month/${date.year}';
 }
 
-String formatStockNumber(double value) {
-  if (value == value.roundToDouble()) return value.toStringAsFixed(0);
-  return value.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '');
-}
+String formatStockNumber(double value) => formatQuantity(value);
 
 int _intValue(dynamic value, [int fallback = 0]) {
   return int.tryParse('${value ?? ''}') ?? fallback;

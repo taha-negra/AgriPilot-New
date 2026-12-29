@@ -7,9 +7,9 @@ import '../services/recolte_api.dart';
 import '../theme/app_colors.dart';
 import '../utils/format_helpers.dart';
 import '../widgets/agri_app_bar.dart';
+import '../widgets/agri_page_body.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/parcel_selector_bar.dart';
-import '../widgets/profile_icon_button.dart';
 
 class HarvestStockScreen extends StatefulWidget {
   const HarvestStockScreen({
@@ -32,7 +32,6 @@ class HarvestStockScreen extends StatefulWidget {
 class _HarvestStockScreenState extends State<HarvestStockScreen> {
   final _api = RecolteApi();
 
-  late AppUser _currentUser;
   bool _isLoading = true;
   String? _error;
   late FarmParcel _selectedParcel;
@@ -52,7 +51,6 @@ class _HarvestStockScreenState extends State<HarvestStockScreen> {
   @override
   void initState() {
     super.initState();
-    _currentUser = widget.user;
     _selectedParcel = widget.parcel;
     _loadLots();
   }
@@ -109,19 +107,11 @@ class _HarvestStockScreenState extends State<HarvestStockScreen> {
   Widget build(BuildContext context) {
     final filtered = _filteredLots;
     return Scaffold(
-      backgroundColor: const Color(0xFFF7FCFA),
-      body: SafeArea(
+      backgroundColor: AppColors.background,
+      body: AgriPageBody(
         child: Column(
           children: [
-            AgriAppBar(
-              title: 'Stock de récolte',
-              showBack: true,
-              onBack: () => Navigator.of(context).maybePop(),
-              trailing: ProfileIconButton(
-                user: _currentUser,
-                onUserChanged: (user) => setState(() => _currentUser = user),
-              ),
-            ),
+            AgriAppBar(title: 'Stock de récolte'),
             Expanded(
               child: RefreshIndicator(
                 onRefresh: _loadLots,
@@ -200,8 +190,8 @@ class _StockSummaryCard extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFDDE9E3)),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: AppColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -211,7 +201,7 @@ class _StockSummaryCard extends StatelessWidget {
             style: const TextStyle(
               color: AppColors.text,
               fontSize: 14,
-              fontWeight: FontWeight.w900,
+              fontWeight: FontWeight.w600,
             ),
           ),
           const SizedBox(height: 10),
@@ -265,8 +255,8 @@ class _SummaryItem extends StatelessWidget {
           label,
           style: const TextStyle(
             color: AppColors.muted,
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
+            fontSize: 12,
+            fontWeight: FontWeight.w400,
           ),
         ),
         const SizedBox(height: 4),
@@ -276,8 +266,8 @@ class _SummaryItem extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(
             color: AppColors.primaryDark,
-            fontSize: 13,
-            fontWeight: FontWeight.w900,
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
           ),
         ),
       ],
@@ -317,11 +307,11 @@ class _StatusFilterBar extends StatelessWidget {
                   color: selected == value
                       ? AppColors.primaryDark
                       : AppColors.textSecondary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
                 ),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(6),
                   side: BorderSide(
                     color: selected == value
                         ? AppColors.primary
@@ -353,8 +343,8 @@ class _LotCard extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFDDE9E3)),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: AppColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -366,7 +356,7 @@ class _LotCard extends StatelessWidget {
                 height: 40,
                 decoration: BoxDecoration(
                   color: AppColors.earthLight,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(6),
                 ),
                 child: const Icon(
                   Icons.inventory_2_outlined,
@@ -384,15 +374,15 @@ class _LotCard extends StatelessWidget {
                       style: const TextStyle(
                         color: AppColors.text,
                         fontSize: 15,
-                        fontWeight: FontWeight.w900,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     Text(
                       lot.culture,
                       style: const TextStyle(
                         color: AppColors.muted,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                     if (lot.parcelName != null)
@@ -402,8 +392,8 @@ class _LotCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: AppColors.muted,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w400,
                         ),
                       ),
                   ],
@@ -416,14 +406,14 @@ class _LotCard extends StatelessWidget {
                 ),
                 decoration: BoxDecoration(
                   color: lot.statusColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
                   lot.statusLabel,
                   style: TextStyle(
                     color: lot.statusColor,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w900,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
@@ -501,8 +491,8 @@ class _InfoItem extends StatelessWidget {
           label,
           style: const TextStyle(
             color: AppColors.muted,
-            fontSize: 10,
-            fontWeight: FontWeight.w700,
+            fontSize: 12,
+            fontWeight: FontWeight.w400,
           ),
         ),
         const SizedBox(height: 2),
@@ -510,8 +500,8 @@ class _InfoItem extends StatelessWidget {
           value,
           style: const TextStyle(
             color: AppColors.primaryDark,
-            fontSize: 13,
-            fontWeight: FontWeight.w900,
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
           ),
         ),
       ],
@@ -543,8 +533,8 @@ class _Tag extends StatelessWidget {
             text,
             style: const TextStyle(
               color: AppColors.textSecondary,
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
+              fontSize: 12,
+              fontWeight: FontWeight.w400,
             ),
           ),
         ],
@@ -562,14 +552,14 @@ class _EmptyStockCard extends StatelessWidget {
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFDDE9E3)),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: AppColors.border),
       ),
       child: const EmptyState(
         icon: Icons.inventory_2_outlined,
         title: "Aucun lot de récolte en stock.",
         subtitle:
-            "Enregistrez une opération de type 'Recolte' pour créer automatiquement un lot.",
+            "Enregistrez une opération de type 'Récolte' pour créer automatiquement un lot.",
       ),
     );
   }
@@ -586,22 +576,22 @@ class _StockMessageCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF7E8),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE4B45E)),
+        color: AppColors.warningLight,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: AppColors.warningBorder),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.warning_amber_rounded, color: Color(0xFF9B6500)),
+          const Icon(Icons.warning_amber_rounded, color: AppColors.warning),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               message,
               style: const TextStyle(
-                color: Color(0xFF6D4700),
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
+                color: AppColors.warning,
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
                 height: 1.3,
               ),
             ),

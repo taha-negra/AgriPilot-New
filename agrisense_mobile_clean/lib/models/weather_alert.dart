@@ -1,3 +1,5 @@
+import '../utils/french_text.dart';
+
 class WeatherAlert {
   const WeatherAlert({
     required this.id,
@@ -34,7 +36,7 @@ class WeatherAlert {
       type: _text(json['type'], fallback: 'meteo'),
       severity: _text(json['severite'] ?? json['severity'], fallback: 'info'),
       title: _text(json['titre'] ?? json['title'], fallback: 'Alerte météo'),
-      description: _text(json['description'], fallback: ''),
+      description: withFrenchNumbers(_text(json['description'], fallback: '')),
       agriculturalAdvice: _text(
         json['conseil_agricole'] ?? json['agricultural_advice'],
         fallback: '',

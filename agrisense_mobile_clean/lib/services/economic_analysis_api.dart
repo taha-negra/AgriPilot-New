@@ -2,11 +2,11 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'api_client.dart';
 import 'auth_api.dart';
 
 class EconomicAnalysisApi {
-  EconomicAnalysisApi({http.Client? client})
-    : _client = client ?? http.Client();
+  EconomicAnalysisApi({http.Client? client}) : _client = client ?? ApiClient();
 
   final http.Client _client;
 

@@ -2,10 +2,11 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'api_client.dart';
 import 'auth_api.dart';
 
 class EquipementApi {
-  EquipementApi({http.Client? client}) : _client = client ?? http.Client();
+  EquipementApi({http.Client? client}) : _client = client ?? ApiClient();
 
   final http.Client _client;
 
@@ -223,6 +224,10 @@ class EquipmentItem {
     required this.reconditioningCost,
     required this.currentState,
     required this.categories,
+    this.brand,
+    this.model,
+    this.power,
+    this.remark,
   });
 
   final int id;
@@ -235,6 +240,15 @@ class EquipmentItem {
   final bool motorized;
   final bool consumesFuel;
   final String? fuelType;
+
+  /// Carburant tel qu'on le lit : la base garde « diesel ».
+  String? get fuelLabel => switch (fuelType?.toLowerCase()) {
+    null => null,
+    'diesel' || 'gasoil' => 'Gasoil',
+    'essence' => 'Essence',
+    'autre' => 'Autre',
+    _ => fuelType,
+  };
   final double purchasePrice;
   final double annualMaintenance;
   final double lifeYears;
@@ -253,6 +267,12 @@ class EquipmentItem {
   final double reconditioningCost;
   final String currentState;
   final List<String> categories;
+  final String? brand;
+  final String? model;
+
+  /// Puissance en chevaux.
+  final double? power;
+  final String? remark;
 
   factory EquipmentItem.fromJson(Map<String, dynamic> json) {
     final categoriesText = '${json['categories_operations_compatibles'] ?? ''}';
@@ -299,6 +319,10 @@ class EquipmentItem {
       reconditioningCost:
           _doubleValue(json['cout_remise_etat_initiale_mad']) ?? 0,
       currentState: _cleanText(json['etat_actuel'] ?? json['etat'], 'bon'),
+      brand: _blankToNull(json['marque']),
+      model: _blankToNull(json['modele']),
+      power: _doubleValue(json['puissance_ch']),
+      remark: _blankToNull(json['remarque']),
       categories: categoriesText
           .split('|')
           .map((item) => item.trim())

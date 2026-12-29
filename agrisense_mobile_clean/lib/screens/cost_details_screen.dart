@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_text_styles.dart';
+import '../widgets/cost_parts_bar.dart';
+import '../widgets/agri_panel.dart';
 import '../models/app_user.dart';
 import '../models/farm_parcel.dart';
 import '../services/exploitation_api.dart';
@@ -9,8 +12,18 @@ import '../utils/format_helpers.dart';
 import '../widgets/agri_app_bar.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/parcel_selector_bar.dart';
-import '../widgets/profile_icon_button.dart';
 import 'cost_distribution_screen.dart';
+import '../widgets/agri_page_body.dart';
+import '../theme/app_spacing.dart';
+import '../widgets/agri_choice_button.dart';
+import '../widgets/agri_data_table.dart';
+import '../widgets/agri_error_state.dart';
+import '../widgets/agri_sheet.dart';
+import '../widgets/agri_skeleton.dart';
+import '../widgets/parcel_plan/parcel_thumbnail.dart';
+import '../widgets/live_server_data.dart';
+import '../widgets/agri_fade.dart';
+import '../widgets/campaign_years.dart';
 
 enum _SortOption {
   dateDesc('Date la plus récente'),
@@ -41,15 +54,33 @@ class CostDetailsScreen extends StatefulWidget {
   State<CostDetailsScreen> createState() => _CostDetailsScreenState();
 }
 
-class _CostDetailsScreenState extends State<CostDetailsScreen> {
+class _CostDetailsScreenState extends State<CostDetailsScreen>
+    with LiveServerData {
   final _api = OperationApi();
 
-  late AppUser _currentUser;
   bool _isLoading = true;
   String? _error;
   late FarmParcel _selectedParcel;
   List<OperationCost> _operations = const [];
   _SortOption _sortOption = _SortOption.dateDesc;
+
+  /// Campagne choisie. Sans choix, la plus récente.
+  int? _year;
+
+  List<int> get _years =>
+      campaignYears(_operations.map((operation) => operation.date));
+
+  /// Opérations de la campagne affichée.
+  List<OperationCost> _shownIn(List<int> years) {
+    final year = _yearAmong(years);
+    return [
+      for (final operation in _operations)
+        if (year == null || campaignYearOf(operation.date) == year) operation,
+    ];
+  }
+
+  int? _yearAmong(List<int> years) =>
+      years.contains(_year) ? _year : years.firstOrNull;
 
   List<FarmParcel> get _availableParcels {
     final parcels = [...widget.availableParcels];
@@ -61,8 +92,8 @@ class _CostDetailsScreenState extends State<CostDetailsScreen> {
 
   int? get _parcelId => _selectedParcel.backendId;
 
-  List<OperationCost> get _sortedOperations {
-    final list = [..._operations];
+  List<OperationCost> _sorted(List<OperationCost> operations) {
+    final list = [...operations];
     switch (_sortOption) {
       case _SortOption.dateDesc:
         list.sort((a, b) => b.date.compareTo(a.date));
@@ -81,9 +112,14 @@ class _CostDetailsScreenState extends State<CostDetailsScreen> {
   }
 
   @override
+  List<String> get serverData => const ['/operations/parcelle/'];
+
+  @override
+  Future<void> reloadQuietly() => _loadOperations();
+
+  @override
   void initState() {
     super.initState();
-    _currentUser = widget.user;
     _selectedParcel = widget.parcel;
     _loadOperations();
   }
@@ -98,12 +134,13 @@ class _CostDetailsScreenState extends State<CostDetailsScreen> {
       return;
     }
     setState(() {
-      _isLoading = true;
+      _isLoading = _operations.isEmpty;
       _error = null;
     });
     try {
       final rows = await _api.findByParcelle(parcelId, origine: 'realisation');
-      if (!mounted) return;
+      // Une autre parcelle a pu être choisie pendant la lecture.
+      if (!mounted || parcelId != _parcelId) return;
       setState(() {
         _operations = rows.map(OperationCost.fromJson).toList();
         _isLoading = false;
@@ -124,76 +161,144 @@ class _CostDetailsScreenState extends State<CostDetailsScreen> {
   }
 
   void _showOperationDetail(OperationCost operation) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (_) => _CostDetailSheet(operation: operation),
+    final parts = _partsOf([operation]);
+    showAgriSheet<void>(
+      context,
+      builder: (_) => AgriSheet(
+        leading: ParcelThumbnail(parcelName: operation.parcelName, size: 40),
+        title: operation.name,
+        subtitle: [
+          ?operation.parcelName,
+          formatDateFr(operation.date),
+        ].join(', '),
+        children: [
+          AgriPanel(
+            children: [
+              for (final part in parts)
+                if (part.amount > 0)
+                  AgriValueRow(part.label, formatMoney(part.amount)),
+              AgriValueRow(
+                'Total',
+                formatMoney(operation.totalCost),
+                strong: true,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openCharts() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => CostDistributionScreen(
+          operations: _shownIn(_years),
+          parcel: _selectedParcel,
+        ),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final years = _years;
+    final shown = _shownIn(years);
     return Scaffold(
       backgroundColor: AppColors.scaffoldBackground,
-      body: SafeArea(
+      body: AgriPageBody(
         child: Column(
           children: [
             AgriAppBar(
-              title: 'Détails des coûts',
-              showBack: true,
-              onBack: () => Navigator.of(context).maybePop(),
-              trailing: ProfileIconButton(
-                user: _currentUser,
-                onUserChanged: (user) => setState(() => _currentUser = user),
-              ),
+              title: 'Coûts',
+              primaryAction: _operations.isEmpty
+                  ? null
+                  : AgriPageAction(
+                      label: 'Voir les graphiques',
+                      icon: Icons.bar_chart_rounded,
+                      onPressed: _openCharts,
+                    ),
             ),
             Expanded(
-              child: RefreshIndicator(
+              child: AgriRefresh(
                 onRefresh: _loadOperations,
-                color: AppColors.primary,
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final isWide = constraints.maxWidth >= 640;
-                    return ListView(
-                      padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+                child: ListView(
+                  padding: AppSpacing.page,
+                  children: [
+                    ParcelSelectorBar(
+                      parcels: _availableParcels,
+                      selectedParcel: _selectedParcel,
+                      label: 'Coûts par parcelle',
+                      onSelected: (parcel) {
+                        setState(() {
+                          _selectedParcel = parcel;
+                          _operations = const [];
+                        });
+                        _loadOperations();
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                    AgriFade.list(
+                      step: _isLoading,
                       children: [
-                        ParcelSelectorBar(
-                          parcels: _availableParcels,
-                          selectedParcel: _selectedParcel,
-                          label: 'Coûts par parcelle',
-                          onSelected: (parcel) {
-                            setState(() => _selectedParcel = parcel);
-                            _loadOperations();
-                          },
-                        ),
-                        const SizedBox(height: 12),
                         if (_isLoading)
-                          const Center(
-                            child: Padding(
-                              padding: EdgeInsets.all(30),
-                              child: CircularProgressIndicator(),
-                            ),
-                          )
+                          const AgriListSkeleton(rows: 6)
                         else if (_error != null)
-                          _CostMessageCard(message: _error!)
+                          AgriErrorState(
+                            message: _error!,
+                            onRetry: _loadOperations,
+                          )
                         else if (_operations.isEmpty)
-                          const _EmptyCostsCard()
+                          const EmptyState(
+                            icon: Icons.receipt_long_outlined,
+                            title: 'Aucun coût pour cette parcelle',
+                            subtitle:
+                                'Enregistrez une opération réalisée : ses coûts apparaîtront ici.',
+                          )
                         else ...[
-                          _CostSummaryCard(operations: _operations),
-                          const SizedBox(height: 12),
-                          _buildVisualisationButton(),
-                          const SizedBox(height: 12),
-                          _buildSortDropdown(),
-                          const SizedBox(height: 12),
-                          if (isWide)
-                            _buildTableView(_sortedOperations)
-                          else
-                            _buildCardView(_sortedOperations),
+                          if (years.length > 1) ...[
+                            CampaignYearChips(
+                              years: years,
+                              selected: _yearAmong(years)!,
+                              onSelect: (year) => setState(() => _year = year),
+                            ),
+                            const SizedBox(height: 16),
+                          ],
+                          AgriFade.list(
+                            step: -(_yearAmong(years) ?? 0),
+                            slides: true,
+                            children: [
+                              _CostSummaryCard(operations: shown),
+                              const SizedBox(height: 20),
+                              Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 12,
+                                runSpacing: 8,
+                                children: [
+                                  const Text(
+                                    'Opérations',
+                                    style: AppTextStyles.headlineSmall,
+                                  ),
+                                  AgriChoiceButton<_SortOption>(
+                                    tooltip: 'Trier les opérations',
+                                    icon: Icons.sort,
+                                    value: _sortOption,
+                                    values: _SortOption.values,
+                                    labelOf: (option) => option.label,
+                                    onChanged: (option) =>
+                                        setState(() => _sortOption = option),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              _buildTable(_sorted(shown)),
+                            ],
+                          ),
                         ],
                       ],
-                    );
-                  },
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -203,201 +308,63 @@ class _CostDetailsScreenState extends State<CostDetailsScreen> {
     );
   }
 
-  Widget _buildVisualisationButton() {
-    return SizedBox(
-      width: double.infinity,
-      child: ElevatedButton.icon(
-        onPressed: _operations.isEmpty
-            ? null
-            : () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => CostDistributionScreen(
-                      user: _currentUser,
-                      operations: _operations,
-                      parcel: _selectedParcel,
-                    ),
-                  ),
-                );
-              },
-        icon: const Icon(Icons.analytics_outlined, size: 19),
-        label: const Text('Analyser la répartition des coûts'),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primary,
-          foregroundColor: AppColors.white,
-          disabledBackgroundColor: const Color(0xFFD4E5DC),
-          disabledForegroundColor: const Color(0xFF8BA898),
-          elevation: 0,
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
-          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
-        ),
-      ),
-    );
-  }
+  Widget _buildTable(List<OperationCost> operations) {
+    AgriTableColumn<OperationCost> amount(
+      String label,
+      double Function(OperationCost operation) value, {
+      bool strong = false,
+    }) {
+      return AgriTableColumn(
+        label: label,
+        numeric: true,
+        cell: (operation) {
+          final cost = value(operation);
+          return AgriTextCell(
+            cost == 0 ? '—' : formatNumber(cost, decimals: 0),
+            strong: strong,
+            color: cost == 0 ? AppColors.muted : null,
+          );
+        },
+      );
+    }
 
-  Widget _buildSortDropdown() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<_SortOption>(
-          value: _sortOption,
-          isExpanded: true,
-          icon: const Icon(Icons.sort, color: AppColors.primary, size: 20),
-          style: const TextStyle(
-            color: AppColors.text,
-            fontSize: 13,
-            fontWeight: FontWeight.w800,
+    return AgriDataTable<OperationCost>(
+      rows: operations,
+      onOpen: _showOperationDetail,
+      columns: [
+        AgriTableColumn(
+          label: 'Opération, montants en $moneySymbol',
+          flex: 4,
+          cell: (operation) => AgriNameCell(
+            operation.name,
+            detail: formatDateFr(operation.date),
           ),
-          dropdownColor: AppColors.white,
-          borderRadius: BorderRadius.circular(12),
-          items: _SortOption.values.map((option) {
-            return DropdownMenuItem<_SortOption>(
-              value: option,
-              child: Text(option.label),
-            );
-          }).toList(),
-          onChanged: (value) {
-            if (value != null) setState(() => _sortOption = value);
-          },
         ),
-      ),
-    );
-  }
-
-  Widget _buildTableView(List<OperationCost> operations) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(14),
-        child: DataTable(
-          headingRowColor: WidgetStateProperty.all(const Color(0xFFEAF7F1)),
-          dataRowMinHeight: 48,
-          dataRowMaxHeight: 56,
-          horizontalMargin: 16,
-          columnSpacing: 16,
-          border: const TableBorder(
-            horizontalInside: BorderSide(color: Color(0xFFE8EDE9)),
-          ),
-          columns: const [
-            DataColumn(label: Text('Date', style: _headerStyle)),
-            DataColumn(label: Text('Opération', style: _headerStyle)),
-            DataColumn(label: Text('Parcelle', style: _headerStyle)),
-            DataColumn(
-              label: Text('M.-O.', style: _headerStyle),
-              numeric: true,
-            ),
-            DataColumn(
-              label: Text('Équip.', style: _headerStyle),
-              numeric: true,
-            ),
-            DataColumn(
-              label: Text('Carb.', style: _headerStyle),
-              numeric: true,
-            ),
-            DataColumn(
-              label: Text('Intrants', style: _headerStyle),
-              numeric: true,
-            ),
-            DataColumn(
-              label: Text('Total', style: _headerStyle),
-              numeric: true,
-            ),
-            DataColumn(label: Text('Action', style: _headerStyle)),
-          ],
-          rows: operations.map((op) {
-            return DataRow(
-              cells: [
-                DataCell(Text(formatDateFr(op.date), style: _cellStyle)),
-                DataCell(
-                  Text(
-                    op.name,
-                    style: _cellStyle,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                DataCell(
-                  Text(
-                    op.parcelName ?? '-',
-                    style: _cellStyle,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                DataCell(
-                  Text(formatCurrencyMad(op.laborCost), style: _cellStyle),
-                ),
-                DataCell(
-                  Text(formatCurrencyMad(op.equipmentCost), style: _cellStyle),
-                ),
-                DataCell(
-                  Text(formatCurrencyMad(op.fuelCost), style: _cellStyle),
-                ),
-                DataCell(
-                  Text(formatCurrencyMad(op.intrantCost), style: _cellStyle),
-                ),
-                DataCell(
-                  Text(formatCurrencyMad(op.totalCost), style: _totalCellStyle),
-                ),
-                DataCell(
-                  IconButton(
-                    onPressed: () => _showOperationDetail(op),
-                    icon: const Icon(
-                      Icons.visibility_outlined,
-                      color: AppColors.primary,
-                      size: 20,
-                    ),
-                    tooltip: 'Voir détail',
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                  ),
-                ),
-              ],
-            );
-          }).toList(),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCardView(List<OperationCost> operations) {
-    return Column(
-      children: [
-        for (final operation in operations) ...[
-          _CostCard(
-            operation: operation,
-            onTap: () => _showOperationDetail(operation),
-          ),
-          const SizedBox(height: 10),
-        ],
+        amount('Main-d’œuvre', (operation) => operation.laborCost),
+        amount('Équipement', (operation) => operation.equipmentCost),
+        amount('Carburant', (operation) => operation.fuelCost),
+        amount('Intrants', (operation) => operation.intrantCost),
+        amount('Total', (operation) => operation.totalCost, strong: true),
       ],
+      trailingWidth: 32,
+      trailing: (_) => const AgriRowChevron(),
+      compact: (operation) => _CostRow(
+        operation: operation,
+        onTap: () => _showOperationDetail(operation),
+      ),
     );
   }
+}
 
-  static const _headerStyle = TextStyle(
-    color: AppColors.primaryDark,
-    fontSize: 12,
-    fontWeight: FontWeight.w900,
-  );
-  static const _cellStyle = TextStyle(
-    color: AppColors.text,
-    fontSize: 12,
-    fontWeight: FontWeight.w700,
-  );
-  static const _totalCellStyle = TextStyle(
-    color: AppColors.primaryDark,
-    fontSize: 12,
-    fontWeight: FontWeight.w900,
+List<CostPart> _partsOf(Iterable<OperationCost> operations) {
+  double sum(double Function(OperationCost) amount) =>
+      operations.fold(0, (total, operation) => total + amount(operation));
+  return CostPart.of(
+    inputs: sum((operation) => operation.intrantCost),
+    fuel: sum((operation) => operation.fuelCost),
+    equipment: sum((operation) => operation.equipmentCost),
+    labor: sum((operation) => operation.laborCost),
+    other: sum((operation) => operation.otherCost),
   );
 }
 
@@ -408,539 +375,88 @@ class _CostSummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Synthèse',
-            style: TextStyle(
-              color: AppColors.text,
-              fontSize: 14,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+    final parts = _partsOf(operations);
+    final total = operations.fold<double>(
+      0,
+      (sum, operation) => sum + operation.totalCost,
+    );
+    final count = operations.length;
+    return AgriPanel(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _CostPill(
-                label: 'M.-O.',
-                value: operations.fold(0.0, (s, o) => s + o.laborCost),
-                color: const Color(0xFF4B8F5A),
+              Text(
+                'Coût de $count opération${count > 1 ? 's' : ''}',
+                style: AppTextStyles.titleMedium,
               ),
-              _CostPill(
-                label: 'Équip.',
-                value: operations.fold(0.0, (s, o) => s + o.equipmentCost),
-                color: const Color(0xFF5B7EA4),
+              const SizedBox(height: 4),
+              Text(
+                formatMoney(total, decimals: 0),
+                style: AppTextStyles.figure.copyWith(fontSize: 28),
               ),
-              _CostPill(
-                label: 'Carb.',
-                value: operations.fold(0.0, (s, o) => s + o.fuelCost),
-                color: const Color(0xFFE85D04),
-              ),
-              _CostPill(
-                label: 'Intrants',
-                value: operations.fold(0.0, (s, o) => s + o.intrantCost),
-                color: const Color(0xFFB07016),
-              ),
-              _CostPill(
-                label: 'Autres',
-                value: operations.fold(0.0, (s, o) => s + o.otherCost),
-                color: AppColors.muted,
-              ),
+              const SizedBox(height: 14),
+              CostPartsBar(parts: parts),
+              const SizedBox(height: 5),
+              CostPartsLegend(parts: parts),
             ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
 
-class _CostPill extends StatelessWidget {
-  const _CostPill({
-    required this.label,
-    required this.value,
-    required this.color,
-  });
-
-  final String label;
-  final double value;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.25)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(
-              color: color,
-              borderRadius: BorderRadius.circular(4),
-            ),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: TextStyle(
-              color: color,
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(width: 4),
-          Text(
-            formatCurrencyMad(value),
-            style: const TextStyle(
-              color: AppColors.text,
-              fontSize: 11,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _CostCard extends StatelessWidget {
-  const _CostCard({required this.operation, required this.onTap});
+class _CostRow extends StatelessWidget {
+  const _CostRow({required this.operation, required this.onTap});
 
   final OperationCost operation;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.white,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.border),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: Text(
-                      operation.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.text,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w900,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          operation.name,
+                          style: AppTextStyles.titleMedium,
+                        ),
                       ),
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEAF7F1),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      formatDateFr(operation.date),
-                      style: const TextStyle(
-                        color: AppColors.primaryDark,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w900,
+                      const SizedBox(width: 12),
+                      Text(
+                        formatMoney(operation.totalCost, decimals: 0),
+                        style: AppTextStyles.figure.copyWith(fontSize: 15),
                       ),
-                    ),
+                    ],
                   ),
-                ],
-              ),
-              if (operation.parcelName != null) ...[
-                const SizedBox(height: 4),
-                Text(
-                  operation.parcelName!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.muted,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-              const SizedBox(height: 10),
-              const Divider(height: 1, color: Color(0xFFE8EDE9)),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: _MiniCost(
-                      label: 'M.-O.',
-                      value: operation.laborCost,
-                    ),
-                  ),
-                  Expanded(
-                    child: _MiniCost(
-                      label: 'Équip.',
-                      value: operation.equipmentCost,
-                    ),
-                  ),
-                  Expanded(
-                    child: _MiniCost(label: 'Carb.', value: operation.fuelCost),
-                  ),
-                  Expanded(
-                    child: _MiniCost(
-                      label: 'Intrants',
-                      value: operation.intrantCost,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  const Icon(
-                    Icons.account_balance_wallet_outlined,
-                    color: AppColors.primary,
-                    size: 18,
-                  ),
-                  const SizedBox(width: 8),
+                  const SizedBox(height: 2),
                   Text(
-                    formatCurrencyMad(operation.totalCost),
-                    style: const TextStyle(
-                      color: AppColors.primaryDark,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w900,
-                    ),
+                    formatDateFr(operation.date),
+                    style: AppTextStyles.bodySmall,
                   ),
-                  const Spacer(),
-                  FilledButton.icon(
-                    onPressed: onTap,
-                    icon: const Icon(Icons.visibility_outlined, size: 14),
-                    label: const Text('Voir détail'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: AppColors.white,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      textStyle: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
+                  const SizedBox(height: 9),
+                  CostPartsBar(parts: _partsOf([operation]), height: 6),
                 ],
               ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _MiniCost extends StatelessWidget {
-  const _MiniCost({required this.label, required this.value});
-
-  final String label;
-  final double value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            color: AppColors.muted,
-            fontSize: 10,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          formatCurrencyMad(value),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: AppColors.text,
-            fontSize: 12,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _CostDetailSheet extends StatelessWidget {
-  const _CostDetailSheet({required this.operation});
-
-  final OperationCost operation;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.all(12),
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  operation.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.text,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryLight,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  formatDateFr(operation.date),
-                  style: const TextStyle(
-                    color: AppColors.primaryDark,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (operation.parcelName != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              operation.parcelName!,
-              style: const TextStyle(
-                color: AppColors.muted,
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-              ),
             ),
+            const SizedBox(width: 10),
+            const Icon(Icons.chevron_right, color: AppColors.muted, size: 22),
           ],
-          const SizedBox(height: 16),
-          const Divider(height: 1, color: Color(0xFFE0E5E2)),
-          const SizedBox(height: 14),
-          _CostLine(
-            icon: Icons.people_outline,
-            label: 'Main-d\'œuvre',
-            value: operation.laborCost,
-            color: const Color(0xFF4B8F5A),
-          ),
-          const SizedBox(height: 10),
-          _CostLine(
-            icon: Icons.agriculture_outlined,
-            label: 'Équipements & matériels',
-            value: operation.equipmentCost,
-            color: const Color(0xFF5B7EA4),
-          ),
-          const SizedBox(height: 10),
-          _CostLine(
-            icon: Icons.local_gas_station_outlined,
-            label: 'Carburant',
-            value: operation.fuelCost,
-            color: const Color(0xFFE85D04),
-          ),
-          const SizedBox(height: 10),
-          _CostLine(
-            icon: Icons.inventory_2_outlined,
-            label: 'Intrants',
-            value: operation.intrantCost,
-            color: const Color(0xFFB07016),
-          ),
-          const SizedBox(height: 10),
-          _CostLine(
-            icon: Icons.more_horiz,
-            label: 'Autres',
-            value: operation.otherCost,
-            color: AppColors.muted,
-          ),
-          const SizedBox(height: 12),
-          const Divider(height: 1, color: Color(0xFFE0E5E2)),
-          const SizedBox(height: 12),
-          _CostLine(
-            icon: Icons.account_balance_wallet_outlined,
-            label: 'Total',
-            value: operation.totalCost,
-            color: AppColors.primary,
-            isTotal: true,
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            height: 50,
-            child: FilledButton(
-              onPressed: () => Navigator.of(context).pop(),
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: AppColors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-              child: const Text(
-                'Fermer',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _CostLine extends StatelessWidget {
-  const _CostLine({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.color,
-    this.isTotal = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final double value;
-  final Color color;
-  final bool isTotal;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          alignment: Alignment.center,
-          child: Icon(icon, color: color, size: 18),
         ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Text(
-            label,
-            style: TextStyle(
-              color: isTotal ? AppColors.text : AppColors.muted,
-              fontSize: isTotal ? 14 : 13,
-              fontWeight: isTotal ? FontWeight.w900 : FontWeight.w800,
-            ),
-          ),
-        ),
-        Text(
-          formatCurrencyMad(value),
-          style: TextStyle(
-            color: isTotal ? AppColors.primaryDark : AppColors.text,
-            fontSize: isTotal ? 15 : 14,
-            fontWeight: isTotal ? FontWeight.w900 : FontWeight.w800,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _EmptyCostsCard extends StatelessWidget {
-  const _EmptyCostsCard();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: const EmptyState(
-        icon: Icons.receipt_long_outlined,
-        title: 'Aucune opération réalisée pour cette parcelle.',
-        subtitle:
-            'Enregistrez des opérations agricoles depuis le module Opérations pour voir leurs coûts ici.',
-      ),
-    );
-  }
-}
-
-class _CostMessageCard extends StatelessWidget {
-  const _CostMessageCard({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(13),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFF7E8),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE4B45E)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Icon(Icons.warning_amber_rounded, color: Color(0xFF9B6500)),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              message,
-              style: const TextStyle(
-                color: Color(0xFF6D4700),
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-                height: 1.3,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

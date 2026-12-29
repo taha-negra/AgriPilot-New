@@ -2,10 +2,11 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'api_client.dart';
 import 'auth_api.dart';
 
 class EconomicMarginApi {
-  EconomicMarginApi({http.Client? client}) : _client = client ?? http.Client();
+  EconomicMarginApi({http.Client? client}) : _client = client ?? ApiClient();
 
   final http.Client _client;
 
@@ -32,6 +33,26 @@ class EconomicMarginApi {
     final response = await _client.get(uri);
     final data = _handleList(response, 'Chargement des marges impossible.');
     return data.map(EconomicParcelMargin.fromJson).toList();
+  }
+
+  /// Marges de [year], ou de l'année d'avant si rien n'y est encore
+  /// enregistré : début janvier, on ouvre sur la campagne qui vient de finir.
+  Future<(int, List<EconomicParcelMargin>)> latestMargins({
+    required int exploitationId,
+    required int year,
+    int? parcelId,
+  }) async {
+    Future<List<EconomicParcelMargin>> read(int year) => marginsByParcel(
+      exploitationId: exploitationId,
+      parcelId: parcelId,
+      year: year,
+    );
+    final rows = await read(year);
+    if (rows.any((row) => row.hasActivity)) return (year, rows);
+    final previous = await read(year - 1);
+    return previous.any((row) => row.hasActivity)
+        ? (year - 1, previous)
+        : (year, rows);
   }
 
   Future<List<EconomicParcelMargin>> parcelComparison({
@@ -65,7 +86,7 @@ class EconomicMarginApi {
     final response = await _client.get(uri);
     final data = _handleObject(
       response,
-      'Chargement du detail de marge impossible.',
+      'Chargement du détail de marge impossible.',
     );
     return EconomicMarginDetails.fromJson(data);
   }
@@ -86,7 +107,7 @@ class EconomicMarginApi {
     final response = await _client.get(uri);
     final data = _handleObject(
       response,
-      'Chargement du bilan economique final impossible.',
+      'Chargement du bilan économique final impossible.',
     );
     return EconomicFinalBilan.fromJson(data);
   }
@@ -100,7 +121,7 @@ class EconomicMarginApi {
     final response = await _client.get(uri);
     final data = _handleList(
       response,
-      'Chargement de l historique economique impossible.',
+      'Chargement de l’historique économique impossible.',
     );
     return data.map(EconomicMarginYearHistory.fromJson).toList();
   }
@@ -198,6 +219,21 @@ class EconomicParcelMargin {
   final String message;
   final EconomicMarginCostBreakdown costBreakdown;
 
+  /// Des ventes ou des dépenses ont été enregistrées.
+  bool get hasActivity => revenue != 0 || directCosts != 0;
+
+  /// La campagne est clôturée : ces chiffres ne bougeront plus.
+  bool get isFinal => campaignStatus.toUpperCase().startsWith('FINAL');
+
+  /// Marge affichée : nette si elle est connue, brute sinon.
+  double get margin => completeMargin ?? grossMargin;
+
+  /// Charges retirées des recettes pour obtenir [margin] : toutes
+  /// quand la marge nette est connue, sinon les seules charges directes.
+  double get deductedCharges => completeMargin == null
+      ? directCosts
+      : directCosts + chargesVente + (fixedCosts ?? 0);
+
   factory EconomicParcelMargin.fromJson(Map<String, dynamic> json) {
     return EconomicParcelMargin(
       parcelId: _asInt(json['idParcelle']),
@@ -220,7 +256,7 @@ class EconomicParcelMargin {
       campaignStatus: _text(json['statutCampagne'], 'PROVISOIRE'),
       message: _text(
         json['message'],
-        "Marge provisoire calculee a partir des donnees enregistrees.",
+        "Marge provisoire calculée à partir des données enregistrées.",
       ),
       costBreakdown: EconomicMarginCostBreakdown.fromJson(
         json['detailCouts'] is Map
@@ -318,7 +354,7 @@ class EconomicMarginDetails {
       status: _text(json['statut'], 'PROVISOIRE'),
       message: _text(
         json['message'],
-        'Les resultats sont provisoires et peuvent evoluer.',
+        'Les résultats sont provisoires et peuvent évoluer.',
       ),
       chargeSummary: EconomicMarginChargeSummary.fromJson(
         json['syntheseCharges'] is Map
@@ -439,7 +475,7 @@ class EconomicFinalBilan {
               .toList(),
       message: _text(
         json['message'],
-        'Bilan economique final calcule apres cloture de la campagne.',
+        'Bilan économique final calculé après clôture de la campagne.',
       ),
     );
   }
@@ -691,7 +727,7 @@ class EconomicMarginCostDetail {
   factory EconomicMarginCostDetail.fromJson(Map<String, dynamic> json) {
     return EconomicMarginCostDetail(
       date: _optionalText(json['date']),
-      operation: _text(json['operation'], 'Operation'),
+      operation: _text(json['operation'], 'Opération'),
       inputCost: _asDouble(json['coutIntrants']),
       equipmentCost: _asDouble(json['coutEquipements']),
       fuelCost: _asDouble(json['coutCarburant']),
@@ -740,7 +776,7 @@ class EconomicMarginYearHistory {
       status: _text(json['statut'], 'PROVISOIRE'),
       message: _text(
         json['message'],
-        'Les resultats sont provisoires et peuvent evoluer.',
+        'Les résultats sont provisoires et peuvent évoluer.',
       ),
     );
   }

@@ -2,10 +2,11 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'api_client.dart';
 import 'auth_api.dart';
 
 class PlanningApi {
-  PlanningApi({http.Client? client}) : _client = client ?? http.Client();
+  PlanningApi({http.Client? client}) : _client = client ?? ApiClient();
 
   final http.Client _client;
 
@@ -99,7 +100,7 @@ class PlanningApi {
     );
     return _handleObject(
       response,
-      "Chargement du contexte d'execution impossible",
+      "Chargement du contexte d'exécution impossible",
     );
   }
 
@@ -117,7 +118,7 @@ class PlanningApi {
         'etat': 'planifie',
       }),
     );
-    return _handleObject(response, 'Creation du plan impossible');
+    return _handleObject(response, 'Création du plan impossible');
   }
 
   Future<Map<String, dynamic>> updatePlan({
@@ -152,7 +153,7 @@ class PlanningApi {
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({'id_parcelle': parcelId}),
     );
-    return _handleObject(response, 'Creation du planning manuel impossible');
+    return _handleObject(response, 'Création du planning manuel impossible');
   }
 
   Future<List<Map<String, dynamic>>> suggestedOperationsForPlan(
@@ -163,7 +164,7 @@ class PlanningApi {
     );
     return _handleList(
       response,
-      'Chargement des operations suggerees impossible',
+      'Chargement des opérations suggérées impossible',
     );
   }
 
@@ -176,7 +177,7 @@ class PlanningApi {
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode(payload),
     );
-    return _handleObject(response, "Ajout de l'operation impossible");
+    return _handleObject(response, "Ajout de l'opération impossible");
   }
 
   Future<Map<String, dynamic>> updatePlannedOperation({
@@ -188,7 +189,7 @@ class PlanningApi {
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode(payload),
     );
-    return _handleObject(response, "Modification de l'operation impossible");
+    return _handleObject(response, "Modification de l'opération impossible");
   }
 
   Future<void> retirePlannedOperation(int operationId) async {
@@ -197,7 +198,7 @@ class PlanningApi {
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode(<String, dynamic>{}),
     );
-    _handleObject(response, "Retrait de l'operation impossible");
+    _handleObject(response, "Retrait de l'opération impossible");
   }
 
   Future<Map<String, dynamic>> resetPlannedOperation(int operationId) async {
@@ -210,7 +211,7 @@ class PlanningApi {
     );
     return _handleObject(
       response,
-      "Reinitialisation de l'operation impossible",
+      "Réinitialisation de l'opération impossible",
     );
   }
 

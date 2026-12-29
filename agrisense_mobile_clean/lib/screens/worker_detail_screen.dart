@@ -1,78 +1,80 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 
 import '../models/app_user.dart';
 import '../services/main_oeuvre_api.dart';
 import '../theme/app_colors.dart';
 import '../widgets/detail/detail_info_row.dart';
-import '../widgets/profile_icon_button.dart';
+import '../utils/format_helpers.dart';
+import '../utils/french_text.dart';
+import '../widgets/agri_app_bar.dart';
+import '../widgets/agri_page_body.dart';
+import '../widgets/agri_panel.dart';
+import '../theme/app_spacing.dart';
+import '../models/country.dart';
+import '../widgets/workforce/worker_avatar.dart';
 
 /// Vue detail d'un ouvrier (main d'oeuvre).
 /// Affiche identite, contact, type de contrat, cout horaire, CNSS, remarque.
-class WorkerDetailScreen extends StatelessWidget {
+class WorkerDetailScreen extends StatefulWidget {
   const WorkerDetailScreen({
     super.key,
     required this.user,
     required this.worker,
+    required this.onEdit,
   });
 
   final AppUser user;
   final WorkforcePerson worker;
 
+  /// Ouvre le formulaire, puis rend la fiche à jour.
+  final Future<WorkforcePerson?> Function(WorkforcePerson) onEdit;
+
+  @override
+  State<WorkerDetailScreen> createState() => _WorkerDetailScreenState();
+}
+
+class _WorkerDetailScreenState extends State<WorkerDetailScreen> {
+  late WorkforcePerson worker = widget.worker;
+
+  Future<void> _edit() async {
+    final updated = await widget.onEdit(worker);
+    if (updated == null || !mounted) return;
+    setState(() => worker = updated);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
+      backgroundColor: AppColors.scaffoldBackground,
+      body: AgriPageBody.form(
         child: Column(
           children: [
-            _Header(user: user, onBack: () => Navigator.of(context).maybePop()),
+            AgriAppBar(
+              title: 'Ouvrier',
+              primaryAction: AgriPageAction(
+                label: 'Modifier',
+                icon: Icons.edit_outlined,
+                onPressed: _edit,
+              ),
+            ),
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                padding: AppSpacing.page,
                 child: Column(
                   children: [
-                    _Avatar(
-                      initial: _avatarInitial(),
-                      photoUrl: worker.photoUrl,
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      worker.fullName.isEmpty ? 'Intervenant' : worker.fullName,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: AppColors.text,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w900,
+                    DetailHeader(
+                      leading: WorkerAvatar(
+                        photoUrl: worker.photoUrl,
+                        name: worker.fullName,
+                        size: 72,
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      worker.role ?? worker.typeLabel,
-                      style: const TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
+                      title: worker.fullName.isEmpty
+                          ? 'Intervenant'
+                          : worker.fullName,
+                      subtitle: withAccents(worker.role ?? worker.typeLabel),
                     ),
                     const SizedBox(height: 20),
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: const Color(0xFFE1ECE8)),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.04),
-                            blurRadius: 12,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: Column(children: _buildRows()),
-                    ),
+                    AgriPanel(dividerIndent: 50, children: _buildRows()),
                   ],
                 ),
               ),
@@ -81,13 +83,6 @@ class WorkerDetailScreen extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  String _avatarInitial() {
-    final source = worker.firstName?.isNotEmpty == true
-        ? worker.firstName!
-        : worker.name;
-    return source.isEmpty ? '?' : source.substring(0, 1).toUpperCase();
   }
 
   List<Widget> _buildRows() {
@@ -106,7 +101,7 @@ class WorkerDetailScreen extends StatelessWidget {
     rows.add(
       DetailInfoRow(
         icon: Icons.badge_outlined,
-        label: 'Categorie',
+        label: 'Catégorie',
         value: worker.categoryLabel,
       ),
     );
@@ -115,8 +110,8 @@ class WorkerDetailScreen extends StatelessWidget {
       rows.add(
         DetailInfoRow(
           icon: Icons.work_outline,
-          label: 'Role',
-          value: worker.role!,
+          label: 'Rôle',
+          value: withAccents(worker.role!),
         ),
       );
     }
@@ -126,7 +121,7 @@ class WorkerDetailScreen extends StatelessWidget {
         DetailInfoRow(
           icon: Icons.handyman_outlined,
           label: 'Intervention',
-          value: worker.usualTask!,
+          value: withAccents(worker.usualTask!),
         ),
       );
     }
@@ -135,7 +130,7 @@ class WorkerDetailScreen extends StatelessWidget {
       rows.add(
         DetailInfoRow(
           icon: Icons.calendar_today_outlined,
-          label: "Date d'entrée",
+          label: 'Date d’entrée',
           value: _formatDate(worker.startDate!),
         ),
       );
@@ -146,7 +141,8 @@ class WorkerDetailScreen extends StatelessWidget {
         DetailInfoRow(
           icon: Icons.payments_outlined,
           label: 'Coût horaire',
-          value: '${_fmt(worker.retainedHourlyCost!)} MAD/h',
+          value:
+              '${formatNumber(worker.retainedHourlyCost!, decimals: 2)} $moneySymbol/h',
         ),
       );
     } else if (worker.hourlyCost != null) {
@@ -154,7 +150,8 @@ class WorkerDetailScreen extends StatelessWidget {
         DetailInfoRow(
           icon: Icons.payments_outlined,
           label: 'Coût horaire',
-          value: '${_fmt(worker.hourlyCost!)} MAD/h',
+          value:
+              '${formatNumber(worker.hourlyCost!, decimals: 2)} $moneySymbol/h',
         ),
       );
     }
@@ -164,7 +161,7 @@ class WorkerDetailScreen extends StatelessWidget {
         DetailInfoRow(
           icon: Icons.account_balance_wallet_outlined,
           label: 'Salaire mensuel',
-          value: '${_fmt(worker.monthlySalary!)} MAD',
+          value: formatMoney(worker.monthlySalary, decimals: 0),
         ),
       );
     }
@@ -173,7 +170,7 @@ class WorkerDetailScreen extends StatelessWidget {
       rows.add(
         DetailInfoRow(
           icon: Icons.verified_user_outlined,
-          label: 'CNSS',
+          label: Country.current.socialBody,
           value: worker.cnssNumber!,
         ),
       );
@@ -186,9 +183,7 @@ class WorkerDetailScreen extends StatelessWidget {
         value: '',
         trailing: DetailStateBadge(
           label: worker.active ? 'Actif' : 'Inactif',
-          color: worker.active
-              ? const Color(0xFF12A36F)
-              : const Color(0xFFB3B6B5),
+          color: worker.active ? AppColors.success : AppColors.muted,
         ),
       ),
     );
@@ -196,7 +191,7 @@ class WorkerDetailScreen extends StatelessWidget {
     if (worker.remark != null && worker.remark!.isNotEmpty) {
       rows.add(
         DetailInfoRow(
-          icon: Icons.star_outline,
+          icon: Icons.notes_rounded,
           label: 'Remarque',
           value: worker.remark!,
         ),
@@ -204,11 +199,6 @@ class WorkerDetailScreen extends StatelessWidget {
     }
 
     return rows;
-  }
-
-  String _fmt(double value) {
-    if (value == value.roundToDouble()) return value.toStringAsFixed(0);
-    return value.toStringAsFixed(2);
   }
 
   String _formatDate(String iso) {
@@ -220,91 +210,4 @@ class WorkerDetailScreen extends StatelessWidget {
     }
     return source;
   }
-}
-
-class _Header extends StatelessWidget {
-  const _Header({required this.user, required this.onBack});
-
-  final AppUser user;
-  final VoidCallback onBack;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-      child: Row(
-        children: [
-          IconButton(
-            tooltip: 'Retour',
-            onPressed: onBack,
-            icon: const Icon(Icons.arrow_back, color: AppColors.text),
-          ),
-          const Expanded(
-            child: Text(
-              "Main D'oeuvre",
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: AppColors.text,
-                fontSize: 22,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ),
-          SizedBox(width: 48, child: ProfileIconButton(user: user)),
-        ],
-      ),
-    );
-  }
-}
-
-class _Avatar extends StatelessWidget {
-  const _Avatar({required this.initial, this.photoUrl});
-
-  final String initial;
-  final String? photoUrl;
-
-  @override
-  Widget build(BuildContext context) {
-    final hasPhoto = photoUrl != null && photoUrl!.isNotEmpty;
-    return Container(
-      width: 130,
-      height: 130,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.3),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: CircleAvatar(
-        radius: 65,
-        backgroundColor: AppColors.primary,
-        foregroundImage: hasPhoto ? _imageProvider(photoUrl!) : null,
-        onForegroundImageError: hasPhoto ? (_, _) {} : null,
-        child: Text(
-          initial,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 56,
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-ImageProvider _imageProvider(String url) {
-  if (url.startsWith('data:')) {
-    final commaIdx = url.indexOf(',');
-    if (commaIdx > 0) {
-      try {
-        return MemoryImage(base64Decode(url.substring(commaIdx + 1)));
-      } catch (_) {}
-    }
-  }
-  return NetworkImage(url);
 }

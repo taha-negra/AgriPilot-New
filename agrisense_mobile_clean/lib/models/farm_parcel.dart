@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:latlong2/latlong.dart';
 
+import '../utils/json_read.dart';
+
 class ParcelDetails {
   const ParcelDetails({
     this.culture,
@@ -22,12 +24,9 @@ class ParcelDetails {
   final String? sameCultureTreatment;
   final String? sameCultureGroupCode;
 
+  /// Le sol et la culture précédente sont facultatifs.
   bool get isComplete =>
-      _hasValue(culture) &&
-      _hasValue(variety) &&
-      _hasValue(soilType) &&
-      _hasValue(irrigationMethod) &&
-      _hasValue(previousCrop);
+      _hasValue(culture) && _hasValue(variety) && _hasValue(irrigationMethod);
 
   ParcelDetails copyWith({
     String? culture,
@@ -66,7 +65,6 @@ class FarmParcel {
     this.campaignStatus,
     this.campaignClosureDate,
     this.closureDataStatus,
-    this.resultsNeedRecalculation = false,
     this.details = const ParcelDetails(),
   });
 
@@ -81,7 +79,6 @@ class FarmParcel {
   final String? campaignStatus;
   final String? campaignClosureDate;
   final String? closureDataStatus;
-  final bool resultsNeedRecalculation;
   final ParcelDetails details;
 
   bool get isCampaignClosed => campaignStatus == 'CLOTUREE';
@@ -97,6 +94,7 @@ class FarmParcel {
   }
 
   FarmParcel copyWith({
+    String? id,
     String? name,
     List<LatLng>? points,
     double? areaHa,
@@ -107,11 +105,10 @@ class FarmParcel {
     String? campaignStatus,
     String? campaignClosureDate,
     String? closureDataStatus,
-    bool? resultsNeedRecalculation,
     ParcelDetails? details,
   }) {
     return FarmParcel(
-      id: id,
+      id: id ?? this.id,
       backendId: backendId ?? this.backendId,
       parcelleCultureId: parcelleCultureId ?? this.parcelleCultureId,
       name: name ?? this.name,
@@ -122,8 +119,6 @@ class FarmParcel {
       campaignStatus: campaignStatus ?? this.campaignStatus,
       campaignClosureDate: campaignClosureDate ?? this.campaignClosureDate,
       closureDataStatus: closureDataStatus ?? this.closureDataStatus,
-      resultsNeedRecalculation:
-          resultsNeedRecalculation ?? this.resultsNeedRecalculation,
       details: details ?? this.details,
     );
   }
@@ -199,8 +194,6 @@ class FarmParcel {
       campaignStatus: _stringOrNull(json['statut_campagne']),
       campaignClosureDate: _dateText(json['date_cloture']),
       closureDataStatus: _stringOrNull(json['statut_donnees_cloture']),
-      resultsNeedRecalculation:
-          '${json['resultats_a_recalculer'] ?? ''}'.toLowerCase() == 'true',
       details: ParcelDetails(
         culture: _stringOrNull(json['nom_culture']),
         variety: _stringOrNull(json['variete']),
@@ -256,4 +249,35 @@ class FarmParcel {
     if (text.isEmpty || text == 'null') return null;
     return text.length >= 10 ? text.substring(0, 10) : text;
   }
+}
+
+/// Une campagne d'une parcelle : ce qui y a poussé, et quand.
+class ParcelCampaign {
+  const ParcelCampaign({
+    required this.id,
+    this.culture,
+    this.variety,
+    this.start,
+    this.end,
+    this.closedOn,
+    this.isClosed = false,
+  });
+
+  final int id;
+  final String? culture;
+  final String? variety;
+  final DateTime? start;
+  final DateTime? end;
+  final DateTime? closedOn;
+  final bool isClosed;
+
+  factory ParcelCampaign.fromJson(Map<String, dynamic> json) => ParcelCampaign(
+    id: readInt(json['id_parcelle_culture']) ?? 0,
+    culture: readText(json['nom_culture']),
+    variety: readText(json['variete']),
+    start: readDate(json['date_debut']),
+    end: readDate(json['date_fin']),
+    closedOn: readDate(json['date_cloture']),
+    isClosed: readText(json['statut_campagne']) == 'CLOTUREE',
+  );
 }

@@ -5,11 +5,18 @@ import '../services/exploitation_api.dart';
 import '../services/recolte_api.dart';
 import '../theme/app_colors.dart';
 import '../utils/format_helpers.dart';
-import '../widgets/agri_pill_button.dart';
-import '../widgets/app_top_bar.dart';
-import '../widgets/profile_icon_button.dart';
-import '../services/vente_api.dart';
-import 'sales_screen.dart';
+import '../widgets/agri_app_bar.dart';
+import '../widgets/agri_page_body.dart';
+import '../theme/app_fonts.dart';
+import '../theme/app_text_styles.dart';
+import '../theme/crop_colors.dart';
+import '../theme/app_spacing.dart';
+import '../widgets/agri_error_state.dart';
+import '../widgets/agri_skeleton.dart';
+import '../widgets/empty_state.dart';
+import '../widgets/live_server_data.dart';
+import 'add_sale_screen.dart';
+import '../widgets/agri_fade.dart';
 
 /// Stock de production agrege par culture.
 ///
@@ -31,34 +38,43 @@ class ProductionStockScreen extends StatefulWidget {
     super.key,
     required this.user,
     required this.exploitation,
+    required this.tabs,
   });
 
   final AppUser user;
   final CreatedExploitation exploitation;
 
+  /// Onglets de la page Stocks, affichés au-dessus de la liste.
+  final Widget tabs;
+
   @override
   State<ProductionStockScreen> createState() => _ProductionStockScreenState();
 }
 
-class _ProductionStockScreenState extends State<ProductionStockScreen> {
+class _ProductionStockScreenState extends State<ProductionStockScreen>
+    with LiveServerData {
   final _api = RecolteApi();
 
-  late AppUser _currentUser;
   bool _isLoading = true;
   String? _error;
   List<Harvest> _harvests = const [];
   final Set<String> _expanded = <String>{};
 
   @override
+  List<String> get serverData => const ['/recoltes/exploitation/'];
+
+  @override
+  Future<void> reloadQuietly() => _load();
+
+  @override
   void initState() {
     super.initState();
-    _currentUser = widget.user;
     _load();
   }
 
   Future<void> _load() async {
     setState(() {
-      _isLoading = true;
+      _isLoading = _harvests.isEmpty;
       _error = null;
     });
     try {
@@ -106,12 +122,8 @@ class _ProductionStockScreenState extends State<ProductionStockScreen> {
   void _openSale(int lotId) async {
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => AddSaleScreen(
-          user: _currentUser,
-          api: VenteApi(),
-          exploitation: widget.exploitation,
-          initialLotId: lotId,
-        ),
+        builder: (_) =>
+            AddSaleScreen(exploitation: widget.exploitation, lotId: lotId),
       ),
     );
     if (saved == true && mounted) {
@@ -122,107 +134,79 @@ class _ProductionStockScreenState extends State<ProductionStockScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.white,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 430),
-            child: Column(
-              children: [
-                AppTopBar(
-                  title: 'Stock production',
-                  showBack: true,
-                  actions: [
-                    ProfileIconButton(
-                      user: _currentUser,
-                      onUserChanged: (user) =>
-                          setState(() => _currentUser = user),
-                    ),
+      backgroundColor: AppColors.scaffoldBackground,
+      body: AgriPageBody(
+        child: Column(
+          children: [
+            const AgriAppBar(title: 'Stocks'),
+            Expanded(
+              child: AgriRefresh(
+                onRefresh: _load,
+                child: ListView(
+                  padding: AppSpacing.page,
+                  children: [
+                    widget.tabs,
+                    const SizedBox(height: 16),
+                    AgriFade.list(step: _isLoading, children: _buildContent()),
                   ],
                 ),
-                Expanded(
-                  child: RefreshIndicator(
-                    color: AppColors.primary,
-                    onRefresh: _load,
-                    child: _buildBody(),
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildBody() {
-    if (_isLoading) {
-      return const Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CircularProgressIndicator(color: AppColors.primary),
-            SizedBox(height: 14),
-            Text(
-              'Chargement du stock...',
-              style: TextStyle(
-                color: AppColors.muted,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
+  List<Widget> _buildContent() {
+    if (_isLoading) return const [AgriListSkeleton()];
     if (_error != null) {
-      return ListView(
-        padding: const EdgeInsets.all(20),
-        children: [_ErrorCard(message: _error!, onRetry: _load)],
-      );
+      return [AgriErrorState(message: _error!, onRetry: _load)];
     }
 
     final aggregates = _aggregate();
     if (aggregates.isEmpty) {
-      return ListView(
-        padding: const EdgeInsets.all(20),
-        children: const [SizedBox(height: 80), _EmptyHarvestState()],
-      );
+      return const [
+        EmptyState(
+          icon: Icons.agriculture_outlined,
+          title: 'Aucune récolte en stock',
+          subtitle:
+              'Le stock se remplit dès que vous enregistrez une récolte dans Opérations.',
+        ),
+      ];
     }
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
-      children: [
-        _StockHeader(
-          exploitationName: widget.exploitation.name,
-          cultureCount: aggregates.length,
-          harvestCount: _harvests.length,
+    return [
+      Text(
+        [
+          countLabel(aggregates.length, 'culture'),
+          countLabel(_harvests.length, 'récolte'),
+        ].join(', '),
+        style: AppTextStyles.bodySmall,
+      ),
+      const SizedBox(height: 8),
+      for (final aggregate in aggregates) ...[
+        _CultureAggregateCard(
+          aggregate: aggregate,
+          expanded: _expanded.contains(aggregate.key),
+          onToggle: () {
+            setState(() {
+              if (_expanded.contains(aggregate.key)) {
+                _expanded.remove(aggregate.key);
+              } else {
+                _expanded.add(aggregate.key);
+              }
+            });
+          },
+          onSellLot: (lotId) => _openSale(lotId),
         ),
-        const SizedBox(height: 16),
-        _CultureRecapSection(aggregates: aggregates),
-        const SizedBox(height: 16),
-        const _StockExplanationCard(),
-        const SizedBox(height: 16),
-        for (final aggregate in aggregates) ...[
-          _CultureAggregateCard(
-            aggregate: aggregate,
-            expanded: _expanded.contains(aggregate.key),
-            onToggle: () {
-              setState(() {
-                if (_expanded.contains(aggregate.key)) {
-                  _expanded.remove(aggregate.key);
-                } else {
-                  _expanded.add(aggregate.key);
-                }
-              });
-            },
-            onSellLot: (lotId) => _openSale(lotId),
-          ),
-          const SizedBox(height: 10),
-        ],
+        const SizedBox(height: 12),
       ],
-    );
+      const Text(
+        'Le stock augmente à chaque récolte enregistrée et baisse à chaque vente. Les parcelles d’une même culture sont additionnées.',
+        style: AppTextStyles.bodySmall,
+      ),
+    ];
   }
 }
 
@@ -304,285 +288,6 @@ class _QuantityBucket {
   double totalRemaining = 0;
 }
 
-class _StockHeader extends StatelessWidget {
-  const _StockHeader({
-    required this.exploitationName,
-    required this.cultureCount,
-    required this.harvestCount,
-  });
-
-  final String exploitationName;
-  final int cultureCount;
-  final int harvestCount;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.fieldBorder),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(
-                  Icons.warehouse_outlined,
-                  color: AppColors.primary,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      exploitationName.isEmpty
-                          ? 'Stock de production'
-                          : exploitationName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.text,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '$cultureCount culture${cultureCount > 1 ? 's' : ''} • $harvestCount récolte${harvestCount > 1 ? 's' : ''}',
-                      style: const TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: _MetricBox(
-                  label: 'Total récolté',
-                  value: 'Par culture',
-                  color: const Color(0xFFB07016),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _MetricBox(
-                  label: 'Restant en stock',
-                  value: 'Ci-dessous',
-                  color: AppColors.primary,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _CultureRecapSection extends StatelessWidget {
-  const _CultureRecapSection({required this.aggregates});
-
-  final List<_CultureAggregate> aggregates;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Recapitulatif par culture',
-          style: TextStyle(
-            color: AppColors.text,
-            fontSize: 15,
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-        const SizedBox(height: 8),
-        for (final aggregate in aggregates)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: _CultureRecapTile(aggregate: aggregate),
-          ),
-      ],
-    );
-  }
-}
-
-class _CultureRecapTile extends StatelessWidget {
-  const _CultureRecapTile({required this.aggregate});
-
-  final _CultureAggregate aggregate;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FBF7),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.fieldBorder),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              aggregate.culture,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppColors.primaryDark,
-                fontSize: 13,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          _RecapValue(label: 'Total', value: aggregate.totalHarvestedLabel),
-          const SizedBox(width: 10),
-          _RecapValue(label: 'Stock', value: aggregate.totalRemainingLabel),
-        ],
-      ),
-    );
-  }
-}
-
-class _RecapValue extends StatelessWidget {
-  const _RecapValue({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 104),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(
-              color: AppColors.muted,
-              fontSize: 10,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.end,
-            style: const TextStyle(
-              color: AppColors.text,
-              fontSize: 12,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MetricBox extends StatelessWidget {
-  const _MetricBox({
-    required this.label,
-    required this.value,
-    required this.color,
-  });
-
-  final String label;
-  final String value;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: color.withValues(alpha: 0.25)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              color: color.withValues(alpha: 0.85),
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: TextStyle(
-              color: color,
-              fontSize: 17,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _StockExplanationCard extends StatelessWidget {
-  const _StockExplanationCard();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFEFF7FD),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFB7D4EE)),
-      ),
-      child: const Row(
-        children: [
-          Icon(Icons.info_outline, color: Color(0xFF1565C0), size: 18),
-          SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              'Le stock est alimenté automatiquement quand vous enregistrez une opération de récolte. Les quantités sont agrégées par culture, toutes parcelles confondues.',
-              style: TextStyle(
-                color: Color(0xFF0E3E70),
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                height: 1.35,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _CultureAggregateCard extends StatelessWidget {
   const _CultureAggregateCard({
     required this.aggregate,
@@ -618,21 +323,14 @@ class _CultureAggregateCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE0E5E2)),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.overlayDark,
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: AppColors.border),
       ),
       child: Column(
         children: [
           InkWell(
             onTap: onToggle,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(6),
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Column(
@@ -640,16 +338,11 @@ class _CultureAggregateCard extends StatelessWidget {
                   Row(
                     children: [
                       Container(
-                        width: 46,
-                        height: 46,
+                        width: 14,
+                        height: 36,
                         decoration: BoxDecoration(
-                          color: const Color(0xFFFDF3E2),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        alignment: Alignment.center,
-                        child: const Icon(
-                          Icons.agriculture_outlined,
-                          color: Color(0xFFB07016),
+                          color: CropColors.of(aggregate.culture).color,
+                          borderRadius: BorderRadius.circular(3),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -660,28 +353,32 @@ class _CultureAggregateCard extends StatelessWidget {
                             Text(
                               aggregate.culture,
                               style: const TextStyle(
+                                fontFamily: AppFonts.family,
                                 color: AppColors.text,
-                                fontSize: 17,
-                                fontWeight: FontWeight.w900,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              '${aggregate.harvests.length} récolte${aggregate.harvests.length > 1 ? 's' : ''} cumulée${aggregate.harvests.length > 1 ? 's' : ''}',
+                              countLabel(aggregate.harvests.length, 'récolte'),
                               style: const TextStyle(
                                 color: AppColors.muted,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w400,
                               ),
                             ),
                           ],
                         ),
                       ),
-                      Icon(
-                        expanded
-                            ? Icons.keyboard_arrow_up_rounded
-                            : Icons.keyboard_arrow_down_rounded,
-                        color: AppColors.primaryDark,
+                      AnimatedRotation(
+                        turns: expanded ? 0.5 : 0,
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOutCubic,
+                        child: const Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          color: AppColors.primaryDark,
+                        ),
                       ),
                     ],
                   ),
@@ -694,24 +391,17 @@ class _CultureAggregateCard extends StatelessWidget {
                         child: _StockMetric(
                           label: 'Récolté',
                           value: harvestedLabel,
-                          color: const Color(0xFFB07016),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: _StockMetric(
-                          label: 'Vendu',
-                          value: soldLabel,
-                          color: const Color(0xFF8E6B30),
-                        ),
+                        child: _StockMetric(label: 'Vendu', value: soldLabel),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: _StockMetric(
                           label: 'En stock',
                           value: remainingLabel,
-                          color: AppColors.primary,
-                          emphasis: true,
                         ),
                       ),
                     ],
@@ -731,7 +421,7 @@ class _CultureAggregateCard extends StatelessWidget {
                               alpha: 0.15,
                             ),
                             valueColor: const AlwaysStoppedAnimation<Color>(
-                              Color(0xFFB07016),
+                              AppColors.primary,
                             ),
                           ),
                         ),
@@ -741,8 +431,8 @@ class _CultureAggregateCard extends StatelessWidget {
                         '$soldPct % vendu',
                         style: const TextStyle(
                           color: AppColors.muted,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w900,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w400,
                         ),
                       ),
                     ],
@@ -757,7 +447,7 @@ class _CultureAggregateCard extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
               child: Column(
                 children: [
-                  const Divider(height: 1, color: Color(0xFFE0E5E2)),
+                  const Divider(height: 1, color: AppColors.border),
                   const SizedBox(height: 10),
                   for (final harvest in availableHarvests) ...[
                     _HarvestLine(
@@ -768,105 +458,82 @@ class _CultureAggregateCard extends StatelessWidget {
                           : null,
                     ),
                     if (harvest != availableHarvests.last)
-                      const Divider(height: 14, color: Color(0xFFEFEFEF)),
+                      const Divider(height: 14, color: AppColors.border),
                   ],
                 ],
               ),
             ),
 
           // Lots épuisés : visibles seulement si expanded
-          if (expanded && exhaustedHarvests.isNotEmpty)
-            Container(
-              padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-              child: Column(
-                children: [
-                  if (availableHarvests.isNotEmpty) const SizedBox(height: 4),
-                  const Divider(height: 1, color: Color(0xFFE0E5E2)),
-                  const SizedBox(height: 10),
-                  const Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      'Lots épuisés',
-                      style: TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                      ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: !expanded || exhaustedHarvests.isEmpty
+                ? const SizedBox(width: double.infinity)
+                : Container(
+                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                    child: Column(
+                      children: [
+                        if (availableHarvests.isNotEmpty)
+                          const SizedBox(height: 4),
+                        const Divider(height: 1, color: AppColors.border),
+                        const SizedBox(height: 10),
+                        const Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'Lots épuisés',
+                            style: TextStyle(
+                              color: AppColors.muted,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w400,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        for (final harvest in exhaustedHarvests) ...[
+                          _HarvestLine(
+                            harvest: harvest,
+                            preferredWeightUnit: aggregate.preferredWeightUnit,
+                          ),
+                          if (harvest != exhaustedHarvests.last)
+                            const Divider(height: 14, color: AppColors.border),
+                        ],
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  for (final harvest in exhaustedHarvests) ...[
-                    _HarvestLine(
-                      harvest: harvest,
-                      preferredWeightUnit: aggregate.preferredWeightUnit,
-                    ),
-                    if (harvest != exhaustedHarvests.last)
-                      const Divider(height: 14, color: Color(0xFFEFEFEF)),
-                  ],
-                ],
-              ),
-            ),
+          ),
         ],
       ),
     );
   }
 }
 
-/// Petit bloc metrique pour les 3 valeurs Recolte / Sorti / En stock.
-/// La valeur "En stock" est mise en valeur (emphasis=true) car c'est la
-/// seule qui represente une donnee de stock courante exploitable.
+/// Une des trois valeurs : récolté, vendu, en stock.
 class _StockMetric extends StatelessWidget {
-  const _StockMetric({
-    required this.label,
-    required this.value,
-    required this.color,
-    this.emphasis = false,
-  });
+  const _StockMetric({required this.label, required this.value});
 
   final String label;
   final String value;
-  final Color color;
-  final bool emphasis;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
-      decoration: BoxDecoration(
-        color: emphasis
-            ? color.withValues(alpha: 0.12)
-            : const Color(0xFFF8F8F5),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: emphasis
-              ? color.withValues(alpha: 0.30)
-              : const Color(0xFFE6E8E2),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: AppTextStyles.bodySmall),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontFamily: AppFonts.family,
+            color: AppColors.text,
+            fontSize: 18,
+            fontWeight: FontWeight.w600,
+          ),
         ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              color: emphasis ? color : AppColors.muted,
-              fontSize: 10,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: emphasis ? color : AppColors.text,
-              fontSize: 13,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        ],
-      ),
+      ],
     );
   }
 }
@@ -899,43 +566,38 @@ class _HarvestLine extends StatelessWidget {
     final canSell = (harvest.remainingQuantity ?? 0) > 0 && onSell != null;
     return Row(
       children: [
-        const Icon(
-          Icons.fiber_manual_record,
-          color: AppColors.primary,
-          size: 8,
-        ),
-        const SizedBox(width: 8),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Lot ${harvest.lotNumber ?? '—'} • ${harvest.date.isEmpty ? '—' : harvest.date}',
+                'Lot ${harvest.lotNumber ?? '—'}, ${harvest.date.isEmpty ? '—' : formatDateFr(harvest.date)}',
                 style: const TextStyle(
                   color: AppColors.text,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w900,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
               const SizedBox(height: 2),
               Text(
-                'Récolté $qty • Restant $remaining',
+                'Récolté $qty, restant $remaining',
                 style: const TextStyle(
                   color: AppColors.muted,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w400,
                 ),
               ),
             ],
           ),
         ),
         if (canSell)
-          AgriPillButton(
+          OutlinedButton(
             onPressed: onSell,
-            label: 'Vendre',
-            icon: Icons.point_of_sale_outlined,
-            height: 34,
-            fullWidth: false,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, 36),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+            ),
+            child: const Text('Vendre'),
           ),
       ],
     );
@@ -985,9 +647,9 @@ String _formatBucket(double value, _QuantityBucket bucket) {
   if (bucket.unit == 'kg') {
     final displayUnit = bucket.totalHarvested.abs() >= 1000 ? 't' : 'kg';
     final displayValue = displayUnit == 't' ? value / 1000 : value;
-    return '${formatNumber(displayValue, decimals: _quantityDecimals(displayValue, displayUnit))} $displayUnit';
+    return '${formatQuantity(displayValue)} $displayUnit';
   }
-  return '${formatNumber(value, decimals: _quantityDecimals(value, bucket.unit))} ${bucket.unit}';
+  return '${formatQuantity(value)} ${bucket.unit}';
 }
 
 String _formatHarvestQuantity(
@@ -997,95 +659,12 @@ String _formatHarvestQuantity(
 }) {
   final unit = _normalizeProductionUnit(rawUnit);
   if (unit.factorToKg == null) {
-    return '${formatNumber(value, decimals: _quantityDecimals(value, unit.label))} ${unit.label}';
+    return '${formatQuantity(value)} ${unit.label}';
   }
 
   final kgValue = value * unit.factorToKg!;
   final displayUnit =
       preferredWeightUnit ?? (kgValue.abs() >= 1000 ? 't' : 'kg');
   final displayValue = displayUnit == 't' ? kgValue / 1000 : kgValue;
-  return '${formatNumber(displayValue, decimals: _quantityDecimals(displayValue, displayUnit))} $displayUnit';
-}
-
-int _quantityDecimals(double value, String unit) {
-  if (value == value.roundToDouble()) return 0;
-  if (unit == 't') return 2;
-  return 2;
-}
-
-class _EmptyHarvestState extends StatelessWidget {
-  const _EmptyHarvestState();
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Icon(
-          Icons.agriculture_outlined,
-          size: 64,
-          color: AppColors.muted.withValues(alpha: 0.5),
-        ),
-        const SizedBox(height: 18),
-        const Text(
-          'Aucune récolte enregistrée pour le moment.',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: AppColors.text,
-            fontSize: 15,
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-        const SizedBox(height: 8),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 24),
-          child: Text(
-            'Le stock se remplit dès que vous enregistrez une opération de récolte depuis Opérations agricoles → Récolte.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: AppColors.muted,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              height: 1.4,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _ErrorCard extends StatelessWidget {
-  const _ErrorCard({required this.message, required this.onRetry});
-
-  final String message;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFF1EB),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE5A48E)),
-      ),
-      child: Column(
-        children: [
-          const Icon(Icons.error_outline, color: Color(0xFFB14A1A), size: 30),
-          const SizedBox(height: 8),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Color(0xFF7A3415),
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 10),
-          TextButton(onPressed: onRetry, child: const Text('Réessayer')),
-        ],
-      ),
-    );
-  }
+  return '${formatQuantity(displayValue)} $displayUnit';
 }

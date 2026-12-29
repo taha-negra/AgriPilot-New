@@ -1,24 +1,33 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../models/app_user.dart';
 import '../models/dashboard_summary.dart';
+import '../navigation/app_modules.dart';
+import '../navigation/app_shell.dart';
 import '../services/dashboard_service.dart';
 import '../services/exploitation_api.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
 import '../utils/format_helpers.dart';
+import '../widgets/agri_app_bar.dart';
+import '../widgets/agri_page_body.dart';
+import '../widgets/agri_panel.dart';
+import '../widgets/agri_section_header.dart';
+import '../widgets/agri_skeleton.dart';
 import '../widgets/agri_snackbar.dart';
 import '../widgets/home/home_error.dart';
-import '../widgets/profile_icon_button.dart';
+import '../widgets/parcel_plan/parcel_thumbnail.dart';
+import '../widgets/agri_task_row.dart';
+import '../widgets/task_status.dart';
 import 'add_parcels_screen.dart';
-import 'economic_management_screen.dart';
-import 'equipment_screen.dart';
-import 'parcel_comparison_screen.dart';
-import 'planning_screen.dart';
-import 'sales_screen.dart';
-import 'stock_hub_screen.dart';
-import 'technical_management_screen.dart';
-import 'weather_screen.dart';
+import '../widgets/agri_data_table.dart';
+import '../widgets/agri_figures.dart';
+import '../widgets/live_server_data.dart';
+import '../utils/french_text.dart';
+import '../widgets/agri_fade.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({
@@ -36,13 +45,20 @@ class DashboardScreen extends StatefulWidget {
   State<DashboardScreen> createState() => _DashboardScreenState();
 }
 
-class _DashboardScreenState extends State<DashboardScreen> {
+class _DashboardScreenState extends State<DashboardScreen> with LiveServerData {
   final _dashboardService = DashboardService();
 
-  late AppUser _currentUser = widget.user;
+  AppUser get _currentUser => widget.user;
+  Listenable? _returns;
   bool _isLoading = true;
   String? _error;
   DashboardSummary? _summary;
+
+  @override
+  List<String> get serverData => const ['/dashboard/summary/'];
+
+  @override
+  Future<void> reloadQuietly() => _loadDashboard(quiet: _summary != null);
 
   @override
   void initState() {
@@ -60,11 +76,31 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
-  Future<void> _loadDashboard() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final returns = AppShell.maybeOf(context)?.returns;
+    if (returns == _returns) return;
+    _returns?.removeListener(_refresh);
+    _returns = returns?..addListener(_refresh);
+  }
+
+  @override
+  void dispose() {
+    _returns?.removeListener(_refresh);
+    super.dispose();
+  }
+
+  /// Au retour d'une autre page, les données sont relues sans vider l'écran.
+  void _refresh() => _loadDashboard(quiet: _summary != null);
+
+  Future<void> _loadDashboard({bool quiet = false}) async {
+    if (!quiet) {
+      setState(() {
+        _isLoading = true;
+        _error = null;
+      });
+    }
 
     try {
       final summary = await _dashboardService.summary(widget.exploitation.id);
@@ -74,15 +110,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _isLoading = false;
       });
     } on DashboardServiceException catch (error) {
-      if (!mounted) return;
+      if (!mounted || quiet) return;
       setState(() {
         _error = error.message;
         _isLoading = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || quiet) return;
       setState(() {
-        _error = 'Chargement du tableau de bord impossible.';
+        _error = 'Chargement du bilan impossible.';
         _isLoading = false;
       });
     }
@@ -100,532 +136,413 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (mounted) await _loadDashboard();
   }
 
-  void _openPlanning() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => PlanningScreen(
-          user: _currentUser,
-          exploitation: widget.exploitation,
-        ),
-      ),
-    );
-  }
+  void _openPlanning() =>
+      AppShell.maybeOf(context)?.openModule(AppModule.planning);
 
-  void _openOperations() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => AgriculturalOperationsScreen(
-          user: _currentUser,
-          exploitation: widget.exploitation,
-        ),
-      ),
-    );
-  }
+  void _openOperations() =>
+      AppShell.maybeOf(context)?.openModule(AppModule.operations);
 
-  void _openStocks() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => StockHubScreen(
-          user: _currentUser,
-          exploitation: widget.exploitation,
-        ),
-      ),
-    );
-  }
+  void _openStocks() => AppShell.maybeOf(context)?.openModule(AppModule.stocks);
 
-  void _openSales() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) =>
-            SalesScreen(user: _currentUser, exploitation: widget.exploitation),
-      ),
-    );
-  }
+  void _openSales() => AppShell.maybeOf(context)?.openModule(AppModule.sales);
 
-  void _openEconomy() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => EconomicManagementScreen(
-          user: _currentUser,
-          exploitation: widget.exploitation,
-        ),
-      ),
-    );
-  }
+  void _openCosts() => AppShell.maybeOf(context)?.openModule(AppModule.costs);
 
-  void _openComparison() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => ParcelComparisonScreen(
-          user: _currentUser,
-          exploitation: widget.exploitation,
-          availableParcels: const [],
-        ),
-      ),
-    );
-  }
+  void _openEconomy() =>
+      AppShell.maybeOf(context)?.openModule(AppModule.margins);
 
-  void _openWeather() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => WeatherScreen(
-          user: _currentUser,
-          exploitation: widget.exploitation,
-        ),
-      ),
-    );
-  }
+  void _openComparison() =>
+      AppShell.maybeOf(context)?.openModule(AppModule.comparison);
 
-  void _openEquipment() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => EquipmentScreen(
-          user: _currentUser,
-          exploitation: widget.exploitation,
-        ),
-      ),
-    );
-  }
+  void _openWeather() =>
+      AppShell.maybeOf(context)?.openSection(AppSection.weather);
+
+  void _openEquipment() =>
+      AppShell.maybeOf(context)?.openModule(AppModule.equipment);
 
   @override
   Widget build(BuildContext context) {
     final summary = _summary;
     return Scaffold(
       backgroundColor: AppColors.scaffoldBackground,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 980),
-            child: RefreshIndicator(
-              onRefresh: _loadDashboard,
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
-                children: [
-                  _DashboardTopBar(
-                    user: _currentUser,
-                    onUserChanged: (user) =>
-                        setState(() => _currentUser = user),
-                  ),
-                  const SizedBox(height: 12),
-                  if (_isLoading)
-                    const _DashboardLoading()
-                  else if (_error != null)
-                    HomeError(message: _error!, onRetry: _loadDashboard)
-                  else if (summary == null)
-                    const _EmptyPanel(
-                      icon: Icons.dashboard_outlined,
-                      title: 'Aucune donnée disponible pour le moment.',
-                      message: 'Commencez par ajouter une parcelle.',
-                    )
-                  else ...[
-                    _HeaderCard(user: _currentUser, summary: summary),
-                    const SizedBox(height: 14),
-                    _KpiGrid(summary: summary),
-                    const SizedBox(height: 18),
-                    _QuickActionsSection(
-                      onAddParcel: _openAddParcels,
-                      onPlanOperation: _openPlanning,
-                      onRecordOperation: _openOperations,
-                      onAddSale: _openSales,
-                      onAddStock: _openStocks,
-                      onMargins: _openEconomy,
-                      onComparison: _openComparison,
-                    ),
-                    const SizedBox(height: 18),
-                    _DashboardSection(
-                      title: "Aujourd'hui / À faire",
-                      actionLabel: 'Voir planification',
-                      onAction: _openPlanning,
-                      child: _OperationsOverview(
-                        operations: summary.operations,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    _ResponsivePair(
-                      first: _DashboardSection(
-                        title: 'Suivi économique',
-                        actionLabel: 'Voir marges',
-                        onAction: _openEconomy,
-                        child: _EconomyOverview(
-                          economy: summary.economy,
-                          onCosts: _openEconomy,
-                          onSales: _openSales,
-                          onMargins: _openEconomy,
-                          onComparison: _openComparison,
-                        ),
-                      ),
-                      second: _DashboardSection(
-                        title: 'Alertes',
-                        child: _AlertsOverview(alerts: summary.alerts),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    _DashboardSection(
-                      title: 'Parcelles',
-                      actionLabel: 'Voir toutes les parcelles',
-                      onAction: _openAddParcels,
-                      child: _ParcelsOverview(
-                        parcels: summary.parcels,
-                        onAddParcel: _openAddParcels,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    _ResponsivePair(
-                      first: _DashboardSection(
-                        title: 'Stocks et intrants',
-                        actionLabel: 'Voir stocks',
-                        onAction: _openStocks,
-                        child: _StocksOverview(stocks: summary.stocks),
-                      ),
-                      second: _DashboardSection(
-                        title: 'Ventes récentes',
-                        actionLabel: 'Voir ventes',
-                        onAction: _openSales,
-                        child: _SalesOverview(sales: summary.sales),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    _DashboardSection(
-                      title: 'Météo',
-                      actionLabel: 'Voir météo',
-                      onAction: _openWeather,
-                      child: _WeatherOverview(weather: summary.weather),
-                    ),
-                    const SizedBox(height: 16),
-                    _ResponsivePair(
-                      first: _DashboardSection(
-                        title: 'Ressources',
-                        child: _ResourcesOverview(
-                          equipment: summary.equipment,
-                          workforce: summary.workforce,
-                          onEquipment: _openEquipment,
-                          onWorkforce: _openOperations,
-                        ),
-                      ),
-                      second: _DashboardSection(
-                        title: 'Résultats provisoires',
-                        child: _ProvisionalNotice(economy: summary.economy),
-                      ),
+      body: AgriPageBody(
+        child: Column(
+          children: [
+            AgriAppBar(
+              title: 'Bilan',
+              subtitle: summary?.activeCampaign == null
+                  ? null
+                  : 'Campagne ${summary!.activeCampaign}',
+            ),
+            Expanded(
+              child: AgriRefresh(
+                onRefresh: _loadDashboard,
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+                  children: [
+                    AgriFade.list(
+                      step: _isLoading,
+                      children: [
+                        if (_isLoading)
+                          const _DashboardLoading()
+                        else if (_error != null)
+                          HomeError(message: _error!, onRetry: _loadDashboard)
+                        else if (summary == null)
+                          AgriPanel(
+                            children: [
+                              _EmptyRow(
+                                title: 'Aucune donnée pour le moment',
+                                message: 'Commencez par ajouter une parcelle.',
+                                actionLabel: 'Ajouter une parcelle',
+                                onAction: _openAddParcels,
+                              ),
+                            ],
+                          )
+                        else ...[
+                          _MonthResult(
+                            economy: summary.economy,
+                            onCosts: _openCosts,
+                            onSales: _openSales,
+                            onMargins: _openEconomy,
+                            onComparison: _openComparison,
+                          ),
+                          const SizedBox(height: 14),
+                          _Figures(kpis: summary.kpis),
+                          const SizedBox(height: 28),
+                          _ResponsivePair(
+                            first: _DashboardSection(
+                              title: 'À faire',
+                              actionLabel: 'Ouvrir le planning',
+                              onAction: _openPlanning,
+                              rows: _operationRows(summary.operations),
+                            ),
+                            second: _DashboardSection(
+                              title: 'Alertes',
+                              rows: _alertRows(summary.alerts),
+                            ),
+                          ),
+                          const SizedBox(height: 28),
+                          _Shortcuts(
+                            onAddParcel: _openAddParcels,
+                            onPlanOperation: _openPlanning,
+                            onRecordOperation: _openOperations,
+                            onAddSale: _openSales,
+                            onAddStock: _openStocks,
+                          ),
+                          const SizedBox(height: 28),
+                          _DashboardSection(
+                            title: 'Parcelles',
+                            actionLabel: 'Ajouter',
+                            onAction: _openAddParcels,
+                            rows: _parcelRows(summary.parcels, _openAddParcels),
+                          ),
+                          const SizedBox(height: 28),
+                          _ResponsivePair(
+                            first: _DashboardSection(
+                              title: 'Stocks et intrants',
+                              actionLabel: 'Voir les stocks',
+                              onAction: _openStocks,
+                              rows: _stockRows(summary.stocks),
+                            ),
+                            second: _DashboardSection(
+                              title: 'Ventes récentes',
+                              actionLabel: 'Voir les ventes',
+                              onAction: _openSales,
+                              rows: _saleRows(summary.sales),
+                            ),
+                          ),
+                          const SizedBox(height: 28),
+                          _ResponsivePair(
+                            first: _DashboardSection(
+                              title: 'Météo',
+                              actionLabel: 'Voir la météo',
+                              onAction: _openWeather,
+                              rows: _weatherRows(summary.weather),
+                            ),
+                            second: _DashboardSection(
+                              title: 'Équipements et main-d’œuvre',
+                              rows: _resourceRows(
+                                summary.equipment,
+                                summary.workforce,
+                                onEquipment: _openEquipment,
+                                onWorkforce: _openOperations,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ],
-                ],
+                ),
               ),
             ),
-          ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _DashboardTopBar extends StatelessWidget {
-  const _DashboardTopBar({required this.user, required this.onUserChanged});
+/// Le résultat du mois : la marge, puis les recettes et les coûts qui la font.
+class _MonthResult extends StatelessWidget {
+  const _MonthResult({
+    required this.economy,
+    required this.onCosts,
+    required this.onSales,
+    required this.onMargins,
+    required this.onComparison,
+  });
 
-  final AppUser user;
-  final ValueChanged<AppUser> onUserChanged;
+  final DashboardEconomy economy;
+  final VoidCallback onCosts;
+  final VoidCallback onSales;
+  final VoidCallback onMargins;
+  final VoidCallback onComparison;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    final loss = economy.grossMargin < 0;
+    final figure = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Expanded(
+        const Text('Marge brute du mois', style: AppTextStyles.titleMedium),
+        const SizedBox(height: 6),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
           child: Text(
-            'Tableau de bord',
-            style: TextStyle(
-              color: AppColors.text,
-              fontSize: 25,
-              fontWeight: FontWeight.w900,
+            formatMoney(economy.grossMargin, decimals: 0),
+            style: AppTextStyles.figure.copyWith(
+              fontSize: 28,
+              color: loss ? AppColors.error : AppColors.text,
             ),
           ),
         ),
-        ProfileIconButton(user: user, onUserChanged: onUserChanged),
-      ],
-    );
-  }
-}
-
-class _HeaderCard extends StatelessWidget {
-  const _HeaderCard({required this.user, required this.summary});
-
-  final AppUser user;
-  final DashboardSummary summary;
-
-  @override
-  Widget build(BuildContext context) {
-    final name = user.prenom.trim().isNotEmpty
-        ? user.prenom.trim()
-        : user.fullName.trim().isNotEmpty
-        ? user.fullName.trim()
-        : 'Bienvenue';
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppColors.primary, AppColors.primaryDark],
-        ),
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Bonjour $name',
-            style: AppTextStyles.headlineMedium.copyWith(
-              color: AppColors.white,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 8),
-          _HeaderLine(
-            icon: Icons.agriculture_outlined,
-            text: 'Exploitation : ${summary.exploitationName}',
-          ),
-          const SizedBox(height: 5),
-          _HeaderLine(icon: Icons.calendar_today_outlined, text: _todayLabel()),
-          const SizedBox(height: 5),
-          _HeaderLine(
-            icon: Icons.flag_outlined,
-            text: summary.activeCampaign == null
-                ? 'Campagne active : non définie'
-                : 'Campagne active : ${summary.activeCampaign}',
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _HeaderLine extends StatelessWidget {
-  const _HeaderLine({required this.icon, required this.text});
-
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Icon(icon, color: AppColors.white.withValues(alpha: 0.86), size: 17),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.labelLarge.copyWith(
-              color: AppColors.white.withValues(alpha: 0.92),
-              fontWeight: FontWeight.w800,
-            ),
-          ),
+        const SizedBox(height: 4),
+        const Text(
+          'Provisoire tant que la campagne n’est pas clôturée.',
+          style: AppTextStyles.bodySmall,
         ),
       ],
     );
-  }
-}
-
-class _KpiGrid extends StatelessWidget {
-  const _KpiGrid({required this.summary});
-
-  final DashboardSummary summary;
-
-  @override
-  Widget build(BuildContext context) {
-    final kpis = summary.kpis;
-    final cards = [
-      _KpiData(
-        'Parcelles',
-        '${kpis.parcelsTotal}',
-        '${kpis.activeParcels} actives',
-        Icons.map_outlined,
-        AppColors.primary,
-      ),
-      _KpiData(
-        'Cultures',
-        '${kpis.activeCultures}',
-        'en cours',
-        Icons.spa_outlined,
-        AppColors.leaf,
-      ),
-      _KpiData(
-        'À faire',
-        '${kpis.operationsThisWeek}',
-        '${kpis.operationsToday} aujourd’hui',
-        Icons.event_note_outlined,
-        AppColors.info,
-      ),
-      _KpiData(
-        'Réalisées',
-        '${kpis.realizedOperationsThisMonth}',
-        'ce mois',
-        Icons.task_alt_outlined,
-        AppColors.success,
-      ),
-      _KpiData(
-        'Coûts',
-        formatCurrencyMad(kpis.monthCosts, decimals: 0),
-        'ce mois',
-        Icons.receipt_long_outlined,
-        AppColors.earth,
-      ),
-      _KpiData(
-        'Recettes',
-        formatCurrencyMad(kpis.monthRevenue, decimals: 0),
-        'ce mois',
-        Icons.point_of_sale_outlined,
-        AppColors.primary,
-      ),
-      _KpiData(
-        'Marge',
-        formatCurrencyMad(kpis.provisionalMargin, decimals: 0),
-        'provisoire',
-        Icons.trending_up_outlined,
-        kpis.provisionalMargin < 0 ? AppColors.error : AppColors.success,
-      ),
-      _KpiData(
-        'Alertes',
-        '${kpis.activeAlerts}',
-        '${kpis.overdueOperations} retard',
-        Icons.warning_amber_rounded,
-        kpis.activeAlerts > 0 ? AppColors.warning : AppColors.success,
-      ),
+    final highest = math.max(economy.monthRevenue, economy.monthCosts);
+    final bars = Column(
+      children: [
+        _AmountBar(
+          label: 'Recettes',
+          amount: economy.monthRevenue,
+          highest: highest,
+          color: AppColors.primary,
+        ),
+        const SizedBox(height: 16),
+        _AmountBar(
+          label: 'Coûts',
+          amount: economy.monthCosts,
+          highest: highest,
+          color: AppColors.costFuel,
+        ),
+      ],
+    );
+    final facts = [
+      if (economy.bestParcel != null)
+        ('Parcelle la plus rentable', economy.bestParcel!.label),
+      if (economy.mostExpensiveParcel != null)
+        ('Parcelle la plus coûteuse', economy.mostExpensiveParcel!.label),
     ];
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final crossAxisCount = constraints.maxWidth >= 760
-            ? 4
-            : constraints.maxWidth >= 520
-            ? 3
-            : 2;
-        return GridView.builder(
-          itemCount: cards.length,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: crossAxisCount,
-            crossAxisSpacing: 10,
-            mainAxisSpacing: 10,
-            childAspectRatio: constraints.maxWidth >= 760 ? 2.15 : 1.62,
+    return AgriPanel(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 20),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth < 620) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [figure, const SizedBox(height: 22), bars],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(flex: 5, child: figure),
+                  const SizedBox(width: 40),
+                  Expanded(flex: 6, child: bars),
+                ],
+              );
+            },
           ),
-          itemBuilder: (context, index) => _KpiCard(data: cards[index]),
-        );
-      },
+        ),
+        for (final (label, value) in facts)
+          if (AppSpacing.isPhone(context))
+            _FactLine(label: label, value: value)
+          else
+            _MetricLine(label: label, value: value),
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: AppSpacing.isPhone(context)
+              ? _ActionGrid([
+                  _SmallAction(label: 'Coûts', onTap: onCosts),
+                  _SmallAction(label: 'Ventes', onTap: onSales),
+                  _SmallAction(label: 'Marges', onTap: onMargins),
+                  _SmallAction(label: 'Comparer', onTap: onComparison),
+                ])
+              : Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _SmallAction(label: 'Coûts', onTap: onCosts),
+                    _SmallAction(label: 'Ventes', onTap: onSales),
+                    _SmallAction(label: 'Marges', onTap: onMargins),
+                    _SmallAction(
+                      label: 'Comparer les parcelles',
+                      onTap: onComparison,
+                    ),
+                  ],
+                ),
+        ),
+      ],
     );
   }
 }
 
-class _KpiData {
-  const _KpiData(this.title, this.value, this.subtitle, this.icon, this.color);
+/// Boutons par deux, de même largeur, sur téléphone.
+class _ActionGrid extends StatelessWidget {
+  const _ActionGrid(this.actions);
 
-  final String title;
-  final String value;
-  final String subtitle;
-  final IconData icon;
-  final Color color;
-}
-
-class _KpiCard extends StatelessWidget {
-  const _KpiCard({required this.data});
-
-  final _KpiData data;
+  final List<Widget> actions;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: _cardDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+    return Column(
+      spacing: 8,
+      children: [
+        for (var i = 0; i < actions.length; i += 2)
           Row(
+            spacing: 8,
             children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: data.color.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(11),
-                ),
-                child: Icon(data.icon, color: data.color, size: 19),
-              ),
-              const Spacer(),
-              Text(
-                data.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTextStyles.labelSmall.copyWith(
-                  color: AppColors.muted,
-                  fontWeight: FontWeight.w900,
-                ),
+              Expanded(child: actions[i]),
+              Expanded(
+                child: i + 1 < actions.length
+                    ? actions[i + 1]
+                    : const SizedBox.shrink(),
               ),
             ],
           ),
-          const Spacer(),
-          Text(
-            data.value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.headlineSmall.copyWith(
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            data.subtitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.labelSmall.copyWith(
-              color: AppColors.textSecondary,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
+      ],
     );
+  }
+}
+
+class _AmountBar extends StatelessWidget {
+  const _AmountBar({
+    required this.label,
+    required this.amount,
+    required this.highest,
+    required this.color,
+  });
+
+  final String label;
+  final double amount;
+  final double highest;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final share = highest <= 0 ? 0.0 : (amount / highest).clamp(0.0, 1.0);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text(label, style: AppTextStyles.titleSmall)),
+            Text(
+              formatMoney(amount, decimals: 0),
+              style: AppTextStyles.figure.copyWith(fontSize: 15),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(3),
+          child: SizedBox(
+            height: 14,
+            child: ColoredBox(
+              color: AppColors.background,
+              child: FractionallySizedBox(
+                alignment: Alignment.centerLeft,
+                widthFactor: share,
+                child: ColoredBox(color: color),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Quatre comptes de l'exploitation.
+class _Figures extends StatelessWidget {
+  const _Figures({required this.kpis});
+
+  final DashboardKpis kpis;
+
+  @override
+  Widget build(BuildContext context) {
+    final isLate = kpis.overdueOperations > 0;
+    return AgriFigures([
+      AgriFigure(
+        label: 'Parcelles',
+        value: '${kpis.parcelsTotal}',
+        note: 'dont ${kpis.activeParcels} en culture',
+      ),
+      AgriFigure(
+        label: 'Cultures',
+        value: '${kpis.activeCultures}',
+        note: 'en cours',
+      ),
+      AgriFigure(
+        label: 'À faire cette semaine',
+        value: '${kpis.operationsThisWeek}',
+        note: isLate
+            ? 'et ${kpis.overdueOperations} en retard'
+            : 'dont ${kpis.operationsToday} aujourd’hui',
+        noteColor: isLate ? AppColors.error : null,
+      ),
+      AgriFigure(
+        label: 'Opérations réalisées',
+        value: '${kpis.realizedOperationsThisMonth}',
+        note: 'ce mois-ci',
+      ),
+    ]);
   }
 }
 
 class _DashboardSection extends StatelessWidget {
   const _DashboardSection({
     required this.title,
-    required this.child,
+    required this.rows,
     this.actionLabel,
     this.onAction,
   });
 
   final String title;
-  final Widget child;
+  final List<Widget> rows;
   final String? actionLabel;
   final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(15),
-      decoration: _cardDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  style: AppTextStyles.headlineSmall.copyWith(
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
-              if (actionLabel != null && onAction != null)
-                TextButton(onPressed: onAction, child: Text(actionLabel!)),
-            ],
-          ),
-          const SizedBox(height: 10),
-          child,
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AgriSectionHeader(
+          title: title,
+          actionLabel: actionLabel,
+          onActionTap: onAction,
+        ),
+        AgriPanel(children: rows),
+      ],
     );
   }
 }
@@ -645,450 +562,219 @@ class _ResponsivePair extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(child: first),
-              const SizedBox(width: 14),
+              const SizedBox(width: 24),
               Expanded(child: second),
             ],
           );
         }
-        return Column(children: [first, const SizedBox(height: 16), second]);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [first, const SizedBox(height: 28), second],
+        );
       },
     );
   }
 }
 
-class _OperationsOverview extends StatelessWidget {
-  const _OperationsOverview({required this.operations});
-
-  final List<DashboardOperation> operations;
-
-  @override
-  Widget build(BuildContext context) {
-    if (operations.isEmpty) {
-      return const _EmptyPanel(
-        icon: Icons.event_available_outlined,
-        title: 'Aucune opération prévue pour aujourd’hui.',
+List<Widget> _operationRows(List<DashboardOperation> operations) {
+  if (operations.isEmpty) {
+    return const [
+      _EmptyRow(
+        title: 'Rien à faire aujourd’hui',
         message: 'Les prochaines tâches apparaîtront ici après planification.',
-      );
-    }
-    return Column(
-      children: [
-        for (final operation in operations.take(5))
-          _OperationTile(operation: operation),
-      ],
-    );
-  }
-}
-
-class _OperationTile extends StatelessWidget {
-  const _OperationTile({required this.operation});
-
-  final DashboardOperation operation;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = _operationStatusColor(operation.status);
-    return _ListTileFrame(
-      icon: Icons.agriculture_outlined,
-      iconColor: color,
-      title: operation.name,
-      subtitle:
-          '${operation.parcel} • ${operation.culture} • ${formatDateTimeFr(operation.plannedDate)}',
-      trailing: _StatusPill(
-        label: _operationStatusLabel(operation.status),
-        color: color,
       ),
-    );
+    ];
   }
+  return [for (final operation in operations.take(5)) _OperationRow(operation)];
 }
 
-class _EconomyOverview extends StatelessWidget {
-  const _EconomyOverview({
-    required this.economy,
-    required this.onCosts,
-    required this.onSales,
-    required this.onMargins,
-    required this.onComparison,
-  });
-
-  final DashboardEconomy economy;
-  final VoidCallback onCosts;
-  final VoidCallback onSales;
-  final VoidCallback onMargins;
-  final VoidCallback onComparison;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const _StatusPill(
-          label: 'Résultats provisoires',
-          color: AppColors.info,
-        ),
-        const SizedBox(height: 12),
-        _MetricLine(
-          label: 'Coûts totaux',
-          value: formatCurrencyMad(economy.monthCosts),
-        ),
-        _MetricLine(
-          label: 'Recettes totales',
-          value: formatCurrencyMad(economy.monthRevenue),
-        ),
-        _MetricLine(
-          label: 'Marge brute provisoire',
-          value: formatCurrencyMad(economy.grossMargin),
-          valueColor: economy.grossMargin < 0
-              ? AppColors.error
-              : AppColors.success,
-        ),
-        const SizedBox(height: 10),
-        if (economy.bestParcel != null)
-          _HighlightLine(
-            icon: Icons.star_outline,
-            label: 'Parcelle la plus rentable',
-            value: economy.bestParcel!.label,
-          ),
-        if (economy.mostExpensiveParcel != null)
-          _HighlightLine(
-            icon: Icons.receipt_long_outlined,
-            label: 'Parcelle la plus coûteuse',
-            value: economy.mostExpensiveParcel!.label,
-          ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            _SmallAction(
-              label: 'Coûts',
-              icon: Icons.receipt_long_outlined,
-              onTap: onCosts,
-            ),
-            _SmallAction(
-              label: 'Ventes',
-              icon: Icons.point_of_sale_outlined,
-              onTap: onSales,
-            ),
-            _SmallAction(
-              label: 'Marges',
-              icon: Icons.trending_up_outlined,
-              onTap: onMargins,
-            ),
-            _SmallAction(
-              label: 'Comparer',
-              icon: Icons.compare_arrows_rounded,
-              onTap: onComparison,
-            ),
-          ],
-        ),
-      ],
-    );
+List<Widget> _alertRows(List<DashboardAlert> alerts) {
+  if (alerts.isEmpty) {
+    return const [
+      _EmptyRow(
+        title: 'Aucune alerte',
+        message: 'Les retards et les stocks bas seront signalés ici.',
+      ),
+    ];
   }
+  return [
+    for (final alert in alerts.take(6))
+      _NoticeRow(
+        message: alert.message.replaceAll(' — ', ', '),
+        severity: alert.severity,
+      ),
+  ];
 }
 
-class _ParcelsOverview extends StatelessWidget {
-  const _ParcelsOverview({required this.parcels, required this.onAddParcel});
-
-  final DashboardParcels parcels;
-  final VoidCallback onAddParcel;
-
-  @override
-  Widget build(BuildContext context) {
-    if (parcels.total == 0) {
-      return _EmptyPanel(
-        icon: Icons.map_outlined,
-        title: 'Aucune parcelle enregistrée.',
-        message: 'Commencez par ajouter une parcelle.',
+List<Widget> _parcelRows(DashboardParcels parcels, VoidCallback onAddParcel) {
+  if (parcels.total == 0) {
+    return [
+      _EmptyRow(
+        title: 'Aucune parcelle enregistrée',
+        message: 'Dessinez votre première parcelle sur la carte.',
         actionLabel: 'Ajouter une parcelle',
         onAction: onAddParcel,
-      );
-    }
-    return Column(
-      children: [
-        for (final parcel in parcels.items)
-          _ListTileFrame(
-            icon: parcel.status == 'Active'
-                ? Icons.eco_outlined
-                : Icons.warning_amber_rounded,
-            iconColor: parcel.status == 'Active'
-                ? AppColors.primary
-                : AppColors.warning,
-            title: parcel.name,
-            subtitle:
-                '${parcel.culture} • ${formatHectares(parcel.areaHa)}\nDernière : ${parcel.lastOperation ?? '--'} • Prochaine : ${parcel.nextOperation ?? '--'}',
-            trailing: _StatusPill(
-              label: parcel.status,
-              color: parcel.status == 'Active'
-                  ? AppColors.success
-                  : AppColors.warning,
-            ),
-          ),
-      ],
-    );
+      ),
+    ];
   }
+  return [
+    for (final parcel in parcels.items)
+      _Row(
+        leading: ParcelThumbnail(parcelName: parcel.name, size: 40),
+        title: parcel.name,
+        subtitle: [
+          parcel.status == 'Active'
+              ? '${parcel.culture}, ${formatHectares(parcel.areaHa)}'
+              : '${formatHectares(parcel.areaHa)}, ${parcel.status.toLowerCase()}',
+          if (parcel.lastOperation != null)
+            'Dernière opération : ${parcel.lastOperation}',
+          if (parcel.nextOperation != null)
+            'Prochaine : ${parcel.nextOperation}',
+        ].join('\n'),
+      ),
+  ];
 }
 
-class _StocksOverview extends StatelessWidget {
-  const _StocksOverview({required this.stocks});
-
-  final DashboardStocks stocks;
-
-  @override
-  Widget build(BuildContext context) {
-    if (stocks.articles == 0) {
-      return const _EmptyPanel(
-        icon: Icons.inventory_2_outlined,
-        title: 'Aucun stock enregistré.',
+List<Widget> _stockRows(DashboardStocks stocks) {
+  if (stocks.articles == 0) {
+    return const [
+      _EmptyRow(
+        title: 'Aucun stock enregistré',
         message: 'Les intrants et carburants apparaîtront ici après achat.',
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _MetricLine(label: 'Articles en stock', value: '${stocks.articles}'),
-        _MetricLine(label: 'Stock faible', value: '${stocks.lowStock}'),
-        _MetricLine(label: 'Ruptures', value: '${stocks.outOfStock}'),
-        _MetricLine(
-          label: 'Carburant disponible',
-          value: '${formatNumber(stocks.fuelAvailable, decimals: 1)} L',
-        ),
-        if (stocks.criticalItems.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          for (final item in stocks.criticalItems.take(4))
-            _AlertMiniLine(
-              message:
-                  '${item.name} : ${formatNumber(item.quantity)} ${item.unit}',
-              color: item.status == 'RUPTURE'
-                  ? AppColors.error
-                  : AppColors.warning,
-            ),
-        ],
-      ],
-    );
+      ),
+    ];
   }
+  return [
+    _MetricLine(label: 'Articles en stock', value: '${stocks.articles}'),
+    _MetricLine(label: 'Stocks bas', value: '${stocks.lowStock}'),
+    _MetricLine(label: 'Ruptures', value: '${stocks.outOfStock}'),
+    _MetricLine(
+      label: 'Carburant disponible',
+      value: '${formatNumber(stocks.fuelAvailable, decimals: 1)} L',
+    ),
+    for (final item in stocks.criticalItems.take(4))
+      _NoticeRow(
+        message: item.status == 'RUPTURE'
+            ? '${withAccents(item.name)} : rupture de stock'
+            : '${withAccents(item.name)} : il reste ${formatNumber(item.quantity)} ${item.unit}',
+        severity: item.status == 'RUPTURE' ? 'danger' : 'warning',
+      ),
+  ];
 }
 
-class _SalesOverview extends StatelessWidget {
-  const _SalesOverview({required this.sales});
-
-  final DashboardSales sales;
-
-  @override
-  Widget build(BuildContext context) {
-    if (sales.recent.isEmpty) {
-      return const _EmptyPanel(
-        icon: Icons.point_of_sale_outlined,
-        title: 'Aucune vente enregistrée.',
-        message: 'Les dernières ventes apparaîtront ici.',
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _MetricLine(
-          label: 'Total ventes du mois',
-          value: formatCurrencyMad(sales.monthTotal),
-        ),
-        const SizedBox(height: 8),
-        for (final sale in sales.recent.take(4))
-          _ListTileFrame(
-            icon: Icons.sell_outlined,
-            iconColor: AppColors.primary,
-            title: sale.product,
-            subtitle:
-                '${sale.parcel} • ${formatNumber(sale.quantity)} ${sale.unit} • ${formatDateTimeFr(sale.saleDate)}',
-            trailing: Text(
-              formatCurrencyMad(sale.amount, decimals: 0),
-              style: const TextStyle(
-                color: AppColors.primaryDark,
-                fontSize: 12,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ),
-      ],
-    );
+List<Widget> _saleRows(DashboardSales sales) {
+  if (sales.recent.isEmpty) {
+    return const [
+      _EmptyRow(
+        title: 'Aucune vente enregistrée',
+        message: 'Vos dernières ventes apparaîtront ici.',
+      ),
+    ];
   }
+  return [
+    _MetricLine(
+      label: 'Total du mois',
+      value: formatMoney(sales.monthTotal, decimals: 0),
+    ),
+    for (final sale in sales.recent.take(4))
+      _Row(
+        leading: ParcelThumbnail(parcelName: sale.parcel, size: 40),
+        title: sale.product,
+        subtitle:
+            '${formatNumber(sale.quantity)} ${sale.unit}, ${formatDateTimeFr(sale.saleDate)}\n${sale.parcel}',
+        value: formatMoney(sale.amount, decimals: 0),
+      ),
+  ];
 }
 
-class _AlertsOverview extends StatelessWidget {
-  const _AlertsOverview({required this.alerts});
-
-  final List<DashboardAlert> alerts;
-
-  @override
-  Widget build(BuildContext context) {
-    if (alerts.isEmpty) {
-      return const _EmptyPanel(
-        icon: Icons.check_circle_outline,
-        title: 'Aucune alerte importante.',
-        message: 'La situation générale est stable pour le moment.',
-      );
-    }
-    return Column(
-      children: [
-        for (final alert in alerts.take(6))
-          _AlertMiniLine(
-            message: alert.message,
-            color: _alertColor(alert.severity),
-          ),
-      ],
-    );
-  }
-}
-
-class _WeatherOverview extends StatelessWidget {
-  const _WeatherOverview({required this.weather});
-
-  final DashboardWeather? weather;
-
-  @override
-  Widget build(BuildContext context) {
-    final value = weather;
-    if (value == null) {
-      return const _EmptyPanel(
-        icon: Icons.wb_cloudy_outlined,
-        title: 'Météo non disponible pour le moment.',
+List<Widget> _weatherRows(DashboardWeather? weather) {
+  if (weather == null) {
+    return const [
+      _EmptyRow(
+        title: 'Météo indisponible',
         message:
             'Renseignez la localisation de l’exploitation pour importer la météo.',
-      );
-    }
-    final rain = value.rain ?? 0;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _MetricLine(
-          label: 'Température actuelle',
-          value: value.temperature == null
-              ? '--'
-              : '${formatNumber(value.temperature, decimals: 1)} °C',
-        ),
-        _MetricLine(
-          label: 'Humidité',
-          value: value.humidity == null
-              ? '--'
-              : '${formatNumber(value.humidity, decimals: 0)} %',
-        ),
-        _MetricLine(
-          label: 'Pluie prévue / observée',
-          value: rain <= 0 ? 'Non' : '${formatNumber(rain, decimals: 1)} mm',
-        ),
-        _MetricLine(
-          label: 'Vent',
-          value: value.wind == null
-              ? '--'
-              : '${formatNumber(value.wind, decimals: 0)} km/h',
-        ),
-        const SizedBox(height: 8),
-        _AlertMiniLine(
-          message: rain <= 0
-              ? 'Conseil : conditions favorables, vérifier le besoin d’irrigation.'
-              : 'Conseil : pluie détectée, adapter irrigation et traitement.',
-          color: AppColors.info,
-        ),
-      ],
-    );
-  }
-}
-
-class _ResourcesOverview extends StatelessWidget {
-  const _ResourcesOverview({
-    required this.equipment,
-    required this.workforce,
-    required this.onEquipment,
-    required this.onWorkforce,
-  });
-
-  final DashboardEquipment equipment;
-  final DashboardWorkforce workforce;
-  final VoidCallback onEquipment;
-  final VoidCallback onWorkforce;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _MetricLine(
-          label: 'Équipements actifs',
-          value: '${equipment.active}/${equipment.total}',
-        ),
-        _MetricLine(
-          label: 'Équipements en panne',
-          value: '${equipment.down}',
-          valueColor: equipment.down > 0 ? AppColors.error : AppColors.success,
-        ),
-        _MetricLine(
-          label: 'Main-d’œuvre active',
-          value: '${workforce.active}/${workforce.total}',
-        ),
-        _MetricLine(label: 'Permanents', value: '${workforce.permanent}'),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            _SmallAction(
-              label: 'Équipements',
-              icon: Icons.precision_manufacturing_outlined,
-              onTap: onEquipment,
-            ),
-            _SmallAction(
-              label: 'Main-d’œuvre',
-              icon: Icons.groups_2_outlined,
-              onTap: onWorkforce,
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _ProvisionalNotice extends StatelessWidget {
-  const _ProvisionalNotice({required this.economy});
-
-  final DashboardEconomy economy;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.infoLight,
-        borderRadius: BorderRadius.circular(12),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: const [
-          Icon(Icons.info_outline, color: AppColors.info),
-          SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              'Les résultats économiques sont provisoires tant que la campagne n’est pas clôturée.',
-              style: TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w800,
-                height: 1.3,
+    ];
+  }
+  final rain = weather.rain ?? 0;
+  String measure(num? value, String unit, {int decimals = 0}) =>
+      value == null ? '--' : '${formatNumber(value, decimals: decimals)} $unit';
+  return [
+    _MetricLine(
+      label: 'Température',
+      value: measure(weather.temperature, '°C', decimals: 1),
+    ),
+    _MetricLine(label: 'Humidité', value: measure(weather.humidity, '%')),
+    _MetricLine(
+      label: 'Pluie prévue ou observée',
+      value: rain <= 0 ? 'Aucune' : measure(rain, 'mm', decimals: 1),
+    ),
+    _MetricLine(label: 'Vent', value: measure(weather.wind, 'km/h')),
+    _NoticeRow(
+      message: rain <= 0
+          ? 'Pas de pluie : vérifiez le besoin d’irrigation.'
+          : 'Pluie détectée : adaptez l’irrigation et les traitements.',
+      severity: 'info',
+    ),
+  ];
+}
+
+List<Widget> _resourceRows(
+  DashboardEquipment equipment,
+  DashboardWorkforce workforce, {
+  required VoidCallback onEquipment,
+  required VoidCallback onWorkforce,
+}) {
+  return [
+    _MetricLine(
+      label: 'Équipements en service',
+      value: '${equipment.active} sur ${equipment.total}',
+    ),
+    _MetricLine(
+      label: 'Équipements en panne',
+      value: '${equipment.down}',
+      valueColor: equipment.down > 0 ? AppColors.error : AppColors.text,
+    ),
+    _MetricLine(
+      label: 'Personnes en activité',
+      value: '${workforce.active} sur ${workforce.total}',
+    ),
+    _MetricLine(label: 'Permanents', value: '${workforce.permanent}'),
+    Padding(
+      padding: const EdgeInsets.all(16),
+      child: Builder(
+        builder: (context) => AppSpacing.isPhone(context)
+            ? _ActionGrid([
+                _SmallAction(label: 'Équipements', onTap: onEquipment),
+                _SmallAction(label: 'Opérations', onTap: onWorkforce),
+              ])
+            : Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _SmallAction(
+                    label: 'Voir les équipements',
+                    onTap: onEquipment,
+                  ),
+                  _SmallAction(
+                    label: 'Voir les opérations',
+                    onTap: onWorkforce,
+                  ),
+                ],
               ),
-            ),
-          ),
-        ],
       ),
-    );
-  }
+    ),
+  ];
 }
 
-class _QuickActionsSection extends StatelessWidget {
-  const _QuickActionsSection({
+class _Shortcuts extends StatelessWidget {
+  const _Shortcuts({
     required this.onAddParcel,
     required this.onPlanOperation,
     required this.onRecordOperation,
     required this.onAddSale,
     required this.onAddStock,
-    required this.onMargins,
-    required this.onComparison,
   });
 
   final VoidCallback onAddParcel;
@@ -1096,170 +782,136 @@ class _QuickActionsSection extends StatelessWidget {
   final VoidCallback onRecordOperation;
   final VoidCallback onAddSale;
   final VoidCallback onAddStock;
-  final VoidCallback onMargins;
-  final VoidCallback onComparison;
 
   @override
   Widget build(BuildContext context) {
     final actions = [
-      _QuickActionData(
-        'Ajouter une parcelle',
-        Icons.add_location_alt_outlined,
-        onAddParcel,
-      ),
-      _QuickActionData('Planifier', Icons.event_note_outlined, onPlanOperation),
-      _QuickActionData(
-        'Réaliser',
-        Icons.agriculture_outlined,
-        onRecordOperation,
-      ),
-      _QuickActionData('Vente', Icons.point_of_sale_outlined, onAddSale),
-      _QuickActionData('Stock', Icons.inventory_2_outlined, onAddStock),
-      _QuickActionData('Marges', Icons.trending_up_outlined, onMargins),
-      _QuickActionData('Comparer', Icons.compare_arrows_rounded, onComparison),
+      ('Planifier une opération', onPlanOperation),
+      ('Enregistrer une opération', onRecordOperation),
+      ('Enregistrer une vente', onAddSale),
+      ('Gérer les stocks', onAddStock),
+      ('Ajouter une parcelle', onAddParcel),
     ];
-
-    return _DashboardSection(
-      title: 'Actions rapides',
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final buttonWidth = constraints.maxWidth >= 760
-              ? (constraints.maxWidth - 36) / 4
-              : constraints.maxWidth >= 520
-              ? (constraints.maxWidth - 24) / 3
-              : (constraints.maxWidth - 12) / 2;
-          return Wrap(
-            spacing: 12,
-            runSpacing: 12,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const AgriSectionHeader(title: 'Raccourcis'),
+        if (AppSpacing.isPhone(context))
+          AgriPanel(
             children: [
-              for (final action in actions)
-                SizedBox(
-                  width: buttonWidth,
-                  child: _QuickActionButton(action: action),
-                ),
+              for (final (label, onTap) in actions)
+                AgriListRow(title: label, onTap: onTap),
             ],
-          );
-        },
-      ),
+          )
+        else
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final (label, onTap) in actions)
+                _SmallAction(label: label, onTap: onTap),
+            ],
+          ),
+      ],
     );
   }
 }
 
-class _QuickActionData {
-  const _QuickActionData(this.label, this.icon, this.onTap);
+/// Opération prévue. Sur téléphone, la même ligne que dans la planification.
+class _OperationRow extends StatelessWidget {
+  const _OperationRow(this.operation);
 
-  final String label;
-  final IconData icon;
-  final VoidCallback onTap;
-}
-
-class _QuickActionButton extends StatelessWidget {
-  const _QuickActionButton({required this.action});
-
-  final _QuickActionData action;
+  final DashboardOperation operation;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.primaryLight,
-      borderRadius: BorderRadius.circular(13),
-      child: InkWell(
-        onTap: action.onTap,
-        borderRadius: BorderRadius.circular(13),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(action.icon, color: AppColors.primaryDark, size: 18),
-              const SizedBox(width: 7),
-              Flexible(
-                child: Text(
-                  action.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.primaryDark,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+    final date = operation.plannedDate;
+    final leading = ParcelThumbnail(parcelName: operation.parcel, size: 40);
+    final status = TaskStatus.of(date);
+    if (AppSpacing.isPhone(context)) {
+      return AgriTaskRow(
+        leading: leading,
+        title: operation.name,
+        place: operation.parcel,
+        when: date == null ? 'Sans date' : taskDate(date),
+        status: status,
+      );
+    }
+    return _Row(
+      leading: leading,
+      title: operation.name,
+      subtitle: '${operation.parcel}, ${formatDateTimeFr(date)}',
+      trailing: TaskStatusBadge(status),
     );
   }
 }
 
-class _ListTileFrame extends StatelessWidget {
-  const _ListTileFrame({
-    required this.icon,
-    required this.iconColor,
+class _Row extends StatelessWidget {
+  const _Row({
+    required this.leading,
     required this.title,
     required this.subtitle,
+    this.value,
     this.trailing,
   });
 
-  final IconData icon;
-  final Color iconColor;
+  final Widget leading;
   final String title;
   final String subtitle;
+
+  /// Montant de la ligne, à droite.
+  final String? value;
   final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 9),
-      padding: const EdgeInsets.all(11),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(13),
-      ),
+    final phone = AppSpacing.isPhone(context);
+    final value = this.value;
+    final trailing =
+        this.trailing ??
+        (value == null || phone
+            ? null
+            : Text(value, style: AppTextStyles.figure.copyWith(fontSize: 15)));
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: iconColor.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(icon, color: iconColor, size: 20),
-          ),
-          const SizedBox(width: 10),
+          leading,
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.text,
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  subtitle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    height: 1.25,
-                  ),
-                ),
+                AgriTitleValue(title, value: phone ? value : null),
+                const SizedBox(height: 2),
+                Text(subtitle, style: AppTextStyles.bodySmall),
               ],
             ),
           ),
-          if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+          if (trailing != null) ...[const SizedBox(width: 10), trailing],
+        ],
+      ),
+    );
+  }
+}
+
+/// Fait à retenir sur téléphone : l'intitulé, puis la réponse en dessous.
+class _FactLine extends StatelessWidget {
+  const _FactLine({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: AppTextStyles.bodySmall),
+          Text(value, style: AppTextStyles.titleSmall),
         ],
       ),
     );
@@ -1280,25 +932,16 @@ class _MetricLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
         children: [
-          Expanded(
+          Expanded(child: Text(label, style: AppTextStyles.bodyMedium)),
+          const SizedBox(width: 12),
+          Flexible(
             child: Text(
-              label,
-              style: const TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          Text(
-            value,
-            style: TextStyle(
-              color: valueColor,
-              fontSize: 13,
-              fontWeight: FontWeight.w900,
+              value,
+              textAlign: TextAlign.end,
+              style: AppTextStyles.titleSmall.copyWith(color: valueColor),
             ),
           ),
         ],
@@ -1307,146 +950,68 @@ class _MetricLine extends StatelessWidget {
   }
 }
 
-class _HighlightLine extends StatelessWidget {
-  const _HighlightLine({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 7),
-      child: Row(
-        children: [
-          Icon(icon, color: AppColors.primary, size: 17),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              '$label : $value',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AlertMiniLine extends StatelessWidget {
-  const _AlertMiniLine({required this.message, required this.color});
+class _NoticeRow extends StatelessWidget {
+  const _NoticeRow({required this.message, required this.severity});
 
   final String message;
-  final Color color;
+  final String severity;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(12),
-      ),
+    final (icon, color) = switch (severity) {
+      'danger' => (Icons.error_outline, AppColors.error),
+      'warning' => (Icons.warning_amber_rounded, AppColors.warning),
+      _ => (Icons.info_outline, AppColors.info),
+    };
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.circle, color: color, size: 8),
-          const SizedBox(width: 8),
+          Icon(icon, color: color, size: 21),
+          const SizedBox(width: 12),
           Expanded(
             child: Text(
               message,
-              style: const TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-                height: 1.25,
-              ),
+              style: AppTextStyles.bodyMedium.copyWith(color: AppColors.text),
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _StatusPill extends StatelessWidget {
-  const _StatusPill({required this.label, required this.color});
-
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          color: color,
-          fontSize: 10,
-          fontWeight: FontWeight.w900,
-        ),
       ),
     );
   }
 }
 
 class _SmallAction extends StatelessWidget {
-  const _SmallAction({
-    required this.label,
-    required this.icon,
-    required this.onTap,
-  });
+  const _SmallAction({required this.label, required this.onTap});
 
   final String label;
-  final IconData icon;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return OutlinedButton.icon(
+    return OutlinedButton(
       onPressed: onTap,
-      icon: Icon(icon, size: 16),
-      label: Text(label),
       style: OutlinedButton.styleFrom(
+        backgroundColor: AppColors.white,
         foregroundColor: AppColors.primaryDark,
-        side: const BorderSide(color: AppColors.border),
-        textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        minimumSize: const Size(0, 44),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
       ),
+      child: Text(label),
     );
   }
 }
 
-class _EmptyPanel extends StatelessWidget {
-  const _EmptyPanel({
-    required this.icon,
+class _EmptyRow extends StatelessWidget {
+  const _EmptyRow({
     required this.title,
     required this.message,
     this.actionLabel,
     this.onAction,
   });
 
-  final IconData icon;
   final String title;
   final String message;
   final String? actionLabel;
@@ -1454,39 +1019,16 @@ class _EmptyPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(13),
-      ),
+    return Padding(
+      padding: const EdgeInsets.all(18),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: AppColors.primary, size: 30),
-          const SizedBox(height: 8),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: AppColors.text,
-              fontSize: 14,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 5),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              height: 1.25,
-            ),
-          ),
+          Text(title, style: AppTextStyles.titleMedium),
+          const SizedBox(height: 4),
+          Text(message, style: AppTextStyles.bodySmall),
           if (actionLabel != null && onAction != null) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 14),
             FilledButton(onPressed: onAction, child: Text(actionLabel!)),
           ],
         ],
@@ -1500,87 +1042,15 @@ class _DashboardLoading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const SizedBox(
-      height: 480,
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CircularProgressIndicator(),
-            SizedBox(height: 14),
-            Text(
-              'Chargement du tableau de bord...',
-              style: TextStyle(
-                color: AppColors.muted,
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
-      ),
+    return const Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AgriSkeleton(height: 210),
+        SizedBox(height: 16),
+        AgriSkeleton(height: 96),
+        SizedBox(height: 28),
+        AgriListSkeleton(),
+      ],
     );
   }
-}
-
-BoxDecoration _cardDecoration() {
-  return BoxDecoration(
-    color: AppColors.white,
-    borderRadius: BorderRadius.circular(16),
-    border: Border.all(color: AppColors.border),
-    boxShadow: [
-      BoxShadow(
-        color: AppColors.overlayDark,
-        blurRadius: 12,
-        offset: const Offset(0, 4),
-      ),
-    ],
-  );
-}
-
-String _operationStatusLabel(String status) {
-  switch (status) {
-    case 'EN_RETARD':
-      return 'En retard';
-    case 'AUJOURD_HUI':
-      return 'Aujourd’hui';
-    default:
-      return 'À venir';
-  }
-}
-
-Color _operationStatusColor(String status) {
-  switch (status) {
-    case 'EN_RETARD':
-      return AppColors.error;
-    case 'AUJOURD_HUI':
-      return AppColors.primary;
-    default:
-      return AppColors.info;
-  }
-}
-
-Color _alertColor(String severity) {
-  switch (severity) {
-    case 'danger':
-      return AppColors.error;
-    case 'warning':
-      return AppColors.warning;
-    default:
-      return AppColors.info;
-  }
-}
-
-String _todayLabel() {
-  final now = DateTime.now();
-  final weekday = const [
-    'lundi',
-    'mardi',
-    'mercredi',
-    'jeudi',
-    'vendredi',
-    'samedi',
-    'dimanche',
-  ][now.weekday - 1];
-  return '${weekday[0].toUpperCase()}${weekday.substring(1)} ${formatDateTimeFr(now)}';
 }

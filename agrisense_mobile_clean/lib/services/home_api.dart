@@ -3,10 +3,11 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../models/weather_alert.dart';
+import 'api_client.dart';
 import 'auth_api.dart';
 
 class HomeApi {
-  HomeApi({http.Client? client}) : _client = client ?? http.Client();
+  HomeApi({http.Client? client}) : _client = client ?? ApiClient();
 
   final http.Client _client;
 

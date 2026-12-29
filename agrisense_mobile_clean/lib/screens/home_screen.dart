@@ -1,37 +1,48 @@
-﻿import 'dart:convert';
+import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
-import 'package:provider/provider.dart';
 
 import '../models/app_user.dart';
 import '../models/farm_parcel.dart';
 import '../models/weather_alert.dart';
+import '../navigation/app_modules.dart';
+import '../navigation/app_shell.dart';
+import '../services/economic_margin_api.dart';
 import '../services/exploitation_api.dart';
 import '../services/home_api.dart';
 import '../services/parcelle_api.dart';
-import '../services/planning_api.dart';
-import '../state/main_navigation_state.dart';
+import '../state/parcel_shape_book.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
 import '../utils/format_helpers.dart';
-import '../widgets/agri_card.dart';
-import '../widgets/agri_map_controls.dart';
-import '../widgets/agri_pill_button.dart';
+import '../widgets/agri_app_bar.dart';
+import '../widgets/agri_columns.dart';
+import '../widgets/agri_data_table.dart';
+import '../widgets/agri_page_body.dart';
+import '../widgets/agri_panel.dart';
+import '../widgets/agri_section_header.dart';
+import '../widgets/agri_skeleton.dart';
 import '../widgets/agri_snackbar.dart';
-import '../widgets/greeting_hero_header.dart';
+import '../widgets/agri_status_badge.dart';
+import '../widgets/agri_task_row.dart';
 import '../widgets/home/empty_parcels_card.dart';
+import '../widgets/home/farm_satellite_map.dart';
 import '../widgets/home/home_error.dart';
-import '../widgets/satellite_map_layers.dart';
+import '../widgets/parcel_plan/farm_plan_parcel.dart';
+import '../widgets/parcel_plan/parcel_thumbnail.dart';
+import '../widgets/search_field.dart';
+import '../widgets/task_status.dart';
 import '../widgets/weather/agri_weather_icon.dart';
 import 'add_parcels_screen.dart';
-import 'agricultural_operation_entry_screen.dart';
 import 'parcel_details_screen.dart';
 import 'planning_screen.dart';
-import 'profile_screen.dart';
-import 'weather_screen.dart';
-
-enum _HomeOperationCancelChoice { postpone, remove }
+import 'planned_operation_actions.dart';
+import '../widgets/live_server_data.dart';
+import '../services/page_preloader.dart';
+import '../widgets/agri_fade.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -49,15 +60,18 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with LiveServerData {
   final _homeApi = HomeApi();
   final _parcelleApi = ParcelleApi();
-  final _planningApi = PlanningApi();
+  final _marginApi = EconomicMarginApi();
   final _mapController = MapController();
   final _parcelSearchController = TextEditingController();
+  final _scrollController = ScrollController();
 
-  late AppUser _currentUser = widget.user;
+  AppUser get _currentUser => widget.user;
+  Listenable? _returns;
   bool _isLoading = true;
+  bool _hasPreloaded = false;
   String? _error;
   String? _weatherError;
   _WeatherSnapshot? _weather;
@@ -65,8 +79,22 @@ class _HomeScreenState extends State<HomeScreen> {
   int _selectedWeatherAlertIndex = 0;
   List<_HomeParcel> _parcels = const [];
   List<_HomePlannedOperation> _plannedOperations = const [];
+
+  /// Marge de chaque parcelle, pour la carte. Vide tant qu'elle est inconnue.
+  Map<int, double> _margins = const {};
   int _selectedMapParcelIndex = 0;
   String _parcelSearchQuery = '';
+
+  @override
+  List<String> get serverData => const [
+    '/parcelles/exploitation/',
+    '/plans/exploitation/',
+    '/meteo/exploitation/',
+  ];
+
+  @override
+  Future<void> reloadQuietly() =>
+      _loadHome(quiet: !_isLoading && _error == null);
 
   @override
   void initState() {
@@ -86,16 +114,32 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _returns?.removeListener(_refresh);
     _parcelSearchController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
-  Future<void> _loadHome() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-      _weatherError = null;
-    });
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final returns = AppShell.maybeOf(context)?.returns;
+    if (returns == _returns) return;
+    _returns?.removeListener(_refresh);
+    _returns = returns?..addListener(_refresh);
+  }
+
+  /// Au retour d'une autre page, les données sont relues sans vider l'écran.
+  void _refresh() => _loadHome(quiet: !_isLoading && _error == null);
+
+  Future<void> _loadHome({bool quiet = false}) async {
+    if (!quiet) {
+      setState(() {
+        _isLoading = true;
+        _error = null;
+        _weatherError = null;
+      });
+    }
 
     try {
       final results = await Future.wait<dynamic>([
@@ -111,11 +155,16 @@ class _HomeScreenState extends State<HomeScreen> {
       final parcels = (results[0] as List<Map<String, dynamic>>)
           .map(_HomeParcel.fromJson)
           .toList();
+      ParcelShapeBook.instance.replaceWith(
+        parcels.map((parcel) => parcel.farmParcel).whereType<FarmParcel>(),
+      );
       setState(() {
         _parcels = parcels;
-        _plannedOperations = (results[1] as List<Map<String, dynamic>>)
-            .map(_HomePlannedOperation.fromJson)
-            .toList();
+        _plannedOperations =
+            (results[1] as List<Map<String, dynamic>>)
+                .map(_HomePlannedOperation.fromJson)
+                .toList()
+              ..sort(_HomePlannedOperation.byDate);
         _weather = weatherResult.snapshot;
         _weatherError = weatherResult.error;
         _weatherAlerts = weatherAlerts;
@@ -124,29 +173,61 @@ class _HomeScreenState extends State<HomeScreen> {
             : _selectedWeatherAlertIndex
                   .clamp(0, weatherAlerts.length - 1)
                   .toInt();
-        _selectedMapParcelIndex = parcels.isEmpty
-            ? 0
-            : _selectedMapParcelIndex.clamp(0, parcels.length - 1).toInt();
         _isLoading = false;
       });
+      final parcelIds = [
+        for (final parcel in parcels) ?parcel.farmParcel?.backendId,
+      ];
+      unawaited(_loadMargins(parcelIds));
+      if (!_hasPreloaded) {
+        _hasPreloaded = true;
+        unawaited(
+          preloadMenuPages(
+            exploitationId: widget.exploitation.id,
+            parcelIds: parcelIds,
+          ),
+        );
+      }
     } on ParcelleApiException catch (error) {
-      if (!mounted) return;
+      if (!mounted || quiet) return;
       setState(() {
         _error = error.message;
         _isLoading = false;
       });
     } on HomeApiException catch (error) {
-      if (!mounted) return;
+      if (!mounted || quiet) return;
       setState(() {
         _error = error.message;
         _isLoading = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || quiet) return;
       setState(() {
         _error = "Chargement de l'accueil impossible.";
         _isLoading = false;
       });
+    }
+  }
+
+  /// Les mêmes marges que la page « Marges ». Sans elles, la carte ne les
+  /// propose pas.
+  Future<void> _loadMargins(List<int> parcelIds) async {
+    if (parcelIds.isEmpty) return;
+    try {
+      final (_, rows) = await _marginApi.latestMargins(
+        exploitationId: widget.exploitation.id,
+        parcelId: parcelIds.length == 1 ? parcelIds.single : null,
+        year: DateTime.now().year,
+      );
+      if (!mounted) return;
+      setState(() {
+        _margins = {
+          for (final row in rows)
+            if (row.hasActivity) row.parcelId: row.margin,
+        };
+      });
+    } catch (error) {
+      debugPrint('Marges absentes de la carte : $error');
     }
   }
 
@@ -172,14 +253,6 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> _openProfile() async {
-    final updated = await Navigator.of(context).push<AppUser>(
-      MaterialPageRoute(builder: (_) => ProfileScreen(user: _currentUser)),
-    );
-    if (!mounted || updated == null) return;
-    setState(() => _currentUser = updated);
-  }
-
   Future<void> _openAddParcels() async {
     await Navigator.of(context).push(
       MaterialPageRoute(
@@ -189,7 +262,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
     );
-    if (mounted) await _loadHome();
+    if (mounted) await _loadHome(quiet: true);
   }
 
   Future<void> _openParcelDetails(_HomeParcel parcel) async {
@@ -208,71 +281,28 @@ class _HomeScreenState extends State<HomeScreen> {
         builder: (_) => ParcelDetailsScreen(
           user: _currentUser,
           exploitation: widget.exploitation,
-          parcels: [farmParcel],
-          singleParcelEdit: true,
+          parcel: farmParcel,
+          neighbours: [
+            for (final other in _parcels)
+              if (other.farmParcel?.id != farmParcel.id) ?other.farmParcel,
+          ],
         ),
       ),
     );
-    if (changed == true && mounted) await _loadHome();
+    if (changed == true && mounted) await _loadHome(quiet: true);
   }
 
-  void _openDashboard() {
-    Provider.of<MainNavigationState>(context, listen: false).setIndex(1);
-  }
+  void _openPlanning() =>
+      AppShell.maybeOf(context)?.openModule(AppModule.planning);
 
-  void _openPlanning() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => PlanningScreen(
-          user: _currentUser,
-          exploitation: widget.exploitation,
-        ),
-      ),
-    );
-  }
+  late final _actions = PlannedOperationActions(
+    user: _currentUser,
+    exploitation: widget.exploitation,
+  );
 
   Future<void> _realizeOperation(_HomePlannedOperation operation) async {
-    final operationId = operation.id;
-    if (operationId == null || operationId <= 0) {
-      AgriSnackBar.show(
-        context,
-        "Cette opération n'est pas encore liée à un planning enregistré.",
-        type: AgriSnackType.warning,
-      );
-      return;
-    }
-    try {
-      final contextData = await _planningApi
-          .executionContextForPlannedOperation(operationId);
-      if (!mounted) return;
-      final saved = await Navigator.of(context).push<bool>(
-        MaterialPageRoute(
-          builder: (_) => PlannedOperationRealizationScreen(
-            user: _currentUser,
-            exploitation: widget.exploitation,
-            executionContext: contextData,
-          ),
-        ),
-      );
-      if (saved == true && mounted) {
-        await _loadHome();
-        if (!mounted) return;
-        AgriSnackBar.show(
-          context,
-          'Opération réalisée et retirée des tâches à faire.',
-          type: AgriSnackType.success,
-        );
-      }
-    } on PlanningApiException catch (error) {
-      if (!mounted) return;
-      AgriSnackBar.show(context, error.message, type: AgriSnackType.error);
-    } catch (_) {
-      if (!mounted) return;
-      AgriSnackBar.show(
-        context,
-        "Ouverture du formulaire de réalisation impossible.",
-        type: AgriSnackType.error,
-      );
+    if (await _actions.realize(context, operation.id) && mounted) {
+      await _loadHome(quiet: true);
     }
   }
 
@@ -287,167 +317,51 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
     );
-    if (mounted) await _loadHome();
+    if (mounted) await _loadHome(quiet: true);
   }
 
   Future<void> _cancelOperation(_HomePlannedOperation operation) async {
-    final operationId = operation.id;
-    if (operationId == null || operationId <= 0) {
-      AgriSnackBar.show(
-        context,
-        "Cette opération ne peut pas être annulée depuis l'accueil.",
-        type: AgriSnackType.warning,
-      );
-      return;
-    }
-
-    final choice = await _showCancelOperationChoice(operation);
-    if (choice == null || !mounted) return;
-    if (choice == _HomeOperationCancelChoice.postpone) {
-      await _postponeOperation(operation);
-      return;
-    }
-
-    try {
-      await _planningApi.retirePlannedOperation(operationId);
-      if (!mounted) return;
-      await _loadHome();
-      if (!mounted) return;
-      AgriSnackBar.show(
-        context,
-        'Opération retirée du planning.',
-        type: AgriSnackType.success,
-      );
-    } on PlanningApiException catch (error) {
-      if (!mounted) return;
-      AgriSnackBar.show(context, error.message, type: AgriSnackType.error);
-    } catch (_) {
-      if (!mounted) return;
-      AgriSnackBar.show(
-        context,
-        "Retrait de l'opération impossible.",
-        type: AgriSnackType.error,
-      );
-    }
-  }
-
-  Future<_HomeOperationCancelChoice?> _showCancelOperationChoice(
-    _HomePlannedOperation operation,
-  ) {
-    return showDialog<_HomeOperationCancelChoice>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Que souhaitez-vous faire ?'),
-        content: Text(
-          'Pour « ${operation.title} », vous pouvez recevoir un rappel plus tard ou retirer cette tâche du planning.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Garder'),
-          ),
-          OutlinedButton.icon(
-            onPressed: () => Navigator.of(
-              dialogContext,
-            ).pop(_HomeOperationCancelChoice.postpone),
-            icon: const Icon(Icons.schedule_outlined, size: 18),
-            label: const Text('Me rappeler plus tard'),
-          ),
-          FilledButton.icon(
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.error,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () => Navigator.of(
-              dialogContext,
-            ).pop(_HomeOperationCancelChoice.remove),
-            icon: const Icon(Icons.delete_outline, size: 18),
-            label: const Text('Retirer du planning'),
-          ),
-        ],
-      ),
+    final changed = await _actions.postponeOrRemove(
+      context,
+      operationId: operation.id,
+      title: operation.title,
+      plannedDate: operation.plannedDateValue,
     );
+    if (changed && mounted) await _loadHome(quiet: true);
   }
 
-  Future<void> _postponeOperation(_HomePlannedOperation operation) async {
-    final operationId = operation.id;
-    if (operationId == null || operationId <= 0) return;
-    final today = DateUtils.dateOnly(DateTime.now());
-    final current = operation.plannedDateValue;
-    final initialDate = current != null && current.isAfter(today)
-        ? current.add(const Duration(days: 1))
-        : today.add(const Duration(days: 1));
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: initialDate,
-      firstDate: today,
-      lastDate: DateTime(2035),
-      helpText: 'Nouvelle date de rappel',
-      cancelText: 'Annuler',
-      confirmText: 'Reporter',
-    );
-    if (picked == null) return;
-    final iso = _apiDate(picked);
-    try {
-      await _planningApi.updatePlannedOperation(
-        operationId: operationId,
-        payload: {
-          'date_planifiee_utilisateur': iso,
-          'fenetre_planifiee_debut': iso,
-          'fenetre_planifiee_fin': iso,
-        },
-      );
-      if (!mounted) return;
-      await _loadHome();
-      if (!mounted) return;
-      AgriSnackBar.show(
-        context,
-        'Rappel reporté au ${formatDateTimeFr(picked)}.',
-        type: AgriSnackType.success,
-      );
-    } on PlanningApiException catch (error) {
-      if (!mounted) return;
-      AgriSnackBar.show(context, error.message, type: AgriSnackType.error);
-    } catch (_) {
-      if (!mounted) return;
-      AgriSnackBar.show(
-        context,
-        'Report du rappel impossible.',
-        type: AgriSnackType.error,
-      );
-    }
-  }
+  void _openWeather() =>
+      AppShell.maybeOf(context)?.openSection(AppSection.weather);
 
-  void _openWeather() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => WeatherScreen(
-          user: _currentUser,
-          exploitation: widget.exploitation,
-        ),
-      ),
-    );
-  }
+  /// Parcelles dont le contour est connu, dans l'ordre de la carte.
+  List<_HomeParcel> get _mappedParcels => [
+    for (final parcel in _parcels)
+      if (parcel.farmParcel != null) parcel,
+  ];
 
   void _focusParcelOnMap(_HomeParcel parcel) {
-    final index = _parcels.indexWhere((item) {
-      return item.farmParcel?.backendId == parcel.farmParcel?.backendId;
-    });
-    if (index >= 0) {
-      setState(() => _selectedMapParcelIndex = index);
+    final index = _mappedParcels.indexOf(parcel);
+    if (index < 0) return;
+    _selectMapParcel(index);
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _scrollController.jumpTo(0);
+    } else {
+      _scrollController.animateTo(
+        0,
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeInOut,
+      );
     }
-    final farmParcel = parcel.farmParcel;
-    if (farmParcel == null) return;
-    moveAgriMap(_mapController, center: farmParcel.center, zoom: 17);
   }
 
   void _selectMapParcel(int index) {
-    if (_parcels.isEmpty) return;
-    final safeIndex = index.clamp(0, _parcels.length - 1).toInt();
-    setState(() => _selectedMapParcelIndex = safeIndex);
-    final farmParcel = _parcels[safeIndex].farmParcel;
-    if (farmParcel == null) return;
-    moveAgriMap(_mapController, center: farmParcel.center, zoom: 17);
+    final parcels = _mappedParcels;
+    if (index < 0 || index >= parcels.length) return;
+    setState(() => _selectedMapParcelIndex = index);
+    FarmSatelliteMap.showParcel(
+      _mapController,
+      parcels[index].farmParcel!.points,
+    );
   }
 
   void _selectWeatherAlert(int index) {
@@ -461,134 +375,44 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final filteredParcels = _filteredParcels;
-    final surface = _parcels.fold<double>(
-      0,
-      (total, parcel) => total + (parcel.areaHa ?? 0),
-    );
-
+    final farm = widget.exploitation.name.trim();
+    final today = dayLabel(DateTime.now());
+    final wide = MediaQuery.sizeOf(context).width >= AppSpacing.wideLayout;
     return Scaffold(
-      backgroundColor: AppColors.background,
-      body: RefreshIndicator(
-        onRefresh: _loadHome,
-        color: AppColors.primary,
-        child: CustomScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            SliverToBoxAdapter(
-              child: GreetingHeroHeader(
-                greeting: _greetingLabel(),
-                userName: _currentUser.fullName.isEmpty
-                    ? 'Exploitant'
-                    : _currentUser.fullName,
-                subtitle: '${widget.exploitation.name} - ${_todayLabel()}',
-                onAvatarTap: _openProfile,
-                bellOnTap: _openDashboard,
-                searchField: HeroSearchField(
-                  controller: _parcelSearchController,
-                  hintText: 'Rechercher une parcelle',
-                  onChanged: (value) {
-                    setState(() => _parcelSearchQuery = value.trim());
-                  },
-                ),
-              ),
+      body: AgriPageBody(
+        child: Column(
+          children: [
+            AgriAppBar(
+              title: 'Accueil',
+              // Sur téléphone, la date est déjà en haut de l'écran.
+              subtitle: farm.isEmpty
+                  ? today
+                  : wide
+                  ? '$farm, ${today.toLowerCase()}'
+                  : farm,
+              primaryAction: _isLoading || _parcels.isEmpty
+                  ? null
+                  : AgriPageAction(
+                      label: 'Ajouter une parcelle',
+                      onPressed: _openAddParcels,
+                    ),
             ),
-            SliverToBoxAdapter(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 920),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 18, 18, 24),
+            Expanded(
+              child: AgriRefresh(
+                onRefresh: _loadHome,
+                child: SingleChildScrollView(
+                  controller: _scrollController,
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+                  child: AgriFade(
+                    step: _isLoading,
                     child: _isLoading
                         ? const _HomeLoading()
                         : _error != null
                         ? HomeError(message: _error!, onRetry: _loadHome)
-                        : Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _HomeSummaryCard(
-                                parcelCount: _parcels.length,
-                                surfaceHa: surface,
-                                operationCount: _plannedOperations.length,
-                                onDashboardTap: _openDashboard,
-                              ),
-                              const SizedBox(height: 14),
-                              _QuickActions(
-                                onAddParcels: _openAddParcels,
-                                onDashboard: _openDashboard,
-                                onPlanning: _openPlanning,
-                              ),
-                              const SizedBox(height: 18),
-                              _WeatherCard(
-                                weather: _weather,
-                                error: _weatherError,
-                                exploitationName: widget.exploitation.name,
-                                onOpenWeather: _openWeather,
-                              ),
-                              if (_weatherAlerts.isNotEmpty) ...[
-                                const SizedBox(height: 12),
-                                _WeatherAlertsNavigator(
-                                  alerts: _weatherAlerts,
-                                  selectedIndex: _selectedWeatherAlertIndex,
-                                  onPrevious: () => _selectWeatherAlert(
-                                    _selectedWeatherAlertIndex - 1,
-                                  ),
-                                  onNext: () => _selectWeatherAlert(
-                                    _selectedWeatherAlertIndex + 1,
-                                  ),
-                                  onOpenWeather: _openWeather,
-                                ),
-                              ],
-                              const SizedBox(height: 18),
-                              _SectionTitle(
-                                icon: Icons.map_outlined,
-                                title: 'Carte des parcelles',
-                                actionLabel: 'Ajouter',
-                                onAction: _openAddParcels,
-                              ),
-                              const SizedBox(height: 10),
-                              _ParcelsMapCard(
-                                mapController: _mapController,
-                                parcels: _parcels,
-                                selectedIndex: _selectedMapParcelIndex,
-                                exploitation: widget.exploitation,
-                                onAddParcels: _openAddParcels,
-                                onSelectParcel: _selectMapParcel,
-                                onParcelTap: _openParcelDetails,
-                              ),
-                              const SizedBox(height: 18),
-                              _SectionTitle(
-                                icon: Icons.grass_outlined,
-                                title: 'Parcelles',
-                                subtitle:
-                                    filteredParcels.length == _parcels.length
-                                    ? '${_parcels.length} parcelle(s)'
-                                    : '${filteredParcels.length}/${_parcels.length} résultat(s)',
-                              ),
-                              const SizedBox(height: 10),
-                              _ParcelList(
-                                parcels: filteredParcels,
-                                onOpen: _openParcelDetails,
-                                onFocusMap: _focusParcelOnMap,
-                                onAddParcels: _openAddParcels,
-                              ),
-                              const SizedBox(height: 18),
-                              _SectionTitle(
-                                icon: Icons.task_alt_outlined,
-                                title: 'Opérations à faire',
-                                actionLabel: 'Planning',
-                                onAction: _openPlanning,
-                              ),
-                              const SizedBox(height: 10),
-                              _OperationsList(
-                                operations: _plannedOperations,
-                                onPlanning: _openPlanning,
-                                onRealize: _realizeOperation,
-                                onModify: _modifyOperation,
-                                onCancel: _cancelOperation,
-                              ),
-                            ],
-                          ),
+                        : _parcels.isEmpty
+                        ? EmptyParcelsCard(onAddParcels: _openAddParcels)
+                        : _buildContent(),
                   ),
                 ),
               ),
@@ -597,6 +421,158 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
     );
+  }
+
+  Widget _buildContent() {
+    const gap = SizedBox(height: 24);
+    final tasks = _Block(
+      header: AgriSectionHeader(
+        title: 'À faire',
+        actionLabel: 'Planification',
+        onActionTap: _openPlanning,
+      ),
+      child: _OperationsList(
+        operations: _plannedOperations,
+        onRealize: _realizeOperation,
+        onModify: _modifyOperation,
+        onCancel: _cancelOperation,
+        onPlan: _openPlanning,
+      ),
+    );
+    final weather = _Block(
+      header: AgriSectionHeader(
+        title: 'Météo',
+        actionLabel: 'Prévisions',
+        onActionTap: _openWeather,
+      ),
+      child: AgriPanel(
+        children: [
+          _WeatherRow(
+            weather: _weather,
+            error: _weatherError,
+            onOpenWeather: _openWeather,
+          ),
+          if (_weatherAlerts.isNotEmpty)
+            _WeatherAlertsNavigator(
+              alerts: _weatherAlerts,
+              selectedIndex: _selectedWeatherAlertIndex,
+              onPrevious: () =>
+                  _selectWeatherAlert(_selectedWeatherAlertIndex - 1),
+              onNext: () => _selectWeatherAlert(_selectedWeatherAlertIndex + 1),
+            ),
+        ],
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 820;
+        final map = _buildMap(height: wide ? 440 : 372, showZoom: wide);
+        final parcels = _buildParcels();
+        if (!wide) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [map, gap, tasks, gap, weather, gap, parcels],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AgriSplit(main: map, side: tasks),
+            gap,
+            AgriSplit(main: parcels, side: weather),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildMap({required double height, required bool showZoom}) {
+    final mapped = _mappedParcels;
+    final surface = _parcels.fold<double>(
+      0,
+      (total, parcel) => total + (parcel.areaHa ?? 0),
+    );
+    return _Block(
+      header: AgriSectionHeader(
+        title: 'Exploitation',
+        detail:
+            '${countLabel(_parcels.length, 'parcelle')}, '
+            '${formatHectares(surface, decimals: 1)}',
+      ),
+      child: Container(
+        height: height,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: AppColors.primaryDark,
+          borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+        ),
+        child: mapped.isEmpty
+            ? const _NoMap()
+            : FarmSatelliteMap(
+                controller: _mapController,
+                parcels: [for (final parcel in mapped) _onMap(parcel)],
+                selectedIndex: _selectedMapParcelIndex,
+                onSelect: _selectMapParcel,
+                onOpen: (index) => _openParcelDetails(mapped[index]),
+                showZoomControls: showZoom,
+              ),
+      ),
+    );
+  }
+
+  FarmPlanParcel _onMap(_HomeParcel parcel) {
+    final task = _nextTaskOf(parcel);
+    return FarmPlanParcel(
+      name: parcel.name,
+      points: parcel.farmParcel!.points,
+      crop: parcel.culture,
+      areaHa: parcel.areaHa,
+      task: task?.title,
+      taskStatus: task?.status,
+      margin: _margins[parcel.farmParcel!.backendId],
+    );
+  }
+
+  Widget _buildParcels() {
+    final filtered = _filteredParcels;
+    return _Block(
+      header: const AgriSectionHeader(title: 'Parcelles'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_parcels.length > 5) ...[
+            SearchField(
+              controller: _parcelSearchController,
+              hintText: 'Nom, culture ou type de sol',
+              onChanged: (value) =>
+                  setState(() => _parcelSearchQuery = value.trim()),
+            ),
+            const SizedBox(height: 10),
+          ],
+          if (filtered.isEmpty)
+            const _Message('Aucune parcelle ne correspond à cette recherche.')
+          else
+            _ParcelTable(
+              parcels: filtered,
+              nextTask: _nextTaskOf,
+              onOpen: _openParcelDetails,
+              onFocusMap: _focusParcelOnMap,
+            ),
+        ],
+      ),
+    );
+  }
+
+  _HomePlannedOperation? _nextTaskOf(_HomeParcel parcel) {
+    final id = parcel.farmParcel?.backendId;
+    return _plannedOperations
+        .where(
+          (task) => id == null || task.parcelId == null
+              ? task.parcel == parcel.name
+              : task.parcelId == id,
+        )
+        .firstOrNull;
   }
 
   List<_HomeParcel> get _filteredParcels {
@@ -610,151 +586,40 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-class _HomeSummaryCard extends StatelessWidget {
-  const _HomeSummaryCard({
-    required this.parcelCount,
-    required this.surfaceHa,
-    required this.operationCount,
-    required this.onDashboardTap,
-  });
+/// Partie de la page : son titre, puis son contenu.
+class _Block extends StatelessWidget {
+  const _Block({required this.header, required this.child});
 
-  final int parcelCount;
-  final double surfaceHa;
-  final int operationCount;
-  final VoidCallback onDashboardTap;
+  final Widget header;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    return AgriCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: _MetricTile(
-                  icon: Icons.grid_view_rounded,
-                  label: 'Parcelles',
-                  value: '$parcelCount',
-                  color: AppColors.primary,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _MetricTile(
-                  icon: Icons.square_foot_rounded,
-                  label: 'Surface',
-                  value: formatHectares(surfaceHa, decimals: 1),
-                  color: AppColors.earth,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _MetricTile(
-                  icon: Icons.event_available_rounded,
-                  label: 'A faire',
-                  value: '$operationCount',
-                  color: AppColors.info,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          AgriPillButton.outlined(
-            label: 'Voir le dashboard complet',
-            icon: Icons.dashboard_customize_outlined,
-            height: 44,
-            onPressed: onDashboardTap,
-          ),
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [header, child],
     );
   }
 }
 
-class _MetricTile extends StatelessWidget {
-  const _MetricTile({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.color,
-  });
+class _Message extends StatelessWidget {
+  const _Message(this.text, {this.action});
 
-  final IconData icon;
-  final String label;
-  final String value;
-  final Color color;
+  final String text;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.09),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: color, size: 20),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.titleLarge.copyWith(
-              color: AppColors.text,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.labelSmall,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _QuickActions extends StatelessWidget {
-  const _QuickActions({
-    required this.onAddParcels,
-    required this.onDashboard,
-    required this.onPlanning,
-  });
-
-  final VoidCallback onAddParcels;
-  final VoidCallback onDashboard;
-  final VoidCallback onPlanning;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
+    return AgriPanel(
       children: [
-        Expanded(
-          child: _ActionTile(
-            icon: Icons.add_location_alt_outlined,
-            label: 'Parcelles',
-            onTap: onAddParcels,
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: _ActionTile(
-            icon: Icons.dashboard_outlined,
-            label: 'Dashboard',
-            onTap: onDashboard,
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: _ActionTile(
-            icon: Icons.calendar_month_outlined,
-            label: 'Planning',
-            onTap: onPlanning,
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(text, style: AppTextStyles.bodyMedium),
+              if (action != null) ...[const SizedBox(height: 14), action!],
+            ],
           ),
         ),
       ],
@@ -762,154 +627,55 @@ class _QuickActions extends StatelessWidget {
   }
 }
 
-class _ActionTile extends StatelessWidget {
-  const _ActionTile({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
+class _NoMap extends StatelessWidget {
+  const _NoMap();
 
   @override
   Widget build(BuildContext context) {
-    return AgriCard(
-      onTap: onTap,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
-      child: Column(
-        children: [
-          Icon(icon, color: AppColors.primaryDark, size: 22),
-          const SizedBox(height: 6),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.labelLarge.copyWith(
-              color: AppColors.primaryDark,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Text(
+          'Aucun contour n’est dessiné. Ouvrez une parcelle pour la tracer sur la photo satellite.',
+          textAlign: TextAlign.center,
+          style: AppTextStyles.bodyLarge.copyWith(color: AppColors.white),
+        ),
       ),
     );
   }
 }
 
-class _WeatherCard extends StatelessWidget {
-  const _WeatherCard({
+class _WeatherRow extends StatelessWidget {
+  const _WeatherRow({
     required this.weather,
     required this.error,
-    required this.exploitationName,
     required this.onOpenWeather,
   });
 
   final _WeatherSnapshot? weather;
   final String? error;
-  final String exploitationName;
   final VoidCallback onOpenWeather;
 
   @override
   Widget build(BuildContext context) {
     final snapshot = weather;
-    return Container(
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppColors.primaryDark, AppColors.leaf],
-        ),
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.24),
-            blurRadius: 18,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        children: [
-          Container(
-            width: 58,
-            height: 58,
-            decoration: BoxDecoration(
-              color: AppColors.white.withValues(alpha: 0.16),
-              shape: BoxShape.circle,
+    return AgriListRow(
+      leading: snapshot == null
+          ? null
+          : AgriWeatherIcon(
+              code: snapshot.code,
+              dateTime: snapshot.measuredAt,
+              isDay: snapshot.isDay,
+              size: 40,
             ),
-            child: AgriWeatherIcon(
-              code: snapshot?.code,
-              dateTime: snapshot?.measuredAt,
-              isDay: snapshot?.isDay,
-              size: 52,
-              onDarkBackground: true,
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  snapshot == null
-                      ? (error ?? 'Météo indisponible')
-                      : snapshot.skyLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.titleMedium.copyWith(
-                    color: AppColors.white,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  snapshot?.locationName ?? exploitationName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.bodySmall.copyWith(
-                    color: AppColors.white.withValues(alpha: 0.78),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  snapshot?.windLabel ?? 'Touchez pour ouvrir la météo',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.labelSmall.copyWith(
-                    color: Colors.white.withValues(alpha: 0.74),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                snapshot?.temperatureLabel ?? '--',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 30,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 0,
-                ),
-              ),
-              TextButton(
-                onPressed: onOpenWeather,
-                style: TextButton.styleFrom(
-                  foregroundColor: Colors.white,
-                  minimumSize: const Size(48, 38),
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                ),
-                child: const Icon(Icons.chevron_right_rounded),
-              ),
-            ],
-          ),
-        ],
-      ),
+      title: snapshot?.skyLabel ?? error ?? 'Météo indisponible',
+      subtitle: snapshot == null
+          ? 'Ouvrir la météo pour réessayer'
+          : snapshot.windLabel,
+      trailing: snapshot == null
+          ? null
+          : Text(snapshot.temperatureLabel, style: AppTextStyles.figure),
+      onTap: onOpenWeather,
     );
   }
 }
@@ -920,298 +686,83 @@ class _WeatherAlertsNavigator extends StatelessWidget {
     required this.selectedIndex,
     required this.onPrevious,
     required this.onNext,
-    required this.onOpenWeather,
   });
 
   final List<WeatherAlert> alerts;
   final int selectedIndex;
   final VoidCallback onPrevious;
   final VoidCallback onNext;
-  final VoidCallback onOpenWeather;
 
   @override
   Widget build(BuildContext context) {
     final safeIndex = selectedIndex.clamp(0, alerts.length - 1).toInt();
     final alert = alerts[safeIndex];
-    final color = alert.isDanger
-        ? AppColors.error
+    final (color, background) = alert.isDanger
+        ? (AppColors.error, AppColors.errorLight)
         : alert.isWarning
-        ? AppColors.warning
-        : AppColors.info;
+        ? (AppColors.warning, AppColors.warningLight)
+        : (AppColors.info, AppColors.infoLight);
     final advice = alert.agriculturalAdvice.trim().isEmpty
         ? alert.description
         : alert.agriculturalAdvice;
 
-    return AgriCard(
-      padding: const EdgeInsets.all(14),
-      borderColor: color.withValues(alpha: 0.25),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  alert.isDanger
-                      ? Icons.warning_amber_rounded
-                      : Icons.info_outline,
-                  color: color,
-                  size: 20,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+    return ColoredBox(
+      color: background,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              alert.isDanger || alert.isWarning
+                  ? Icons.warning_amber_rounded
+                  : Icons.info_outline,
+              color: color,
+              size: 20,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(alert.title, style: AppTextStyles.titleSmall),
+                  if (advice.trim().isNotEmpty) ...[
+                    const SizedBox(height: 4),
                     Text(
-                      'Alerte météo ${safeIndex + 1}/${alerts.length}',
-                      style: AppTextStyles.labelSmall.copyWith(
-                        color: color,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    Text(
-                      alert.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.titleSmall.copyWith(
-                        fontWeight: FontWeight.w800,
+                      advice,
+                      style: AppTextStyles.bodySmall.copyWith(
+                        color: AppColors.textSecondary,
                       ),
                     ),
                   ],
-                ),
-              ),
-              IconButton(
-                tooltip: 'Alerte précédente',
-                onPressed: safeIndex > 0 ? onPrevious : null,
-                icon: const Icon(Icons.chevron_left_rounded),
-                color: AppColors.primaryDark,
-              ),
-              IconButton(
-                tooltip: 'Alerte suivante',
-                onPressed: safeIndex < alerts.length - 1 ? onNext : null,
-                icon: const Icon(Icons.chevron_right_rounded),
-                color: AppColors.primaryDark,
-              ),
-            ],
-          ),
-          if (advice.trim().isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text(
-              advice,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: AppTextStyles.bodySmall.copyWith(
-                color: AppColors.textSecondary,
-              ),
-            ),
-          ],
-          const SizedBox(height: 8),
-          TextButton.icon(
-            onPressed: onOpenWeather,
-            icon: const Icon(Icons.wb_sunny_outlined, size: 17),
-            label: const Text('Voir météo'),
-            style: TextButton.styleFrom(
-              foregroundColor: AppColors.primaryDark,
-              padding: EdgeInsets.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({
-    required this.icon,
-    required this.title,
-    this.subtitle,
-    this.actionLabel,
-    this.onAction,
-  });
-
-  final IconData icon;
-  final String title;
-  final String? subtitle;
-  final String? actionLabel;
-  final VoidCallback? onAction;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Icon(icon, color: AppColors.primaryDark, size: 21),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: AppTextStyles.titleLarge.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              if (subtitle != null)
-                Text(subtitle!, style: AppTextStyles.labelSmall),
-            ],
-          ),
-        ),
-        if (actionLabel != null && onAction != null)
-          TextButton(onPressed: onAction, child: Text(actionLabel!)),
-      ],
-    );
-  }
-}
-
-class _ParcelsMapCard extends StatelessWidget {
-  const _ParcelsMapCard({
-    required this.mapController,
-    required this.parcels,
-    required this.selectedIndex,
-    required this.exploitation,
-    required this.onAddParcels,
-    required this.onSelectParcel,
-    required this.onParcelTap,
-  });
-
-  final MapController mapController;
-  final List<_HomeParcel> parcels;
-  final int selectedIndex;
-  final CreatedExploitation exploitation;
-  final VoidCallback onAddParcels;
-  final ValueChanged<int> onSelectParcel;
-  final ValueChanged<_HomeParcel> onParcelTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final mappedParcels = parcels
-        .where((parcel) => parcel.farmParcel != null)
-        .toList(growable: false);
-    if (parcels.isEmpty) {
-      return EmptyParcelsCard(onAddParcels: onAddParcels);
-    }
-    if (mappedParcels.isEmpty) {
-      return AgriCard(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          children: [
-            const Icon(Icons.map_outlined, color: AppColors.primaryDark),
-            const SizedBox(height: 8),
-            Text(
-              'Aucune géométrie GPS disponible',
-              style: AppTextStyles.titleSmall.copyWith(
-                color: AppColors.primaryDark,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Les parcelles existent, mais leurs contours ne sont pas encore dessines.',
-              textAlign: TextAlign.center,
-              style: AppTextStyles.bodySmall,
-            ),
-          ],
-        ),
-      );
-    }
-
-    final safeIndex = selectedIndex.clamp(0, parcels.length - 1).toInt();
-    final selectedParcel = parcels[safeIndex].farmParcel == null
-        ? mappedParcels.first
-        : parcels[safeIndex];
-    final selectedFarmParcel = selectedParcel.farmParcel!;
-    final center = selectedFarmParcel.center;
-
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(18),
-      child: SizedBox(
-        height: 320,
-        child: Stack(
-          children: [
-            FlutterMap(
-              mapController: mapController,
-              options: MapOptions(
-                initialCenter: center,
-                initialZoom: 17,
-                initialCameraFit: selectedFarmParcel.points.length >= 2
-                    ? CameraFit.coordinates(
-                        coordinates: selectedFarmParcel.points,
-                        padding: const EdgeInsets.all(40),
-                        maxZoom: 18,
-                      )
-                    : null,
-                minZoom: agriMapMinZoom,
-                maxZoom: agriMapMaxZoom,
-                interactionOptions: agriMapInteractionOptions,
-              ),
-              children: [
-                ...satelliteMapLayers(),
-                PolygonLayer(
-                  polygons: [
-                    Polygon(
-                      points: selectedFarmParcel.points,
-                      color: AppColors.primary.withValues(alpha: 0.32),
-                      borderColor: Colors.white,
-                      borderStrokeWidth: 3,
-                    ),
-                  ],
-                ),
-                MarkerLayer(
-                  markers: [
-                    Marker(
-                      point: selectedFarmParcel.center,
-                      width: 46,
-                      height: 46,
-                      child: GestureDetector(
-                        onTap: () => onParcelTap(selectedParcel),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: AppColors.primaryDark,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white, width: 2),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.24),
-                                blurRadius: 10,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
-                          ),
-                          alignment: Alignment.center,
-                          child: const Icon(
-                            Icons.grass_rounded,
-                            color: Colors.white,
-                            size: 20,
+                  if (alerts.length > 1)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Alerte ${safeIndex + 1} sur ${alerts.length}',
+                            style: AppTextStyles.labelMedium.copyWith(
+                              color: AppColors.textSecondary,
+                            ),
                           ),
                         ),
-                      ),
+                        IconButton(
+                          tooltip: 'Alerte précédente',
+                          onPressed: safeIndex > 0 ? onPrevious : null,
+                          icon: const Icon(Icons.chevron_left),
+                          color: AppColors.text,
+                        ),
+                        IconButton(
+                          tooltip: 'Alerte suivante',
+                          onPressed: safeIndex < alerts.length - 1
+                              ? onNext
+                              : null,
+                          icon: const Icon(Icons.chevron_right),
+                          color: AppColors.text,
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-              ],
-            ),
-            Positioned(
-              left: 12,
-              right: 12,
-              bottom: 12,
-              child: _MapParcelNavigator(
-                parcel: selectedParcel,
-                currentIndex: safeIndex,
-                totalCount: parcels.length,
-                canGoPrevious: safeIndex > 0,
-                canGoNext: safeIndex < parcels.length - 1,
-                onPrevious: () => onSelectParcel(safeIndex - 1),
-                onNext: () => onSelectParcel(safeIndex + 1),
-                onOpen: () => onParcelTap(selectedParcel),
+                ],
               ),
             ),
           ],
@@ -1221,462 +772,174 @@ class _ParcelsMapCard extends StatelessWidget {
   }
 }
 
-class _MapParcelNavigator extends StatelessWidget {
-  const _MapParcelNavigator({
-    required this.parcel,
-    required this.currentIndex,
-    required this.totalCount,
-    required this.canGoPrevious,
-    required this.canGoNext,
-    required this.onPrevious,
-    required this.onNext,
-    required this.onOpen,
-  });
-
-  final _HomeParcel parcel;
-  final int currentIndex;
-  final int totalCount;
-  final bool canGoPrevious;
-  final bool canGoNext;
-  final VoidCallback onPrevious;
-  final VoidCallback onNext;
-  final VoidCallback onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.18),
-            blurRadius: 16,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          IconButton(
-            tooltip: 'Parcelle précédente',
-            onPressed: canGoPrevious ? onPrevious : null,
-            icon: const Icon(Icons.chevron_left_rounded),
-            color: AppColors.primaryDark,
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '${currentIndex + 1}/$totalCount - ${parcel.name}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.titleSmall.copyWith(
-                    color: AppColors.primaryDark,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '${formatHectares(parcel.areaHa, decimals: 2)} - ${parcel.cultureLabel}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.labelSmall,
-                ),
-              ],
-            ),
-          ),
-          TextButton(onPressed: onOpen, child: const Text('Ouvrir')),
-          IconButton(
-            tooltip: 'Parcelle suivante',
-            onPressed: canGoNext ? onNext : null,
-            icon: const Icon(Icons.chevron_right_rounded),
-            color: AppColors.primaryDark,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ParcelList extends StatelessWidget {
-  const _ParcelList({
+class _ParcelTable extends StatelessWidget {
+  const _ParcelTable({
     required this.parcels,
+    required this.nextTask,
     required this.onOpen,
     required this.onFocusMap,
-    required this.onAddParcels,
   });
 
   final List<_HomeParcel> parcels;
+  final _HomePlannedOperation? Function(_HomeParcel parcel) nextTask;
   final ValueChanged<_HomeParcel> onOpen;
   final ValueChanged<_HomeParcel> onFocusMap;
-  final VoidCallback onAddParcels;
 
-  @override
-  Widget build(BuildContext context) {
-    if (parcels.isEmpty) {
-      return AgriCard(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          children: [
-            Text(
-              'Aucune parcelle trouvée',
-              style: AppTextStyles.titleSmall.copyWith(
-                color: AppColors.primaryDark,
-              ),
-            ),
-            const SizedBox(height: 10),
-            AgriPillButton(
-              label: 'Ajouter des parcelles',
-              icon: Icons.add_location_alt_outlined,
-              height: 44,
-              onPressed: onAddParcels,
-            ),
-          ],
-        ),
+  Widget _thumbnail(_HomeParcel parcel) =>
+      ParcelThumbnail(points: parcel.farmParcel?.points ?? const []);
+
+  Widget? _status(_HomeParcel parcel) {
+    if (!parcel.isComplete) {
+      return const AgriStatusBadge(
+        label: 'Fiche à compléter',
+        tone: AgriBadgeTone.warning,
+        compact: true,
       );
     }
-
-    return Column(
-      children: [
-        for (var index = 0; index < parcels.length; index += 1) ...[
-          _ParcelCard(
-            parcel: parcels[index],
-            onOpen: () => onOpen(parcels[index]),
-            onFocusMap: parcels[index].farmParcel == null
-                ? null
-                : () => onFocusMap(parcels[index]),
-          ),
-          if (index < parcels.length - 1) const SizedBox(height: 10),
-        ],
-      ],
-    );
+    final task = nextTask(parcel);
+    if (task != null) return TaskStatusBadge(task.status);
+    if (parcel.farmParcel?.isCampaignClosed ?? false) {
+      return const AgriStatusBadge(
+        label: 'Clôturée',
+        tone: AgriBadgeTone.success,
+        compact: true,
+      );
+    }
+    return null;
   }
-}
-
-class _ParcelCard extends StatelessWidget {
-  const _ParcelCard({
-    required this.parcel,
-    required this.onOpen,
-    required this.onFocusMap,
-  });
-
-  final _HomeParcel parcel;
-  final VoidCallback onOpen;
-  final VoidCallback? onFocusMap;
 
   @override
   Widget build(BuildContext context) {
-    return AgriCard(
-      onTap: onOpen,
-      padding: const EdgeInsets.all(14),
-      child: Row(
-        children: [
-          Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              color: parcel.isComplete
-                  ? AppColors.successLight
-                  : AppColors.warningLight,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Icon(
-              parcel.isComplete
-                  ? Icons.check_circle_outline
-                  : Icons.pending_actions_outlined,
-              color: parcel.isComplete ? AppColors.success : AppColors.warning,
-            ),
+    return AgriDataTable<_HomeParcel>(
+      rows: parcels,
+      onOpen: onOpen,
+      columns: [
+        AgriTableColumn(
+          label: 'Parcelle',
+          flex: 5,
+          cell: (parcel) => AgriNameCell(
+            parcel.name,
+            leading: _thumbnail(parcel),
+            detail: '${parcel.cultureLabel}, ${formatHectares(parcel.areaHa)}',
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  parcel.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.titleMedium.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  '${formatHectares(parcel.areaHa, decimals: 2)} - ${parcel.cultureLabel}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.bodySmall,
-                ),
-                Text(
-                  parcel.soilLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.labelSmall,
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            tooltip: 'Voir sur la carte',
-            onPressed: onFocusMap,
-            icon: const Icon(Icons.my_location_outlined),
-            color: AppColors.primaryDark,
-          ),
-          const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
-        ],
+        ),
+        AgriTableColumn(
+          label: 'À faire',
+          flex: 4,
+          cell: (parcel) => AgriTextCell(nextTask(parcel)?.title ?? '–'),
+        ),
+        AgriTableColumn(
+          label: 'Statut',
+          flex: 3,
+          cell: (parcel) => _status(parcel) ?? const SizedBox.shrink(),
+        ),
+      ],
+      trailing: (parcel) => IconButton(
+        tooltip: 'Voir sur la carte',
+        onPressed: parcel.farmParcel == null ? null : () => onFocusMap(parcel),
+        icon: const Icon(Icons.location_on_outlined, size: 20),
+      ),
+      compact: (parcel) => AgriListRow(
+        leading: _thumbnail(parcel),
+        title: parcel.name,
+        subtitle: parcel.summary,
+        badge: _status(parcel),
+        onTap: () => onOpen(parcel),
       ),
     );
   }
 }
 
-class _OperationsList extends StatelessWidget {
+class _OperationsList extends StatefulWidget {
   const _OperationsList({
     required this.operations,
-    required this.onPlanning,
     required this.onRealize,
     required this.onModify,
     required this.onCancel,
+    required this.onPlan,
   });
 
   final List<_HomePlannedOperation> operations;
-  final VoidCallback onPlanning;
   final ValueChanged<_HomePlannedOperation> onRealize;
   final ValueChanged<_HomePlannedOperation> onModify;
   final ValueChanged<_HomePlannedOperation> onCancel;
+  final VoidCallback onPlan;
+
+  @override
+  State<_OperationsList> createState() => _OperationsListState();
+}
+
+class _OperationsListState extends State<_OperationsList> {
+  static const _firstOnes = 4;
+  bool _showAll = false;
 
   @override
   Widget build(BuildContext context) {
+    final operations = widget.operations;
     if (operations.isEmpty) {
-      return AgriCard(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          children: [
-            const Icon(
-              Icons.event_available_outlined,
-              color: AppColors.primary,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Aucune opération urgente',
-              style: AppTextStyles.titleSmall.copyWith(
-                color: AppColors.primaryDark,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Les opérations planifiées apparaîtront ici au bon moment.',
-              textAlign: TextAlign.center,
-              style: AppTextStyles.bodySmall,
-            ),
-            const SizedBox(height: 12),
-            AgriPillButton.outlined(
-              label: 'Ouvrir le planning',
-              icon: Icons.calendar_month_outlined,
-              height: 44,
-              onPressed: onPlanning,
-            ),
-          ],
+      return _Message(
+        'Rien à faire dans les prochains jours. Créez le calendrier d’une parcelle : ses travaux s’afficheront ici à l’approche de leur date.',
+        action: OutlinedButton(
+          onPressed: widget.onPlan,
+          child: const Text('Ouvrir la planification'),
         ),
       );
     }
 
-    return Column(
+    final hidden = operations.length - _firstOnes;
+    final visible = _showAll || hidden <= 0
+        ? operations
+        : operations.take(_firstOnes);
+    return AgriPanel(
       children: [
-        for (var index = 0; index < operations.length; index += 1) ...[
-          _OperationCard(
-            operation: operations[index],
-            onRealize: () => onRealize(operations[index]),
-            onModify: () => onModify(operations[index]),
-            onCancel: () => onCancel(operations[index]),
+        for (final operation in visible)
+          AgriTaskRow(
+            leading: ParcelThumbnail(
+              parcelId: operation.parcelId,
+              parcelName: operation.parcel,
+            ),
+            title: operation.title,
+            place: operation.parcel,
+            when: operation.dateLabel,
+            status: operation.status,
+            onOpen: () => widget.onModify(operation),
+            onComplete: () => widget.onRealize(operation),
+            onModify: () => widget.onModify(operation),
+            onCancel: () => widget.onCancel(operation),
           ),
-          if (index < operations.length - 1) const SizedBox(height: 10),
-        ],
+        if (hidden > 0)
+          TextButton(
+            onPressed: () => setState(() => _showAll = !_showAll),
+            child: Text(
+              _showAll
+                  ? 'Réduire la liste'
+                  : hidden == 1
+                  ? 'Afficher la dernière'
+                  : 'Afficher les $hidden autres',
+            ),
+          ),
       ],
     );
   }
 }
 
-class _OperationCard extends StatelessWidget {
-  const _OperationCard({
-    required this.operation,
-    required this.onRealize,
-    required this.onModify,
-    required this.onCancel,
-  });
-
-  final _HomePlannedOperation operation;
-  final VoidCallback onRealize;
-  final VoidCallback onModify;
-  final VoidCallback onCancel;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = operation.statusColor;
-    return AgriCard(
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(13),
-                ),
-                child: Icon(Icons.task_alt_outlined, color: color),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      operation.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.titleMedium.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      operation.parcel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.bodySmall,
-                    ),
-                    Text(operation.dateLabel, style: AppTextStyles.labelSmall),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  operation.status,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.labelSmall.copyWith(
-                    color: color,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: _OperationQuickActionButton(
-                  label: 'Réaliser',
-                  icon: Icons.task_alt_outlined,
-                  onPressed: onRealize,
-                  filled: true,
-                ),
-              ),
-              const SizedBox(width: 7),
-              Expanded(
-                child: _OperationQuickActionButton(
-                  label: 'Modifier',
-                  icon: Icons.edit_calendar_outlined,
-                  onPressed: onModify,
-                ),
-              ),
-              const SizedBox(width: 7),
-              Expanded(
-                child: _OperationQuickActionButton(
-                  label: 'Annuler',
-                  icon: Icons.close_rounded,
-                  onPressed: onCancel,
-                  danger: true,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _OperationQuickActionButton extends StatelessWidget {
-  const _OperationQuickActionButton({
-    required this.label,
-    required this.icon,
-    required this.onPressed,
-    this.filled = false,
-    this.danger = false,
-  });
-
-  final String label;
-  final IconData icon;
-  final VoidCallback onPressed;
-  final bool filled;
-  final bool danger;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = danger ? AppColors.error : AppColors.primaryDark;
-    if (filled) {
-      return FilledButton.icon(
-        onPressed: onPressed,
-        icon: Icon(icon, size: 16),
-        label: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
-        style: FilledButton.styleFrom(
-          backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
-          minimumSize: const Size.fromHeight(40),
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          textStyle: const TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 0,
-          ),
-        ),
-      );
-    }
-
-    return OutlinedButton.icon(
-      onPressed: onPressed,
-      icon: Icon(icon, size: 16),
-      label: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
-      style: OutlinedButton.styleFrom(
-        foregroundColor: color,
-        side: BorderSide(color: color.withValues(alpha: 0.35)),
-        minimumSize: const Size.fromHeight(40),
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        textStyle: const TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 0,
-        ),
-      ),
-    );
-  }
-}
-
+/// Mêmes blocs que la page chargée, pour que rien ne bouge à l'arrivée des
+/// données.
 class _HomeLoading extends StatelessWidget {
   const _HomeLoading();
 
   @override
   Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.symmetric(vertical: 80),
-      child: Center(child: CircularProgressIndicator(color: AppColors.primary)),
+    const title = Padding(
+      padding: EdgeInsets.only(top: 10, bottom: 18),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: AgriSkeleton(width: 110, height: 14),
+      ),
+    );
+    return const AgriSplit(
+      main: _Block(header: title, child: AgriSkeleton(height: 440)),
+      side: _Block(header: title, child: AgriListSkeleton()),
     );
   }
 }
@@ -1700,6 +963,13 @@ class _HomeParcel {
 
   String get cultureLabel => _clean(culture, fallback: 'Culture non définie');
   String get soilLabel => _clean(soil, fallback: 'Sol non renseigné');
+
+  /// Surface, culture et sol, pour les listes.
+  String get summary => [
+    formatHectares(areaHa, decimals: 2),
+    cultureLabel,
+    if (soil != null) soil,
+  ].join(', ');
 
   bool get isComplete {
     final details = farmParcel?.details;
@@ -1726,7 +996,6 @@ class _HomePlannedOperation {
     required this.parcelId,
     required this.title,
     required this.parcel,
-    required this.status,
     required this.plannedDate,
   });
 
@@ -1734,27 +1003,22 @@ class _HomePlannedOperation {
   final int? parcelId;
   final String title;
   final String parcel;
-  final String status;
   final String? plannedDate;
 
-  String get dateLabel => formatDateFr(plannedDate);
+  TaskStatus get status => TaskStatus.of(plannedDateValue);
+
+  String get dateLabel {
+    final date = plannedDateValue;
+    return date == null ? 'date à choisir' : taskDate(date);
+  }
+
+  static int byDate(_HomePlannedOperation a, _HomePlannedOperation b) =>
+      (a.plannedDate ?? '9999').compareTo(b.plannedDate ?? '9999');
 
   DateTime? get plannedDateValue {
     final raw = plannedDate;
     if (raw == null || raw.trim().isEmpty) return null;
     return DateTime.tryParse(raw);
-  }
-
-  Color get statusColor {
-    final normalized = status.toLowerCase();
-    if (normalized.contains('rapidement') ||
-        normalized.contains('retard') ||
-        normalized.contains('hors')) {
-      return AppColors.error;
-    }
-    if (normalized.contains('aujourd')) return AppColors.primary;
-    if (normalized.contains('peut')) return AppColors.warning;
-    return AppColors.info;
   }
 
   factory _HomePlannedOperation.fromJson(Map<String, dynamic> json) {
@@ -1763,7 +1027,6 @@ class _HomePlannedOperation {
       parcelId: _int(json['id_parcelle']),
       title: _clean(json['nom_operation'], fallback: 'Opération'),
       parcel: _clean(json['nom_parcelle'], fallback: 'Parcelle'),
-      status: _clean(json['statut_temporel_dynamique'], fallback: 'A venir'),
       plannedDate: _optionalText(
         json['date_planifiee_utilisateur'] ??
             json['date_cible_calculee'] ??
@@ -1801,8 +1064,9 @@ class _WeatherSnapshot {
   String get temperatureLabel =>
       temperature == null ? '--' : '${temperature!.round()}°';
 
-  String get windLabel =>
-      windSpeed == null ? 'Vent non renseigné' : '${windSpeed!.round()} km/h';
+  String get windLabel => windSpeed == null
+      ? 'Vent non renseigné'
+      : 'Vent à ${windSpeed!.round()} km/h';
 
   String get skyLabel {
     if (code == 0) return 'Ciel dégagé';
@@ -1830,18 +1094,6 @@ class _WeatherSnapshot {
   }
 }
 
-String _greetingLabel() {
-  final hour = DateTime.now().hour;
-  if (hour < 12) return 'Bonjour';
-  if (hour < 18) return 'Bon après-midi';
-  return 'Bonsoir';
-}
-
-String _todayLabel() {
-  final now = DateTime.now();
-  return formatDateTimeFr(now);
-}
-
 String _clean(dynamic value, {required String fallback}) {
   final text = '${value ?? ''}'.trim();
   if (text.isEmpty || text == 'null') return fallback;
@@ -1863,12 +1115,6 @@ int? _int(dynamic value) {
   if (value is int) return value;
   if (value is num) return value.toInt();
   return int.tryParse('${value ?? ''}');
-}
-
-String _apiDate(DateTime date) {
-  final month = date.month.toString().padLeft(2, '0');
-  final day = date.day.toString().padLeft(2, '0');
-  return '${date.year}-$month-$day';
 }
 
 Map<String, dynamic> _payloadMap(dynamic raw) {

@@ -3,10 +3,12 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
+import 'api_client.dart';
 import 'auth_api.dart';
+import '../theme/app_colors.dart';
 
 class RecolteApi {
-  RecolteApi({http.Client? client}) : _client = client ?? http.Client();
+  RecolteApi({http.Client? client}) : _client = client ?? ApiClient();
 
   final http.Client _client;
 
@@ -24,7 +26,7 @@ class RecolteApi {
           .toList();
     }
     throw RecolteApiException(
-      _message(response.body, 'Chargement des recoltes impossible'),
+      _message(response.body, 'Chargement des récoltes impossible'),
       response.statusCode,
     );
   }
@@ -43,7 +45,7 @@ class RecolteApi {
           .toList();
     }
     throw RecolteApiException(
-      _message(response.body, 'Chargement des recoltes impossible'),
+      _message(response.body, 'Chargement des récoltes impossible'),
       response.statusCode,
     );
   }
@@ -80,7 +82,7 @@ class RecolteApi {
       return Harvest.fromJson(data);
     }
     throw RecolteApiException(
-      _message(response.body, 'Creation de la recolte impossible'),
+      _message(response.body, 'Création de la récolte impossible'),
       response.statusCode,
     );
   }
@@ -319,7 +321,7 @@ class HarvestLot {
       case 'partiellement_vendu':
         return 'Partiellement vendu';
       case 'epuise':
-        return 'Epuise';
+        return 'Épuisé';
       default:
         return status;
     }
@@ -328,13 +330,13 @@ class HarvestLot {
   Color get statusColor {
     switch (status) {
       case 'disponible':
-        return const Color(0xFF2E7D32);
+        return AppColors.success;
       case 'partiellement_vendu':
-        return const Color(0xFFD98A1B);
+        return AppColors.warning;
       case 'epuise':
-        return const Color(0xFFD94A38);
+        return AppColors.error;
       default:
-        return const Color(0xFF819084);
+        return AppColors.muted;
     }
   }
 }

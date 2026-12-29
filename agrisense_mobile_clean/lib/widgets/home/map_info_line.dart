@@ -20,8 +20,8 @@ class MapInfoLine extends StatelessWidget {
             '$label : ',
             style: const TextStyle(
               color: AppColors.muted,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
+              fontSize: 14,
+              fontWeight: FontWeight.w400,
             ),
           ),
           Expanded(
@@ -29,8 +29,8 @@ class MapInfoLine extends StatelessWidget {
               value,
               style: const TextStyle(
                 color: AppColors.primaryDark,
-                fontSize: 13,
-                fontWeight: FontWeight.w900,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),

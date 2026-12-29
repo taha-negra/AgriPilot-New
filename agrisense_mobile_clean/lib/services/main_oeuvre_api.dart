@@ -2,10 +2,13 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'api_client.dart';
 import 'auth_api.dart';
 
+import '../utils/format_helpers.dart';
+
 class MainOeuvreApi {
-  MainOeuvreApi({http.Client? client}) : _client = client ?? http.Client();
+  MainOeuvreApi({http.Client? client}) : _client = client ?? ApiClient();
 
   final http.Client _client;
 
@@ -202,12 +205,12 @@ class WorkforcePerson {
     if (type == 'permanent') {
       return hourlyCost == null
           ? 'Coût horaire non renseigné'
-          : '${_formatNumber(hourlyCost!)} MAD/h';
+          : '${formatNumber(hourlyCost!, decimals: 2)} $moneySymbol/h';
     }
     if (defaultPaymentMode == null || defaultTariff == null) {
       return 'Tarif habituel non renseigné';
     }
-    return '${_paymentModeLabel(defaultPaymentMode!)} : ${_formatNumber(defaultTariff!)} ${_paymentUnit(defaultPaymentMode!)}';
+    return '${_paymentModeLabel(defaultPaymentMode!)} : ${formatQuantity(defaultTariff!)} ${_paymentUnit(defaultPaymentMode!)}';
   }
 
   factory WorkforcePerson.fromJson(Map<String, dynamic> json) {
@@ -297,14 +300,6 @@ String? _nullable(dynamic value) {
   return text.isEmpty || text == 'null' ? null : text;
 }
 
-String _formatNumber(double value) {
-  if (value.truncateToDouble() == value) return value.toStringAsFixed(0);
-  return value
-      .toStringAsFixed(2)
-      .replaceAll(RegExp(r'0+$'), '')
-      .replaceAll(RegExp(r'\.$'), '');
-}
-
 String _paymentModeLabel(String mode) {
   switch (mode) {
     case 'horaire':
@@ -330,34 +325,34 @@ String _paymentModeLabel(String mode) {
 String _paymentUnit(String mode) {
   switch (mode) {
     case 'horaire':
-      return 'MAD/h';
+      return '$moneySymbol/h';
     case 'journalier':
     case 'journee':
-      return 'MAD/j';
+      return '$moneySymbol/j';
     case 'personne_heure':
-      return 'MAD/personne/h';
+      return '$moneySymbol/personne/h';
     case 'personne_jour':
-      return 'MAD/personne/j';
+      return '$moneySymbol/personne/j';
     case 'hectare':
-      return 'MAD/ha';
+      return '$moneySymbol/ha';
     case 'tonne':
-      return 'MAD/t';
+      return '$moneySymbol/t';
   }
-  return 'MAD';
+  return moneySymbol;
 }
 
 String _workforceCategoryLabel(String? category) {
   switch (category) {
     case 'ingenieurs_cadres':
-      return 'Ingenieurs / Cadres';
+      return 'Ingénieurs et cadres';
     case 'techniciens':
       return 'Techniciens';
     case 'ouvriers_qualifies':
-      return 'Ouvriers qualifies';
+      return 'Ouvriers qualifiés';
     case 'ouvriers_non_qualifies_saisonniers':
-      return 'Ouvriers non qualifies / saisonniers';
+      return 'Ouvriers non qualifiés, saisonniers';
     case 'autre':
       return 'Autre';
   }
-  return 'Categorie non renseignee';
+  return 'Catégorie non renseignée';
 }

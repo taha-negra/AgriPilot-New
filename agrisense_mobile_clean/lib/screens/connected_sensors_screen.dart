@@ -13,9 +13,27 @@ import '../services/pdg_sensors_api.dart';
 import '../theme/app_colors.dart';
 import '../utils/format_helpers.dart';
 import '../utils/sensor_date_ranges.dart';
-import '../widgets/agri_card.dart';
+import '../widgets/agri_app_bar.dart';
+import '../widgets/agri_page_body.dart';
 import '../widgets/agri_snackbar.dart';
-import '../widgets/app_top_bar.dart';
+import '../utils/french_text.dart';
+import '../theme/app_spacing.dart';
+import '../theme/app_text_styles.dart';
+import '../utils/search_normalizer.dart';
+import '../widgets/agri_choice_button.dart';
+import '../widgets/agri_data_table.dart';
+import '../widgets/agri_error_state.dart';
+import '../widgets/agri_figures.dart';
+import '../widgets/agri_filter_chips.dart';
+import '../widgets/agri_panel.dart';
+import '../widgets/agri_skeleton.dart';
+import '../widgets/agri_status_badge.dart';
+import '../widgets/detail/detail_info_row.dart';
+import '../widgets/empty_state.dart';
+import '../widgets/search_field.dart';
+import '../widgets/live_server_data.dart';
+import 'sensors_screen.dart';
+import '../widgets/agri_fade.dart';
 
 class ConnectedSensorsScreen extends StatefulWidget {
   const ConnectedSensorsScreen({
@@ -58,7 +76,7 @@ class _ConnectedSensorsScreenState extends State<ConnectedSensorsScreen> {
 
   Future<void> _loadSensors({bool showSnack = false}) async {
     setState(() {
-      _loading = true;
+      _loading = _sensors.isEmpty;
       _error = null;
     });
     try {
@@ -71,7 +89,7 @@ class _ConnectedSensorsScreenState extends State<ConnectedSensorsScreen> {
       if (showSnack) {
         AgriSnackBar.show(
           context,
-          'Donnees capteurs actualisees.',
+          'Données capteurs actualisées.',
           type: AgriSnackType.success,
         );
       }
@@ -96,22 +114,21 @@ class _ConnectedSensorsScreenState extends State<ConnectedSensorsScreen> {
       });
       AgriSnackBar.show(
         context,
-        'Actualisation automatique activee toutes les 5 minutes.',
+        'Actualisation automatique toutes les 5 minutes.',
       );
     }
   }
 
   List<PdgSensor> get _visibleSensors {
-    final query = _searchController.text.trim().toLowerCase();
-    return _sensors.where((sensor) {
-      final matchesSearch =
-          query.isEmpty ||
-          sensor.name.toLowerCase().contains(query) ||
-          sensor.type.toLowerCase().contains(query) ||
-          sensor.id.toString().contains(query);
-      final matchesFilter = _filter == 'all' || sensor.category == _filter;
-      return matchesSearch && matchesFilter;
-    }).toList();
+    return [
+      for (final sensor in _sensors)
+        if ((_filter == 'all' || sensor.category == _filter) &&
+            normalizedSearchContains(
+              '${sensor.name} ${sensor.type} ${sensor.id}',
+              _searchController.text.trim(),
+            ))
+          sensor,
+    ];
   }
 
   int _countByStatus(String code) {
@@ -120,106 +137,133 @@ class _ConnectedSensorsScreenState extends State<ConnectedSensorsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final visibleSensors = _visibleSensors;
-
     return Scaffold(
       backgroundColor: AppColors.scaffoldBackground,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: Column(
-              children: [
-                AppTopBar(
-                  title: 'Capteurs connectes',
-                  showBack: true,
-                  actions: [
-                    IconButton(
-                      tooltip: 'Actualiser',
-                      onPressed: _loading
-                          ? null
-                          : () => _loadSensors(showSnack: true),
-                      icon: const Icon(Icons.refresh_rounded),
-                    ),
-                  ],
-                ),
-                Expanded(
-                  child: RefreshIndicator(
-                    onRefresh: () => _loadSensors(showSnack: true),
-                    child: ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                      children: [
-                        _OverviewPanel(
-                          total: _sensors.length,
-                          active: _countByStatus('active'),
-                          old: _countByStatus('old'),
-                          inactive: _countByStatus('inactive'),
-                          autoRefresh: _autoRefresh,
-                          onAutoRefreshChanged: _toggleAutoRefresh,
-                        ),
-                        const SizedBox(height: 12),
-                        _SearchAndFilters(
-                          controller: _searchController,
-                          selectedFilter: _filter,
-                          onFilterChanged: (value) {
-                            setState(() => _filter = value);
-                          },
-                        ),
-                        const SizedBox(height: 14),
-                        if (_loading)
-                          const _LoadingCard(
-                            label: 'Chargement des capteurs...',
-                          )
-                        else if (_error != null)
-                          _MessageCard(
-                            icon: Icons.error_outline,
-                            title: 'Capteurs indisponibles',
-                            message: _error!,
-                          )
-                        else if (visibleSensors.isEmpty)
-                          const _MessageCard(
-                            icon: Icons.sensors_off_outlined,
-                            title: 'Aucun capteur trouve',
-                            message:
-                                'Modifiez la recherche ou le filtre de type.',
-                          )
-                        else ...[
-                          Text(
-                            '${visibleSensors.length} capteur(s) affiche(s)',
-                            style: const TextStyle(
-                              color: AppColors.muted,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          ...visibleSensors.map(
-                            (sensor) => Padding(
-                              padding: const EdgeInsets.only(bottom: 12),
-                              child: _SensorCard(
-                                sensor: sensor,
-                                onTap: () {
-                                  Navigator.of(context).push(
-                                    MaterialPageRoute(
-                                      builder: (_) =>
-                                          ConnectedSensorDetailScreen(
-                                            api: _api,
-                                            sensor: sensor,
-                                          ),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
+      body: AgriPageBody(
+        child: Column(
+          children: [
+            AgriAppBar(
+              title: 'Capteurs',
+              primaryAction: AgriPageAction(
+                label: 'Mes capteurs',
+                icon: Icons.sensors_outlined,
+                onPressed: _openMine,
+              ),
+              actions: [
+                IconButton(
+                  tooltip: 'Actualiser',
+                  onPressed: _loading
+                      ? null
+                      : () => _loadSensors(showSnack: true),
+                  icon: const Icon(Icons.refresh_rounded),
                 ),
               ],
             ),
+            Expanded(
+              child: AgriRefresh(
+                onRefresh: () => _loadSensors(showSnack: true),
+                child: ListView(
+                  padding: AppSpacing.page,
+                  children: [
+                    AgriFade.list(
+                      step: _loading && _sensors.isEmpty,
+                      children: _buildContent(),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _buildContent() {
+    if (_loading && _sensors.isEmpty) return const [AgriListSkeleton()];
+    if (_error != null) {
+      return [
+        AgriErrorState(message: withAccents(_error!), onRetry: _loadSensors),
+        Center(
+          child: TextButton(
+            onPressed: _openMine,
+            child: const Text('Connecter mes capteurs'),
           ),
         ),
+      ];
+    }
+    if (_sensors.isEmpty) {
+      return [
+        EmptyState(
+          icon: Icons.sensors_off_outlined,
+          title: 'Aucun capteur relié',
+          subtitle:
+              'Les mesures apparaîtront ici dès qu’un capteur sera relié à votre ferme.',
+          actionLabel: 'Connecter mes capteurs',
+          onAction: _openMine,
+        ),
+      ];
+    }
+    final sensors = _visibleSensors;
+    return [
+      AgriFigures([
+        AgriFigure(label: 'Capteurs', value: '${_sensors.length}'),
+        AgriFigure(label: 'Actifs', value: '${_countByStatus('active')}'),
+        AgriFigure(label: 'Anciens', value: '${_countByStatus('old')}'),
+        AgriFigure(label: 'Inactifs', value: '${_countByStatus('inactive')}'),
+      ]),
+      const SizedBox(height: 16),
+      SearchField(
+        controller: _searchController,
+        hintText: 'Rechercher un capteur',
+      ),
+      const SizedBox(height: 12),
+      AgriFilterChips<String>(
+        values: const ['all', 'weather_station', 'pyranometer', 'water_meter'],
+        selected: _filter,
+        labelOf: (category) => switch (category) {
+          'weather_station' => 'Station météo',
+          'pyranometer' => 'Pyranomètre',
+          'water_meter' => 'Compteur d’eau',
+          _ => 'Tous',
+        },
+        onSelect: (category) => setState(() => _filter = category),
+      ),
+      const SizedBox(height: 16),
+      if (sensors.isEmpty)
+        const EmptyState(
+          icon: Icons.search_off,
+          title: 'Aucun capteur ne correspond',
+          subtitle: 'Essayez un autre nom ou un autre type.',
+        )
+      else
+        _SensorsTable(sensors: sensors, onOpen: _openSensor),
+      const SizedBox(height: 8),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text(
+          'Actualiser toutes les 5 minutes',
+          style: AppTextStyles.titleSmall,
+        ),
+        value: _autoRefresh,
+        onChanged: _toggleAutoRefresh,
+      ),
+    ];
+  }
+
+  void _openMine() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) =>
+            SensorsScreen(user: widget.user, exploitation: widget.exploitation),
+      ),
+    );
+  }
+
+  void _openSensor(PdgSensor sensor) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ConnectedSensorDetailScreen(api: _api, sensor: sensor),
       ),
     );
   }
@@ -275,6 +319,8 @@ class _ConnectedSensorDetailScreenState
   }
 
   void _openHistory(PdgReading reading) {
+    // Une mesure sans numéro n'a pas d'historique à demander.
+    if (reading.id <= 0) return;
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => SensorHistoryScreen(
@@ -292,122 +338,57 @@ class _ConnectedSensorDetailScreenState
 
     return Scaffold(
       backgroundColor: AppColors.scaffoldBackground,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: Column(
-              children: [
-                AppTopBar(
-                  title: 'Detail capteur',
-                  showBack: true,
-                  actions: [
-                    IconButton(
-                      tooltip: 'Actualiser',
-                      onPressed: _loading ? null : _loadReadings,
-                      icon: const Icon(Icons.refresh_rounded),
-                    ),
-                  ],
-                ),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                    children: [
-                      AgriCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                _RoundIcon(
-                                  icon: _categoryIcon(sensor.category),
-                                  color: _categoryColor(sensor.category),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        sensor.name,
-                                        style: const TextStyle(
-                                          color: AppColors.text,
-                                          fontSize: 20,
-                                          fontWeight: FontWeight.w900,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        'sensor_id ${sensor.id} - ${sensor.type}',
-                                        style: const TextStyle(
-                                          color: AppColors.muted,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 14),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                _InfoChip(
-                                  icon: Icons.agriculture_outlined,
-                                  label: sensor.farmName,
-                                ),
-                                _InfoChip(
-                                  icon: Icons.access_time_rounded,
-                                  label:
-                                      'Derniere sync: ${_formatDateTime(sensor.latestTimestamp)}',
-                                ),
-                                _StatusChip(status: sensor.status),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      if (_loading)
-                        const _LoadingCard(label: 'Chargement des mesures...')
-                      else if (_error != null)
-                        _MessageCard(
-                          icon: Icons.error_outline,
-                          title: 'Mesures indisponibles',
-                          message: _error!,
-                        )
-                      else if (_readings.isEmpty)
-                        const _MessageCard(
-                          icon: Icons.bar_chart_rounded,
-                          title: 'Aucune mesure disponible',
-                          message:
-                              'Ce capteur ne retourne pas de mesure exploitable.',
-                        )
-                      else ...[
-                        const _SectionTitle(title: 'Dernieres valeurs'),
-                        const SizedBox(height: 8),
-                        ..._readings.map(
-                          (reading) => Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: _ReadingCard(
-                              reading: reading,
-                              onHistory: reading.id > 0
-                                  ? () => _openHistory(reading)
-                                  : null,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
+      body: AgriPageBody(
+        child: Column(
+          children: [
+            AgriAppBar(
+              title: 'Capteur',
+              actions: [
+                IconButton(
+                  tooltip: 'Actualiser',
+                  onPressed: _loading ? null : _loadReadings,
+                  icon: const Icon(Icons.refresh_rounded),
                 ),
               ],
             ),
-          ),
+            Expanded(
+              child: ListView(
+                padding: AppSpacing.page,
+                children: [
+                  DetailHeader(
+                    leading: _SensorIcon(_categoryIcon(sensor.category)),
+                    title: sensor.name,
+                    subtitle: '${sensor.type}, ${sensor.farmName}',
+                    trailing: _StatusChip(status: sensor.status),
+                  ),
+                  const SizedBox(height: 16),
+                  AgriFade.list(
+                    step: _loading && _readings.isEmpty,
+                    children: [
+                      if (_loading && _readings.isEmpty)
+                        const AgriListSkeleton()
+                      else if (_error != null)
+                        AgriErrorState(
+                          message: withAccents(_error!),
+                          onRetry: _loadReadings,
+                        )
+                      else if (_readings.isEmpty)
+                        const EmptyState(
+                          icon: Icons.bar_chart_rounded,
+                          title: 'Aucune mesure disponible',
+                          subtitle: 'Ce capteur n’a encore rien envoyé.',
+                        )
+                      else
+                        _ReadingsTable(
+                          readings: _readings,
+                          onOpen: _openHistory,
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -534,7 +515,7 @@ class _SensorHistoryScreenState extends State<SensorHistoryScreen> {
     if (values.isEmpty) {
       AgriSnackBar.show(
         context,
-        'Aucune donnee a exporter.',
+        'Aucune donnée à exporter.',
         type: AgriSnackType.warning,
       );
       return;
@@ -562,14 +543,14 @@ class _SensorHistoryScreenState extends State<SensorHistoryScreen> {
       final fileName =
           'capteur_${widget.sensor.id}_mesure_${widget.reading.id}.csv';
       await FilePicker.platform.saveFile(
-        dialogTitle: 'Exporter les donnees historiques',
+        dialogTitle: 'Exporter les données historiques',
         fileName: fileName,
         bytes: Uint8List.fromList(utf8.encode(buffer.toString())),
       );
       if (!mounted) return;
       AgriSnackBar.show(
         context,
-        'Export CSV prepare.',
+        'Export CSV préparé.',
         type: AgriSnackType.success,
       );
     } catch (error) {
@@ -588,454 +569,202 @@ class _SensorHistoryScreenState extends State<SensorHistoryScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.scaffoldBackground,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 820),
-            child: Column(
-              children: [
-                AppTopBar(
-                  title: 'Historique',
-                  showBack: true,
-                  actions: [
-                    IconButton(
-                      tooltip: 'Exporter CSV',
-                      onPressed: _loading ? null : _exportCsv,
-                      icon: const Icon(Icons.download_rounded),
-                    ),
-                    IconButton(
-                      tooltip: 'Actualiser',
-                      onPressed: _loading ? null : _loadHistory,
-                      icon: const Icon(Icons.refresh_rounded),
-                    ),
-                  ],
+      body: AgriPageBody(
+        child: Column(
+          children: [
+            AgriAppBar(
+              title: 'Historique',
+              actions: [
+                IconButton(
+                  tooltip: 'Exporter CSV',
+                  onPressed: _loading ? null : _exportCsv,
+                  icon: const Icon(Icons.download_rounded),
                 ),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                    children: [
-                      AgriCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              widget.reading.label,
-                              style: const TextStyle(
-                                color: AppColors.text,
-                                fontSize: 20,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '${widget.sensor.name} - sensor_id ${widget.sensor.id}',
-                              style: const TextStyle(
-                                color: AppColors.muted,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            _PeriodSelector(
-                              selected: _period,
-                              onChanged: (period) async {
-                                setState(() => _period = period);
-                                await _loadHistory();
-                              },
-                            ),
-                            const SizedBox(height: 12),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                OutlinedButton.icon(
-                                  onPressed: () => _pickCustomDate(start: true),
-                                  icon: const Icon(Icons.date_range_rounded),
-                                  label: Text(
-                                    'Debut: ${_formatDate(_customStart)}',
-                                  ),
-                                ),
-                                OutlinedButton.icon(
-                                  onPressed: () =>
-                                      _pickCustomDate(start: false),
-                                  icon: const Icon(Icons.event_available),
-                                  label: Text(
-                                    'Fin: ${_formatDate(_customEnd)}',
-                                  ),
-                                ),
-                                DropdownButton<int>(
-                                  value: _limit,
-                                  items: const [
-                                    DropdownMenuItem(
-                                      value: 1000,
-                                      child: Text('limit 1000'),
-                                    ),
-                                    DropdownMenuItem(
-                                      value: 5000,
-                                      child: Text('limit 5000'),
-                                    ),
-                                    DropdownMenuItem(
-                                      value: 10000,
-                                      child: Text('limit 10000'),
-                                    ),
-                                  ],
-                                  onChanged: (value) async {
-                                    if (value == null) return;
-                                    setState(() => _limit = value);
-                                    await _loadHistory();
-                                  },
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      if (_loading)
-                        const _LoadingCard(label: 'Chargement historique...')
-                      else if (_error != null)
-                        _MessageCard(
-                          icon: Icons.error_outline,
-                          title: 'Historique indisponible',
-                          message: _error!,
-                        )
-                      else if (history == null || history.values.isEmpty)
-                        const _MessageCard(
-                          icon: Icons.timeline_outlined,
-                          title: 'Aucune donnee',
-                          message:
-                              'Aucune valeur disponible pour cette periode.',
-                        )
-                      else ...[
-                        _StatsGrid(
-                          stats: history.stats,
-                          unit: widget.reading.unit,
-                        ),
-                        const SizedBox(height: 14),
-                        _HistoryChart(
-                          values: history.values,
-                          unit: widget.reading.unit,
-                          chartKind: widget.reading.chartKind,
-                        ),
-                      ],
-                    ],
-                  ),
+                IconButton(
+                  tooltip: 'Actualiser',
+                  onPressed: _loading ? null : _loadHistory,
+                  icon: const Icon(Icons.refresh_rounded),
                 ),
               ],
             ),
-          ),
+            Expanded(
+              child: ListView(
+                padding: AppSpacing.page,
+                children: [
+                  DetailHeader(
+                    leading: _SensorIcon(_categoryIcon(widget.sensor.category)),
+                    title: widget.reading.label,
+                    subtitle: widget.sensor.name,
+                  ),
+                  const SizedBox(height: 16),
+                  AgriFilterChips<SensorPeriod>(
+                    values: SensorPeriod.values,
+                    selected: _period,
+                    labelOf: sensorPeriodLabel,
+                    onSelect: (period) {
+                      setState(() => _period = period);
+                      _loadHistory();
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      if (_period == SensorPeriod.custom) ...[
+                        OutlinedButton.icon(
+                          onPressed: () => _pickCustomDate(start: true),
+                          icon: const Icon(Icons.date_range_rounded, size: 18),
+                          label: Text('Du ${_formatDate(_customStart)}'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: () => _pickCustomDate(start: false),
+                          icon: const Icon(Icons.date_range_rounded, size: 18),
+                          label: Text('Au ${_formatDate(_customEnd)}'),
+                        ),
+                      ],
+                      AgriChoiceButton<int>(
+                        tooltip: 'Nombre de mesures à charger',
+                        value: _limit,
+                        values: const [1000, 5000, 10000],
+                        labelOf: (count) =>
+                            '${formatNumber(count.toDouble(), decimals: 0)} mesures au plus',
+                        onChanged: (count) {
+                          setState(() => _limit = count);
+                          _loadHistory();
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  if (_loading)
+                    const AgriListSkeleton()
+                  else if (_error != null)
+                    AgriErrorState(
+                      message: withAccents(_error!),
+                      onRetry: _loadHistory,
+                    )
+                  else if (history == null || history.values.isEmpty)
+                    const EmptyState(
+                      icon: Icons.timeline_outlined,
+                      title: 'Aucune mesure sur cette période',
+                      subtitle: 'Choisissez une période plus longue.',
+                    )
+                  else ...[
+                    _StatsGrid(stats: history.stats, unit: widget.reading.unit),
+                    const SizedBox(height: 14),
+                    _HistoryChart(
+                      values: history.values,
+                      unit: widget.reading.unit,
+                      chartKind: widget.reading.chartKind,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _OverviewPanel extends StatelessWidget {
-  const _OverviewPanel({
-    required this.total,
-    required this.active,
-    required this.old,
-    required this.inactive,
-    required this.autoRefresh,
-    required this.onAutoRefreshChanged,
-  });
+class _SensorsTable extends StatelessWidget {
+  const _SensorsTable({required this.sensors, required this.onOpen});
 
-  final int total;
-  final int active;
-  final int old;
-  final int inactive;
-  final bool autoRefresh;
-  final ValueChanged<bool> onAutoRefreshChanged;
+  final List<PdgSensor> sensors;
+  final ValueChanged<PdgSensor> onOpen;
 
   @override
   Widget build(BuildContext context) {
-    return AgriCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const _RoundIcon(icon: Icons.sensors_rounded),
-              const SizedBox(width: 12),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Ferme ENA Meknes',
-                      style: TextStyle(
-                        color: AppColors.text,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    SizedBox(height: 3),
-                    Text(
-                      'Visualisation directe des capteurs VisioGreen',
-                      style: TextStyle(
-                        color: AppColors.muted,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Switch(
-                value: autoRefresh,
-                activeThumbColor: AppColors.primary,
-                onChanged: onAutoRefreshChanged,
-              ),
-            ],
+    return AgriDataTable<PdgSensor>(
+      rows: sensors,
+      onOpen: onOpen,
+      columns: [
+        AgriTableColumn(
+          label: 'Capteur',
+          flex: 4,
+          cell: (sensor) => AgriNameCell(
+            sensor.name,
+            leading: _SensorIcon(_categoryIcon(sensor.category)),
+            detail: sensor.type,
           ),
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _MetricPill(label: 'Total', value: '$total'),
-              _MetricPill(label: 'Actifs', value: '$active'),
-              _MetricPill(label: 'Anciens', value: '$old'),
-              _MetricPill(label: 'Inactifs', value: '$inactive'),
-            ],
-          ),
-        ],
+        ),
+        AgriTableColumn(
+          label: 'Ferme',
+          flex: 3,
+          cell: (sensor) => AgriTextCell(sensor.farmName),
+        ),
+        AgriTableColumn(
+          label: 'Mesures',
+          numeric: true,
+          cell: (sensor) => AgriTextCell('${sensor.readingsCount}'),
+        ),
+        AgriTableColumn(
+          label: 'Dernière mesure',
+          flex: 3,
+          cell: (sensor) =>
+              AgriTextCell(_formatDateTime(sensor.latestTimestamp)),
+        ),
+        AgriTableColumn(
+          label: 'Statut',
+          cell: (sensor) => _StatusChip(status: sensor.status),
+        ),
+      ],
+      trailingWidth: 32,
+      trailing: (_) => const AgriRowChevron(),
+      compact: (sensor) => AgriListRow(
+        leading: _SensorIcon(_categoryIcon(sensor.category)),
+        title: sensor.name,
+        subtitle: _formatDateTime(sensor.latestTimestamp),
+        trailing: _StatusChip(status: sensor.status),
+        onTap: () => onOpen(sensor),
       ),
     );
   }
 }
 
-class _SearchAndFilters extends StatelessWidget {
-  const _SearchAndFilters({
-    required this.controller,
-    required this.selectedFilter,
-    required this.onFilterChanged,
-  });
+/// Dernière valeur de chaque mesure ; une ligne ouvre son historique.
+class _ReadingsTable extends StatelessWidget {
+  const _ReadingsTable({required this.readings, required this.onOpen});
 
-  final TextEditingController controller;
-  final String selectedFilter;
-  final ValueChanged<String> onFilterChanged;
+  final List<PdgReading> readings;
+  final ValueChanged<PdgReading> onOpen;
+
+  static String _value(PdgReading reading) =>
+      '${formatNumber(reading.value, decimals: 2)}\u00a0${reading.unit}';
 
   @override
   Widget build(BuildContext context) {
-    return AgriCard(
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        children: [
-          TextField(
-            controller: controller,
-            decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.search_rounded),
-              hintText: 'Rechercher un capteur...',
-              filled: true,
-              fillColor: AppColors.surface,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: const BorderSide(color: AppColors.border),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: const BorderSide(color: AppColors.border),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _FilterChip(
-                  label: 'Tous',
-                  value: 'all',
-                  selectedValue: selectedFilter,
-                  onSelected: onFilterChanged,
-                ),
-                _FilterChip(
-                  label: 'Station meteo',
-                  value: 'weather_station',
-                  selectedValue: selectedFilter,
-                  onSelected: onFilterChanged,
-                ),
-                _FilterChip(
-                  label: 'Pyranometre',
-                  value: 'pyranometer',
-                  selectedValue: selectedFilter,
-                  onSelected: onFilterChanged,
-                ),
-                _FilterChip(
-                  label: "Compteur d'eau",
-                  value: 'water_meter',
-                  selectedValue: selectedFilter,
-                  onSelected: onFilterChanged,
-                ),
-              ],
-            ),
-          ),
-        ],
+    return AgriDataTable<PdgReading>(
+      rows: readings,
+      onOpen: onOpen,
+      columns: [
+        AgriTableColumn(
+          label: 'Mesure',
+          flex: 4,
+          cell: (reading) => AgriNameCell(reading.label, detail: reading.type),
+        ),
+        AgriTableColumn(
+          label: 'Reçue le',
+          flex: 3,
+          cell: (reading) => AgriTextCell(_formatDateTime(reading.timestamp)),
+        ),
+        AgriTableColumn(
+          label: 'Valeur',
+          numeric: true,
+          cell: (reading) => AgriTextCell(_value(reading), strong: true),
+        ),
+      ],
+      trailingWidth: 32,
+      trailing: (reading) =>
+          reading.id > 0 ? const AgriRowChevron() : const SizedBox.shrink(),
+      compact: (reading) => AgriListRow(
+        title: reading.label,
+        subtitle: _formatDateTime(reading.timestamp),
+        value: _value(reading),
+        onTap: () => onOpen(reading),
       ),
-    );
-  }
-}
-
-class _SensorCard extends StatelessWidget {
-  const _SensorCard({required this.sensor, required this.onTap});
-
-  final PdgSensor sensor;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return AgriCard(
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _RoundIcon(
-                icon: _categoryIcon(sensor.category),
-                color: _categoryColor(sensor.category),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      sensor.name,
-                      style: const TextStyle(
-                        color: AppColors.text,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      sensor.type,
-                      style: const TextStyle(
-                        color: AppColors.muted,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _InfoChip(icon: Icons.tag_rounded, label: 'ID ${sensor.id}'),
-              _InfoChip(
-                icon: Icons.agriculture_outlined,
-                label: sensor.farmName,
-              ),
-              _InfoChip(
-                icon: Icons.analytics_outlined,
-                label: '${sensor.readingsCount} mesure(s)',
-              ),
-              _InfoChip(
-                icon: Icons.access_time_rounded,
-                label: _formatDateTime(sensor.latestTimestamp),
-              ),
-              _StatusChip(status: sensor.status),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ReadingCard extends StatelessWidget {
-  const _ReadingCard({required this.reading, required this.onHistory});
-
-  final PdgReading reading;
-  final VoidCallback? onHistory;
-
-  @override
-  Widget build(BuildContext context) {
-    return AgriCard(
-      padding: const EdgeInsets.all(14),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _RoundIcon(
-            icon: reading.chartKind == 'bar'
-                ? Icons.bar_chart_rounded
-                : Icons.show_chart_rounded,
-            color: AppColors.primary,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  reading.label,
-                  style: const TextStyle(
-                    color: AppColors.text,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  '${reading.type} - ${_formatDateTime(reading.timestamp)}',
-                  style: const TextStyle(
-                    color: AppColors.muted,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '${formatNumber(reading.value, decimals: 2)} ${reading.unit}',
-                  style: const TextStyle(
-                    color: AppColors.primaryDark,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          TextButton.icon(
-            onPressed: onHistory,
-            icon: const Icon(Icons.timeline_rounded),
-            label: const Text('Historique'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PeriodSelector extends StatelessWidget {
-  const _PeriodSelector({required this.selected, required this.onChanged});
-
-  final SensorPeriod selected;
-  final ValueChanged<SensorPeriod> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: SensorPeriod.values.map((period) {
-        final selectedChip = selected == period;
-        return ChoiceChip(
-          label: Text(sensorPeriodLabel(period)),
-          selected: selectedChip,
-          selectedColor: AppColors.primaryLight,
-          labelStyle: TextStyle(
-            color: selectedChip ? AppColors.primaryDark : AppColors.muted,
-            fontWeight: FontWeight.w800,
-          ),
-          onSelected: (_) => onChanged(period),
-        );
-      }).toList(),
     );
   }
 }
@@ -1048,42 +777,25 @@ class _StatsGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final items = [
-      ('Min', stats.min),
-      ('Max', stats.max),
-      ('Moyenne', stats.average),
-      ('Derniere', stats.latest),
-    ];
-
+    AgriFigure figure(String label, double? value) => AgriFigure(
+      label: label,
+      value: value == null
+          ? '—'
+          : '${formatNumber(value, decimals: 2)}\u00a0$unit',
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _SectionTitle(title: 'Statistiques de la periode'),
-        const SizedBox(height: 8),
-        GridView.count(
-          crossAxisCount: MediaQuery.of(context).size.width < 520 ? 2 : 4,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 8,
-          crossAxisSpacing: 8,
-          childAspectRatio: 1.65,
-          children: [
-            ...items.map(
-              (item) => _StatCard(
-                label: item.$1,
-                value: '${formatNumber(item.$2, decimals: 2)} $unit',
-              ),
-            ),
-            _StatCard(label: 'Enregistrements', value: '${stats.count}'),
-            _StatCard(
-              label: 'Premiere date',
-              value: _formatDateTime(stats.firstTimestamp),
-            ),
-            _StatCard(
-              label: 'Derniere date',
-              value: _formatDateTime(stats.lastTimestamp),
-            ),
-          ],
+        AgriFigures([
+          figure('Dernière valeur', stats.latest),
+          figure('Moyenne', stats.average),
+          figure('Minimum', stats.min),
+          figure('Maximum', stats.max),
+        ]),
+        const SizedBox(height: 10),
+        Text(
+          '${countLabel(stats.count, 'mesure')}, du ${_formatDateTime(stats.firstTimestamp)} au ${_formatDateTime(stats.lastTimestamp)}',
+          style: AppTextStyles.bodySmall,
         ),
       ],
     );
@@ -1103,26 +815,28 @@ class _HistoryChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (values.isEmpty) {
-      return const _MessageCard(
-        icon: Icons.timeline_outlined,
-        title: 'Aucune donnee',
-        message: 'Aucune valeur a afficher sur le graphique.',
-      );
-    }
-
-    return AgriCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const _SectionTitle(title: 'Graphique historique'),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 310,
-            child: chartKind == 'bar' ? _buildBarChart() : _buildLineChart(),
+    return AgriPanel(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Évolution sur la période, en $unit',
+                style: AppTextStyles.labelLarge,
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                height: 310,
+                child: chartKind == 'bar'
+                    ? _buildBarChart()
+                    : _buildLineChart(),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -1149,7 +863,7 @@ class _HistoryChart extends StatelessWidget {
                   '${formatNumber(value.value, decimals: 2)} $unit\n${_formatDateTime(value.timestamp)}',
                   const TextStyle(
                     color: Colors.white,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w600,
                   ),
                 );
               }).toList();
@@ -1162,7 +876,7 @@ class _HistoryChart extends StatelessWidget {
             spots: spots,
             isCurved: true,
             color: AppColors.primary,
-            barWidth: 3,
+            barWidth: 2,
             dotData: const FlDotData(show: false),
             belowBarData: BarAreaData(
               show: true,
@@ -1194,7 +908,7 @@ class _HistoryChart extends StatelessWidget {
                 '${formatNumber(value.value, decimals: 2)} $unit\n${_formatDateTime(value.timestamp)}',
                 const TextStyle(
                   color: Colors.white,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w600,
                 ),
               );
             },
@@ -1207,7 +921,7 @@ class _HistoryChart extends StatelessWidget {
               barRods: [
                 BarChartRodData(
                   toY: values[i].value ?? 0,
-                  color: AppColors.info,
+                  color: AppColors.primary,
                   width: values.length > 60 ? 3 : 8,
                   borderRadius: BorderRadius.circular(4),
                 ),
@@ -1242,8 +956,8 @@ class _HistoryChart extends StatelessWidget {
                 _shortDate(values[index].timestamp),
                 style: const TextStyle(
                   color: AppColors.muted,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w400,
                 ),
               ),
             );
@@ -1266,304 +980,38 @@ class _HistoryChart extends StatelessWidget {
   }
 }
 
-class _StatCard extends StatelessWidget {
-  const _StatCard({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: AppColors.muted,
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            value,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: AppColors.primaryDark,
-              fontSize: 15,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MetricPill extends StatelessWidget {
-  const _MetricPill({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-      decoration: BoxDecoration(
-        color: AppColors.primaryLight,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            value,
-            style: const TextStyle(
-              color: AppColors.primaryDark,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: const TextStyle(
-              color: AppColors.muted,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _FilterChip extends StatelessWidget {
-  const _FilterChip({
-    required this.label,
-    required this.value,
-    required this.selectedValue,
-    required this.onSelected,
-  });
-
-  final String label;
-  final String value;
-  final String selectedValue;
-  final ValueChanged<String> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final selected = value == selectedValue;
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: ChoiceChip(
-        label: Text(label),
-        selected: selected,
-        selectedColor: AppColors.primaryLight,
-        labelStyle: TextStyle(
-          color: selected ? AppColors.primaryDark : AppColors.muted,
-          fontWeight: FontWeight.w800,
-        ),
-        onSelected: (_) => onSelected(value),
-      ),
-    );
-  }
-}
-
-class _InfoChip extends StatelessWidget {
-  const _InfoChip({required this.icon, required this.label});
-
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 15, color: AppColors.primaryDark),
-          const SizedBox(width: 5),
-          Text(
-            label,
-            style: const TextStyle(
-              color: AppColors.text,
-              fontWeight: FontWeight.w800,
-              fontSize: 12,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _StatusChip extends StatelessWidget {
   const _StatusChip({required this.status});
 
   final PdgSensorStatus status;
 
   @override
-  Widget build(BuildContext context) {
-    final color = switch (status.code) {
-      'active' => AppColors.success,
-      'old' => AppColors.warning,
-      _ => AppColors.error,
-    };
-    final background = switch (status.code) {
-      'active' => AppColors.successLight,
-      'old' => AppColors.warningLight,
-      _ => AppColors.errorLight,
-    };
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.circle, size: 9, color: color),
-          const SizedBox(width: 6),
-          Text(
-            status.label,
-            style: TextStyle(
-              color: color,
-              fontWeight: FontWeight.w900,
-              fontSize: 12,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => AgriStatusBadge(
+    label: status.label,
+    tone: switch (status.code) {
+      'active' => AgriBadgeTone.success,
+      'old' => AgriBadgeTone.warning,
+      _ => AgriBadgeTone.danger,
+    },
+    compact: true,
+  );
 }
 
-class _RoundIcon extends StatelessWidget {
-  const _RoundIcon({required this.icon, this.color = AppColors.primary});
+class _SensorIcon extends StatelessWidget {
+  const _SensorIcon(this.icon);
 
   final IconData icon;
-  final Color color;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 44,
-      height: 44,
+      width: 40,
+      height: 40,
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(12),
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(AppSpacing.chipRadius),
       ),
-      child: Icon(icon, color: color),
-    );
-  }
-}
-
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({required this.title});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      title,
-      style: const TextStyle(
-        color: AppColors.text,
-        fontSize: 16,
-        fontWeight: FontWeight.w900,
-      ),
-    );
-  }
-}
-
-class _LoadingCard extends StatelessWidget {
-  const _LoadingCard({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return AgriCard(
-      child: Row(
-        children: [
-          const SizedBox(
-            width: 22,
-            height: 22,
-            child: CircularProgressIndicator(strokeWidth: 2.5),
-          ),
-          const SizedBox(width: 12),
-          Text(
-            label,
-            style: const TextStyle(
-              color: AppColors.muted,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MessageCard extends StatelessWidget {
-  const _MessageCard({
-    required this.icon,
-    required this.title,
-    required this.message,
-  });
-
-  final IconData icon;
-  final String title;
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    return AgriCard(
-      child: Column(
-        children: [
-          Icon(icon, size: 42, color: AppColors.disabled),
-          const SizedBox(height: 10),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: AppColors.text,
-              fontSize: 16,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: AppColors.muted,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
+      child: Icon(icon, color: AppColors.primary, size: 22),
     );
   }
 }
@@ -1574,15 +1022,6 @@ IconData _categoryIcon(String category) {
     'pyranometer' => Icons.wb_sunny_outlined,
     'water_meter' => Icons.water_drop_outlined,
     _ => Icons.sensors_rounded,
-  };
-}
-
-Color _categoryColor(String category) {
-  return switch (category) {
-    'weather_station' => AppColors.info,
-    'pyranometer' => AppColors.wheat,
-    'water_meter' => AppColors.sky,
-    _ => AppColors.primary,
   };
 }
 

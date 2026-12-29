@@ -53,17 +53,17 @@ SensorDateRange getDateRange(
       break;
     case SensorPeriod.custom:
       if (customStart == null || customEnd == null) {
-        throw ArgumentError('La plage personnalisee est incomplete.');
+        throw ArgumentError('La plage personnalisée est incomplète.');
       }
       start = customStart;
       break;
   }
 
   if (start.isAfter(end)) {
-    throw ArgumentError('La date de debut doit etre avant la date de fin.');
+    throw ArgumentError('La date de début doit être avant la date de fin.');
   }
   if (end.difference(start).inHours > 90 * 24) {
-    throw ArgumentError('La plage ne doit pas depasser 90 jours.');
+    throw ArgumentError('La plage ne doit pas dépasser 90 jours.');
   }
   return SensorDateRange(start: start, end: end);
 }
@@ -71,7 +71,7 @@ SensorDateRange getDateRange(
 String sensorPeriodLabel(SensorPeriod period) {
   switch (period) {
     case SensorPeriod.lastHour:
-      return 'Derniere heure';
+      return 'Dernière heure';
     case SensorPeriod.last24h:
       return '24 heures';
     case SensorPeriod.last7Days:
@@ -83,6 +83,6 @@ String sensorPeriodLabel(SensorPeriod period) {
     case SensorPeriod.currentMonth:
       return 'Mois';
     case SensorPeriod.custom:
-      return 'Personnalise';
+      return 'Personnalisé';
   }
 }

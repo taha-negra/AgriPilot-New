@@ -103,6 +103,8 @@ function proxyApiRequest(request, response) {
       headers: {
         ...request.headers,
         host: backendUrl.host,
+        // Permet au backend de reserver le cookie de session au HTTPS.
+        "x-forwarded-proto": httpsEnabled ? "https" : "http",
       },
     },
     (proxyResponse) => {

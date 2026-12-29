@@ -1,9 +1,17 @@
+import '../models/country.dart';
+
 // Helpers de formatage utilises a travers l'application pour garantir une
 // presentation uniforme des nombres, devises et dates. A reutiliser plutot
 // que d'inliner des `toStringAsFixed(...)` partout.
 
-/// Formate un nombre avec separateur de milliers " " (espace) et
-/// `decimals` decimales. Retourne `--` pour les valeurs nulles.
+/// Monnaie du compte : « MAD » ou « € ».
+String get moneySymbol => Country.current.currency;
+
+/// Espace insécable : un nombre et son unité restent sur la même ligne.
+const _space = '\u00a0';
+
+/// Formate un nombre avec un espace entre les milliers et `decimals`
+/// décimales. Retourne `--` pour les valeurs nulles.
 ///
 /// Exemples :
 ///   formatNumber(1234.5)            -> "1 234,5"
@@ -20,8 +28,8 @@ String formatNumber(num? value, {int decimals = 1}) {
   // Insere une espace tous les 3 chiffres en partant de la droite.
   final buffer = StringBuffer();
   for (var i = 0; i < intPart.length; i++) {
-    if (i > 0 && (intPart.length - i) % 3 == 0 && intPart[i] != '-') {
-      buffer.write(' ');
+    if (i > 0 && (intPart.length - i) % 3 == 0 && intPart[i - 1] != '-') {
+      buffer.write(_space);
     }
     buffer.write(intPart[i]);
   }
@@ -32,23 +40,27 @@ String formatNumber(num? value, {int decimals = 1}) {
   return buffer.toString();
 }
 
-/// Formate un montant en MAD avec separateur " " et le suffixe " MAD".
+/// Formate un montant dans la monnaie du compte. Sans `decimals`, les centimes ne s'écrivent que
+/// s'il y en a.
 ///
 /// Exemples :
-///   formatCurrencyMad(1234.5)  -> "1 234,50 MAD"
-///   formatCurrencyMad(null)    -> "--"
-String formatCurrencyMad(num? value, {int decimals = 2}) {
+///   formatMoney(1234.5)  -> "1 234,50 MAD"
+///   formatMoney(1234)    -> "1 234 MAD"
+///   formatMoney(null)    -> "--"
+String formatMoney(num? value, {int? decimals}) {
   if (value == null) return '--';
-  return '${formatNumber(value, decimals: decimals)} MAD';
+  final hasCents = (value * 100).round() % 100 != 0;
+  final digits = decimals ?? (hasCents ? 2 : 0);
+  return '${formatNumber(value, decimals: digits)}$_space$moneySymbol';
 }
 
-/// Formate un cout horaire MAD/h.
+/// Formate un cout horaire dans la monnaie du compte.
 ///
 /// Exemples :
 ///   formatCostPerHour(76.625) -> "76,63 MAD/h"
 String formatCostPerHour(num? value, {int decimals = 2}) {
   if (value == null) return '--';
-  return '${formatNumber(value, decimals: decimals)} MAD/h';
+  return '${formatNumber(value, decimals: decimals)}$_space$moneySymbol/h';
 }
 
 /// Formate une superficie en hectares.
@@ -58,7 +70,7 @@ String formatCostPerHour(num? value, {int decimals = 2}) {
 ///   formatHectares(null)  -> "--"
 String formatHectares(num? value, {int decimals = 2}) {
   if (value == null) return '--';
-  return '${formatNumber(value, decimals: decimals)} ha';
+  return '${formatNumber(value, decimals: decimals)}${_space}ha';
 }
 
 /// Formate une date ISO (`YYYY-MM-DD` ou ISO complet) en `JJ/MM/AAAA`.
@@ -89,3 +101,105 @@ String formatDateTimeFr(DateTime? date) {
   final mm = date.month.toString().padLeft(2, '0');
   return '$dd/$mm/${date.year}';
 }
+
+/// Formate une quantité avec deux décimales au plus, sans zéro inutile.
+///
+/// Exemples :
+///   formatQuantity(189.6) -> "189,6"
+///   formatQuantity(250)   -> "250"
+String formatQuantity(num? value) {
+  if (value == null) return '--';
+  final text = formatNumber(value, decimals: 2);
+  return text.replaceFirst(RegExp(r',?0+$'), '', text.indexOf(','));
+}
+
+/// Accorde un nom avec un nombre : « 1 article », « 4 articles ».
+String countLabel(int count, String one, [String? many]) {
+  return '${formatNumber(count, decimals: 0)} ${count > 1 ? many ?? '${one}s' : one}';
+}
+
+const weekdayNames = [
+  'Lundi',
+  'Mardi',
+  'Mercredi',
+  'Jeudi',
+  'Vendredi',
+  'Samedi',
+  'Dimanche',
+];
+
+const _monthNames = [
+  'janvier',
+  'février',
+  'mars',
+  'avril',
+  'mai',
+  'juin',
+  'juillet',
+  'août',
+  'septembre',
+  'octobre',
+  'novembre',
+  'décembre',
+];
+
+const _shortMonths = [
+  'janv.',
+  'févr.',
+  'mars',
+  'avril',
+  'mai',
+  'juin',
+  'juil.',
+  'août',
+  'sept.',
+  'oct.',
+  'nov.',
+  'déc.',
+];
+
+/// Mois et année d'un titre : « Décembre 2026 ».
+String monthLabel(DateTime date) {
+  final month = _monthNames[date.month - 1];
+  return '${month[0].toUpperCase()}${month.substring(1)} ${date.year}';
+}
+
+/// Jour d'un titre : « Mercredi 2 décembre », « Mardi 1er décembre ».
+String dayLabel(DateTime date) {
+  return '${weekdayNames[date.weekday - 1]} ${_dayAndMonth(date)}';
+}
+
+/// Date en toutes lettres : « 4 mai 2026 ».
+String longDate(DateTime date) => '${_dayAndMonth(date)} ${date.year}';
+
+/// Date dans un champ étroit : « 29 déc. 2026 ».
+String shortDate(DateTime date) =>
+    '${_dayNumber(date)}$_space${_shortMonths[date.month - 1]}$_space${date.year}';
+
+/// Date d'une tâche. L'année n'est écrite que si elle peut prêter à confusion :
+/// « 5 janvier » dans quelques jours, « 5 janvier 2028 » dans un an.
+String taskDate(DateTime date, {DateTime? today}) {
+  final gap = date.difference(today ?? DateTime.now()).inDays.abs();
+  return gap < 180 ? _dayAndMonth(date) : longDate(date);
+}
+
+/// Période d'une phrase : « le 4 mai 2026 », « du 23 au 28 mai 2026 »,
+/// « du 30 mars au 19 avril 2026 ».
+String periodLabel(DateTime start, DateTime end) {
+  if (start.year == end.year &&
+      start.month == end.month &&
+      start.day == end.day) {
+    return 'le ${longDate(start)}';
+  }
+  final from = start.year != end.year
+      ? longDate(start)
+      : start.month != end.month
+      ? _dayAndMonth(start)
+      : _dayNumber(start);
+  return 'du $from au ${longDate(end)}';
+}
+
+String _dayNumber(DateTime date) => date.day == 1 ? '1er' : '${date.day}';
+
+String _dayAndMonth(DateTime date) =>
+    '${_dayNumber(date)} ${_monthNames[date.month - 1]}';

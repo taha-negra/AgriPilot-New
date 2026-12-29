@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/app_fonts.dart';
 
 class HomePlaceholderScreen extends StatelessWidget {
   const HomePlaceholderScreen({super.key, required this.userName});
@@ -10,7 +11,7 @@ class HomePlaceholderScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF7FAF8),
+      backgroundColor: AppColors.surface,
       body: SafeArea(
         child: Center(
           child: Padding(
@@ -28,9 +29,10 @@ class HomePlaceholderScreen extends StatelessWidget {
                   'Bienvenue $userName',
                   textAlign: TextAlign.center,
                   style: const TextStyle(
+                    fontFamily: AppFonts.family,
                     color: AppColors.text,
-                    fontSize: 24,
-                    fontWeight: FontWeight.w900,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -40,7 +42,7 @@ class HomePlaceholderScreen extends StatelessWidget {
                   style: TextStyle(
                     color: AppColors.muted,
                     height: 1.35,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w400,
                   ),
                 ),
               ],

@@ -2,10 +2,11 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'api_client.dart';
 import 'auth_api.dart';
 
 class VenteApi {
-  VenteApi({http.Client? client}) : _client = client ?? http.Client();
+  VenteApi({http.Client? client}) : _client = client ?? ApiClient();
 
   static const Duration _requestTimeout = Duration(seconds: 25);
 
@@ -14,7 +15,7 @@ class VenteApi {
   Future<List<ParcelSale>> findByParcel(int parcelId) async {
     final response = await _withTimeout(
       _client.get(Uri.parse('${AuthApi.baseUrl}/ventes/parcelle/$parcelId')),
-      'Chargement des ventes trop long. Verifiez la connexion puis reessayez.',
+      'Chargement des ventes trop long. Vérifiez la connexion puis réessayez.',
     );
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final decoded = response.body.isEmpty
@@ -36,7 +37,7 @@ class VenteApi {
       _client.get(
         Uri.parse('${AuthApi.baseUrl}/ventes/exploitation/$exploitationId'),
       ),
-      'Chargement des ventes trop long. Verifiez la connexion puis reessayez.',
+      'Chargement des ventes trop long. Vérifiez la connexion puis réessayez.',
     );
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final decoded = response.body.isEmpty
@@ -58,13 +59,13 @@ class VenteApi {
       _client.get(
         Uri.parse('${AuthApi.baseUrl}/ventes/parcelle/$parcelId/resume'),
       ),
-      'Chargement du resume trop long. Verifiez la connexion puis reessayez.',
+      'Chargement du résumé trop long. Vérifiez la connexion puis réessayez.',
     );
     if (response.statusCode >= 200 && response.statusCode < 300) {
       return ParcelSalesSummary.fromJson(_decodeObject(response.body));
     }
     throw VenteApiException(
-      _message(response.body, 'Chargement du resume impossible'),
+      _message(response.body, 'Chargement du résumé impossible'),
       response.statusCode,
     );
   }
@@ -76,19 +77,22 @@ class VenteApi {
           '${AuthApi.baseUrl}/ventes/exploitation/$exploitationId/resume',
         ),
       ),
-      'Chargement du resume trop long. Verifiez la connexion puis reessayez.',
+      'Chargement du résumé trop long. Vérifiez la connexion puis réessayez.',
     );
     if (response.statusCode >= 200 && response.statusCode < 300) {
       return ParcelSalesSummary.fromJson(_decodeObject(response.body));
     }
     throw VenteApiException(
-      _message(response.body, 'Chargement du resume impossible'),
+      _message(response.body, 'Chargement du résumé impossible'),
       response.statusCode,
     );
   }
 
-  Future<ParcelSale> createLotSale({
-    required int lotId,
+  /// Enregistre une vente, ou corrige celle de [saleId]. Le serveur remet le
+  /// stock du lot à jour dans les deux cas.
+  Future<ParcelSale> saveSale({
+    int? saleId,
+    required int? lotId,
     required String saleDate,
     required double quantity,
     required String unit,
@@ -104,29 +108,34 @@ class VenteApi {
     String? otherSalesChannel,
     String? note,
   }) async {
+    final body = jsonEncode({
+      'id_lot_recolte': ?lotId,
+      'date_vente': saleDate,
+      'quantite_vendue': quantity,
+      'unite_quantite': unit,
+      'unite_autre_libelle': _blankToNull(otherUnitLabel),
+      'montant_total_recu_mad': totalAmountMad,
+      'cout_transport': coutTransport ?? 0,
+      'cout_emballage': coutEmballage ?? 0,
+      'cout_commission': coutCommission ?? 0,
+      'cout_manutention': coutManutention ?? 0,
+      'autres_charges_vente': autresChargesVente ?? 0,
+      'acheteur': _blankToNull(buyer),
+      'canal_vente': _blankToNull(salesChannel),
+      'canal_vente_autre': _blankToNull(otherSalesChannel),
+      'remarque': _blankToNull(note),
+    });
+    const headers = {'Content-Type': 'application/json'};
+    final url = '${AuthApi.baseUrl}/ventes';
     final response = await _withTimeout(
-      _client.post(
-        Uri.parse('${AuthApi.baseUrl}/ventes'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'id_lot_recolte': lotId,
-          'date_vente': saleDate,
-          'quantite_vendue': quantity,
-          'unite_quantite': unit,
-          'unite_autre_libelle': _blankToNull(otherUnitLabel),
-          'montant_total_recu_mad': totalAmountMad,
-          'cout_transport': coutTransport ?? 0,
-          'cout_emballage': coutEmballage ?? 0,
-          'cout_commission': coutCommission ?? 0,
-          'cout_manutention': coutManutention ?? 0,
-          'autres_charges_vente': autresChargesVente ?? 0,
-          'acheteur': _blankToNull(buyer),
-          'canal_vente': _blankToNull(salesChannel),
-          'canal_vente_autre': _blankToNull(otherSalesChannel),
-          'remarque': _blankToNull(note),
-        }),
-      ),
-      'Le serveur met trop de temps a enregistrer la vente. Reessayez dans quelques secondes.',
+      saleId == null
+          ? _client.post(Uri.parse(url), headers: headers, body: body)
+          : _client.put(
+              Uri.parse('$url/$saleId'),
+              headers: headers,
+              body: body,
+            ),
+      'Le serveur met trop de temps à enregistrer la vente. Réessayez dans quelques secondes.',
     );
 
     final data = _decodeObject(response.body);
@@ -138,7 +147,20 @@ class VenteApi {
       return ParcelSale.fromJson(data);
     }
     throw VenteApiException(
-      _message(response.body, 'Creation de la vente impossible'),
+      _message(response.body, 'La vente n’a pas pu être enregistrée.'),
+      response.statusCode,
+    );
+  }
+
+  /// Supprime une vente : la quantité vendue revient dans son lot.
+  Future<void> deleteSale(int saleId) async {
+    final response = await _withTimeout(
+      _client.delete(Uri.parse('${AuthApi.baseUrl}/ventes/$saleId')),
+      'Le serveur met trop de temps à répondre. Réessayez dans quelques secondes.',
+    );
+    if (response.statusCode >= 200 && response.statusCode < 300) return;
+    throw VenteApiException(
+      _message(response.body, 'La vente n’a pas pu être supprimée.'),
       response.statusCode,
     );
   }
@@ -167,13 +189,13 @@ class VenteApi {
       _client.get(
         Uri.parse('${AuthApi.baseUrl}/ventes/lot-recolte/$lotId/cout-revient'),
       ),
-      'Chargement du cout de revient trop long. Verifiez la connexion puis reessayez.',
+      'Chargement du coût de revient trop long. Vérifiez la connexion puis réessayez.',
     );
     if (response.statusCode >= 200 && response.statusCode < 300) {
       return LotUnitCost.fromJson(_decodeObject(response.body));
     }
     throw VenteApiException(
-      _message(response.body, 'Chargement du cout de revient impossible'),
+      _message(response.body, 'Chargement du coût de revient impossible'),
       response.statusCode,
     );
   }
@@ -203,10 +225,12 @@ class ParcelSale {
     required this.unit,
     required this.totalAmountMad,
     required this.unitPriceMad,
+    this.lotId,
     this.lotNumber,
     this.sourceParcel,
     this.buyer,
     this.salesChannel,
+    this.otherSalesChannel,
     this.note,
     this.coutTransport,
     this.coutEmballage,
@@ -235,10 +259,14 @@ class ParcelSale {
   final String unit;
   final double totalAmountMad;
   final double unitPriceMad;
+  final int? lotId;
   final String? lotNumber;
   final String? sourceParcel;
   final String? buyer;
   final String? salesChannel;
+
+  /// Précision quand [salesChannel] vaut « autre ».
+  final String? otherSalesChannel;
   final String? note;
   final double? coutTransport;
   final double? coutEmballage;
@@ -298,10 +326,12 @@ class ParcelSale {
                 json['prix_unitaire'],
           ) ??
           0,
+      lotId: int.tryParse('${json['id_lot_recolte'] ?? ''}'),
       lotNumber: _optionalText(json['numero_lot']),
       sourceParcel: _optionalText(json['nom_parcelle']),
       buyer: _optionalText(json['acheteur'] ?? json['nom_client']),
       salesChannel: _optionalText(json['canal_vente']),
+      otherSalesChannel: _optionalText(json['canal_vente_autre']),
       note: _optionalText(json['remarque']),
       coutTransport: _double(json['cout_transport']),
       coutEmballage: _double(json['cout_emballage']),

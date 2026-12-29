@@ -7,8 +7,8 @@ import '../services/vente_api.dart';
 import '../theme/app_colors.dart';
 import '../utils/format_helpers.dart';
 import '../widgets/agri_app_bar.dart';
+import '../widgets/agri_page_body.dart';
 import '../widgets/empty_state.dart';
-import '../widgets/profile_icon_button.dart';
 
 class MarginHistoryScreen extends StatefulWidget {
   const MarginHistoryScreen({
@@ -32,7 +32,6 @@ class _MarginHistoryScreenState extends State<MarginHistoryScreen> {
   final _operationApi = OperationApi();
   final _venteApi = VenteApi();
 
-  late AppUser _currentUser;
   bool _isLoading = true;
   String? _error;
   List<_HistoryItem> _items = const [];
@@ -40,7 +39,6 @@ class _MarginHistoryScreenState extends State<MarginHistoryScreen> {
   @override
   void initState() {
     super.initState();
-    _currentUser = widget.user;
     _loadHistory();
   }
 
@@ -52,7 +50,7 @@ class _MarginHistoryScreenState extends State<MarginHistoryScreen> {
       setState(() {
         _isLoading = false;
         _error =
-            'Cette parcelle doit etre enregistree pour afficher ses détails.';
+            'Cette parcelle doit être enregistrée pour afficher ses détails.';
       });
       return;
     }
@@ -110,18 +108,10 @@ class _MarginHistoryScreenState extends State<MarginHistoryScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.scaffoldBackground,
-      body: SafeArea(
+      body: AgriPageBody(
         child: Column(
           children: [
-            AgriAppBar(
-              title: widget.title,
-              showBack: true,
-              onBack: () => Navigator.of(context).maybePop(),
-              trailing: ProfileIconButton(
-                user: _currentUser,
-                onUserChanged: (user) => setState(() => _currentUser = user),
-              ),
-            ),
+            AgriAppBar(title: widget.title),
             Expanded(
               child: RefreshIndicator(
                 color: AppColors.primary,
@@ -143,7 +133,7 @@ class _MarginHistoryScreenState extends State<MarginHistoryScreen> {
                         icon: Icons.history_rounded,
                         title: 'Aucun détail',
                         subtitle:
-                            'Les ventes et operations realisees de cette parcelle apparaitront ici.',
+                            'Les ventes et opérations réalisées de cette parcelle apparaîtront ici.',
                       )
                     else
                       for (final item in _items) ...[
@@ -186,11 +176,11 @@ class _HistoryItem {
 
   factory _HistoryItem.fromOperation(OperationCost operation) {
     return _HistoryItem(
-      kind: 'Operation',
+      kind: 'Opération',
       title: operation.name,
       date: operation.date,
       amount: operation.totalCost,
-      subtitle: 'Coût total ${formatCurrencyMad(operation.totalCost)}',
+      subtitle: 'Coût total ${formatMoney(operation.totalCost)}',
       parcelName: operation.parcelName,
       icon: Icons.agriculture_outlined,
       color: AppColors.primary,
@@ -204,7 +194,7 @@ class _HistoryItem {
       date: sale.saleDate,
       amount: sale.totalAmountMad,
       subtitle:
-          '${formatNumber(sale.quantity, decimals: 2)} ${sale.unit} - ${formatCurrencyMad(sale.totalAmountMad)} recus',
+          '${formatQuantity(sale.quantity)} ${sale.unit}, ${formatMoney(sale.totalAmountMad)} reçus',
       parcelName: sale.sourceParcel,
       icon: Icons.point_of_sale_outlined,
       color: AppColors.info,
@@ -230,7 +220,7 @@ class _ParcelHeader extends StatelessWidget {
             height: 48,
             decoration: BoxDecoration(
               color: AppColors.primaryLight,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(6),
             ),
             child: const Icon(Icons.map_outlined, color: AppColors.primaryDark),
           ),
@@ -243,8 +233,8 @@ class _ParcelHeader extends StatelessWidget {
                   'Parcelle suivie',
                   style: TextStyle(
                     color: AppColors.muted,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w400,
                   ),
                 ),
                 const SizedBox(height: 3),
@@ -252,8 +242,8 @@ class _ParcelHeader extends StatelessWidget {
                   parcel?.name ?? 'Toutes les parcelles',
                   style: const TextStyle(
                     color: AppColors.primaryDark,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w900,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ],
@@ -283,7 +273,7 @@ class _HistoryCard extends StatelessWidget {
             height: 44,
             decoration: BoxDecoration(
               color: item.color.withValues(alpha: 0.13),
-              borderRadius: BorderRadius.circular(13),
+              borderRadius: BorderRadius.circular(6),
             ),
             child: Icon(item.icon, color: item.color),
           ),
@@ -302,7 +292,7 @@ class _HistoryCard extends StatelessWidget {
                         style: const TextStyle(
                           color: AppColors.text,
                           fontSize: 15,
-                          fontWeight: FontWeight.w900,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
@@ -311,8 +301,8 @@ class _HistoryCard extends StatelessWidget {
                       formatDateFr(item.date),
                       style: const TextStyle(
                         color: AppColors.muted,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                   ],
@@ -322,8 +312,8 @@ class _HistoryCard extends StatelessWidget {
                   item.subtitle,
                   style: const TextStyle(
                     color: AppColors.primaryDark,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
                 if (item.parcelName != null) ...[
@@ -332,8 +322,8 @@ class _HistoryCard extends StatelessWidget {
                     item.parcelName!,
                     style: const TextStyle(
                       color: AppColors.muted,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                 ],
@@ -345,14 +335,14 @@ class _HistoryCard extends StatelessWidget {
                   ),
                   decoration: BoxDecoration(
                     color: item.color.withValues(alpha: 0.11),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
                     item.kind,
                     style: TextStyle(
                       color: item.color,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w900,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
@@ -384,8 +374,8 @@ class _MessageCard extends StatelessWidget {
               message,
               style: const TextStyle(
                 color: AppColors.text,
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ),
@@ -398,14 +388,7 @@ class _MessageCard extends StatelessWidget {
 BoxDecoration _cardDecoration() {
   return BoxDecoration(
     color: Colors.white,
-    borderRadius: BorderRadius.circular(16),
+    borderRadius: BorderRadius.circular(6),
     border: Border.all(color: AppColors.border),
-    boxShadow: [
-      BoxShadow(
-        color: Colors.black.withValues(alpha: 0.04),
-        blurRadius: 12,
-        offset: const Offset(0, 6),
-      ),
-    ],
   );
 }

@@ -1,219 +1,301 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../models/app_user.dart';
+import '../models/farm_parcel.dart';
 import '../services/chatbot_api.dart';
 import '../services/exploitation_api.dart';
+import '../services/parcelle_api.dart';
+import '../state/conversation_history.dart';
 import '../theme/app_colors.dart';
-import '../theme/app_shadows.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/agri_app_bar.dart';
-import '../widgets/profile_icon_button.dart';
+import '../widgets/agri_panel.dart';
+import '../widgets/agri_snackbar.dart';
+import '../widgets/assistant/assistant_answer.dart';
+import '../widgets/assistant/assistant_composer.dart';
+import '../widgets/assistant/assistant_questions.dart';
+import '../widgets/assistant/conversation_list.dart';
+import '../widgets/confirm_dialog.dart';
+import '../widgets/agri_sheet.dart';
 
+/// Assistant : une question, sa réponse, et les conversations passées.
 class ChatbotScreen extends StatefulWidget {
   const ChatbotScreen({
     super.key,
     required this.user,
     required this.exploitation,
+    this.chatbotApi,
+    this.parcelleApi,
   });
 
   final AppUser user;
   final CreatedExploitation exploitation;
+  final ChatbotApi? chatbotApi;
+  final ParcelleApi? parcelleApi;
 
   @override
   State<ChatbotScreen> createState() => _ChatbotScreenState();
 }
 
 class _ChatbotScreenState extends State<ChatbotScreen> {
-  final ChatbotApi _chatbotApi = ChatbotApi();
-  final TextEditingController _controller = TextEditingController();
-  final ScrollController _scrollController = ScrollController();
+  /// Largeur à partir de laquelle les conversations restent affichées.
+  static const _sideListLayout = 920.0;
+  static const _readingWidth = 760.0;
 
-  List<ChatbotConversation> _conversations = const [];
-  final List<_ChatMessage> _messages = [];
-  String? _activeConversationId;
-  String _activeConversationTitle = 'Nouvelle conversation';
-  bool _loadingConversations = true;
+  late final ChatbotApi _api = widget.chatbotApi ?? ChatbotApi();
+  late final ConversationHistory _history = ConversationHistory(
+    api: _api,
+    userId: widget.user.id,
+  );
+  final _controller = TextEditingController();
+  final _focusNode = FocusNode();
+  final _scrollController = ScrollController();
+  final _lastQuestionKey = GlobalKey();
+
+  final List<_Exchange> _exchanges = [];
+  List<FarmParcel> _parcels = const [];
+  FarmParcel? _parcel;
+  String? _conversationId;
   bool _loadingMessages = false;
-  bool _sending = false;
-  String? _conversationError;
+  String? _loadError;
+
+  /// Change à chaque changement de conversation : une réponse arrivée trop tard
+  /// ne s'affiche pas au mauvais endroit.
+  int _view = 0;
+
+  bool get _sending => _exchanges.any((exchange) => exchange.waiting);
+  bool get _started =>
+      _exchanges.isNotEmpty || _loadingMessages || _loadError != null;
 
   @override
   void initState() {
     super.initState();
-    _loadConversations(selectLatestIfNeeded: true);
+    _history.load();
+    _loadParcels();
   }
 
   @override
   void dispose() {
+    _history.dispose();
     _controller.dispose();
+    _focusNode.dispose();
     _scrollController.dispose();
     super.dispose();
   }
 
-  Future<void> _loadConversations({bool selectLatestIfNeeded = false}) async {
-    setState(() {
-      _loadingConversations = true;
-      _conversationError = null;
-    });
+  Future<void> _loadParcels() async {
     try {
-      final rows = await _chatbotApi.conversations(
-        exploitantId: widget.user.id,
-      );
+      final rows = await (widget.parcelleApi ?? ParcelleApi())
+          .findByExploitation(widget.exploitation.id);
       if (!mounted) return;
       setState(() {
-        _conversations = rows;
-        if (_activeConversationId != null) {
-          final active = rows.where(
-            (conversation) => conversation.id == _activeConversationId,
-          );
-          if (active.isNotEmpty) {
-            _activeConversationTitle = active.first.title;
-          }
-        }
+        _parcels = rows
+            .map(FarmParcel.fromBackend)
+            .whereType<FarmParcel>()
+            .toList();
       });
-      if (selectLatestIfNeeded &&
-          _activeConversationId == null &&
-          rows.isNotEmpty) {
-        await _selectConversation(rows.first);
-      }
-    } on ChatbotApiException catch (error) {
-      if (!mounted) return;
-      setState(() => _conversationError = error.message);
     } catch (_) {
-      if (!mounted) return;
-      setState(
-        () => _conversationError = 'Chargement des conversations impossible.',
-      );
-    } finally {
-      if (mounted) setState(() => _loadingConversations = false);
+      // Sans la liste, les questions portent sur toute la ferme.
     }
   }
 
-  Future<void> _selectConversation(ChatbotConversation conversation) async {
-    if (_activeConversationId == conversation.id && _messages.isNotEmpty) {
-      return;
-    }
+  void _newConversation() {
     setState(() {
-      _activeConversationId = conversation.id;
-      _activeConversationTitle = conversation.title;
+      _view += 1;
+      _conversationId = null;
+      _exchanges.clear();
+      _loadingMessages = false;
+      _loadError = null;
+      _parcel = null;
+    });
+    _loadParcels();
+  }
+
+  Future<void> _openConversation(ChatbotConversation conversation) async {
+    if (_conversationId == conversation.id && _exchanges.isNotEmpty) return;
+    final view = _view += 1;
+    setState(() {
+      _conversationId = conversation.id;
+      _exchanges.clear();
       _loadingMessages = true;
-      _messages.clear();
+      _loadError = null;
+      _parcel = null;
     });
     try {
-      final interactions = await _chatbotApi.conversationMessages(
+      final rows = await _api.conversationMessages(
         exploitantId: widget.user.id,
         conversationId: conversation.id,
       );
-      if (!mounted) return;
+      if (!mounted || view != _view) return;
       setState(() {
-        _messages
-          ..clear()
-          ..addAll(_messagesFromInteractions(interactions));
+        _loadingMessages = false;
+        _exchanges.addAll([
+          for (final row in rows) _Exchange(row.question, answer: row.answer),
+        ]);
       });
-      _scrollToBottom();
-    } on ChatbotApiException catch (error) {
-      if (!mounted) return;
+      _showLastQuestion(animate: false);
+    } catch (error) {
+      if (!mounted || view != _view) return;
       setState(() {
-        _messages.add(_ChatMessage.assistant(error.message, isError: true));
+        _loadingMessages = false;
+        _loadError = error is ChatbotApiException
+            ? error.message
+            : 'Chargement de la conversation impossible.';
       });
+    }
+  }
+
+  Future<void> _deleteConversation(ChatbotConversation conversation) async {
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Supprimer cette conversation ?',
+      message: '« ${conversation.title} »\nElle sera effacée définitivement.',
+      confirmLabel: 'Supprimer',
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await _history.delete(conversation);
+      if (!mounted) return;
+      if (_conversationId == conversation.id) _newConversation();
+      AgriSnackBar.show(
+        context,
+        'Conversation supprimée',
+        type: AgriSnackType.success,
+      );
     } catch (_) {
       if (!mounted) return;
-      setState(() {
-        _messages.add(
-          _ChatMessage.assistant(
-            'Chargement de la conversation impossible.',
-            isError: true,
-          ),
-        );
-      });
-    } finally {
-      if (mounted) setState(() => _loadingMessages = false);
+      AgriSnackBar.show(
+        context,
+        'La conversation n’a pas pu être supprimée.',
+        type: AgriSnackType.error,
+      );
     }
   }
 
-  List<_ChatMessage> _messagesFromInteractions(
-    List<ChatbotInteraction> interactions,
-  ) {
-    final messages = <_ChatMessage>[];
-    for (final interaction in interactions) {
-      if (interaction.question.trim().isNotEmpty) {
-        messages.add(_ChatMessage.user(interaction.question));
-      }
-      if (interaction.answer.trim().isNotEmpty) {
-        messages.add(_ChatMessage.assistant(interaction.answer));
-      }
-    }
-    return messages;
-  }
-
-  void _startNewConversation() {
-    setState(() {
-      _activeConversationId = null;
-      _activeConversationTitle = 'Nouvelle conversation';
-      _messages.clear();
-      _conversationError = null;
-    });
-  }
-
-  Future<void> _send({String? quickQuestion}) async {
-    if (_sending) return;
-    final question = (quickQuestion ?? _controller.text).trim();
-    if (question.isEmpty) return;
+  void _sendTyped() {
+    final text = _controller.text.trim();
+    if (text.isEmpty || _sending) return;
     _controller.clear();
-    setState(() {
-      _messages.add(_ChatMessage.user(question));
-      _sending = true;
-    });
-    _scrollToBottom();
+    _ask(questionAboutParcel(text, _parcel?.name));
+  }
 
+  void _ask(String question) {
+    if (_sending) return;
+    // Sur téléphone, fermer le clavier libère la place pour lire la réponse.
+    if (MediaQuery.sizeOf(context).width < AppSpacing.wideLayout) {
+      _focusNode.unfocus();
+    } else {
+      _focusNode.requestFocus();
+    }
+    final exchange = _Exchange(question, parcelId: _parcel?.backendId);
+    setState(() {
+      _loadError = null;
+      _exchanges.add(exchange);
+    });
+    _request(exchange);
+  }
+
+  void _retry(_Exchange exchange) {
+    if (_sending) return;
+    setState(() => exchange.error = null);
+    _request(exchange);
+  }
+
+  Future<void> _request(_Exchange exchange) async {
+    final view = _view;
+    _showLastQuestion();
     try {
-      final interaction = await _chatbotApi.ask(
+      final result = await _api.ask(
         exploitantId: widget.user.id,
         exploitationId: widget.exploitation.id,
-        question: question,
-        conversationId: _activeConversationId,
+        question: exchange.question,
+        conversationId: _conversationId,
+        parcelId: exchange.parcelId,
       );
       if (!mounted) return;
+      unawaited(_history.load());
+      if (view != _view) return;
       setState(() {
-        _activeConversationId = interaction.conversationId;
-        _activeConversationTitle =
-            interaction.conversationTitle ?? _activeConversationTitle;
-        _messages.add(_ChatMessage.assistant(interaction.answer));
+        _conversationId = result.conversationId;
+        exchange.answer = result.answer;
       });
-      await _loadConversations();
-    } on ChatbotApiException catch (error) {
-      if (!mounted) return;
+      _showLastQuestion();
+    } catch (error) {
+      if (!mounted || view != _view) return;
       setState(() {
-        _messages.add(_ChatMessage.assistant(error.message, isError: true));
+        exchange.error = error is ChatbotApiException
+            ? error.message
+            : 'L’assistant est injoignable. Vérifiez votre connexion.';
       });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _messages.add(
-          _ChatMessage.assistant(
-            'Assistant indisponible pour le moment.',
-            isError: true,
-          ),
-        );
-      });
-    } finally {
-      if (mounted) {
-        setState(() => _sending = false);
-        _scrollToBottom();
-      }
     }
   }
 
-  void _scrollToBottom() {
+  /// Place la dernière question en haut : la réponse se lit depuis son début.
+  void _showLastQuestion({bool animate = true}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_scrollController.hasClients) return;
-      _scrollController.animateTo(
-        _scrollController.position.maxScrollExtent,
-        duration: const Duration(milliseconds: 240),
+      final target = _lastQuestionKey.currentContext;
+      if (target == null || !target.mounted) return;
+      final still = !animate || MediaQuery.disableAnimationsOf(target);
+      Scrollable.ensureVisible(
+        target,
+        duration: still ? Duration.zero : const Duration(milliseconds: 260),
         curve: Curves.easeOutCubic,
       );
     });
+  }
+
+  Future<void> _copy(String answer) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: answerPlainText(answer)));
+      if (!mounted) return;
+      AgriSnackBar.show(context, 'Réponse copiée', type: AgriSnackType.success);
+    } catch (_) {
+      if (!mounted) return;
+      AgriSnackBar.show(
+        context,
+        'Copie impossible. Sélectionnez le texte à la main.',
+        type: AgriSnackType.warning,
+      );
+    }
+  }
+
+  Future<void> _showHistory() async {
+    final chosen = await showAgriSheet<ChatbotConversation>(
+      context,
+      builder: (sheetContext) => AgriSheet(
+        title: 'Conversations',
+        children: [
+          _conversationList(
+            shrinkWrap: true,
+            onSelect: (item) => Navigator.of(sheetContext).pop(item),
+          ),
+        ],
+      ),
+    );
+    if (chosen != null && mounted) await _openConversation(chosen);
+  }
+
+  Widget _conversationList({
+    required ValueChanged<ChatbotConversation> onSelect,
+    bool shrinkWrap = false,
+  }) {
+    return ListenableBuilder(
+      listenable: _history,
+      builder: (context, _) => ConversationList(
+        conversations: _history.items,
+        activeId: _conversationId,
+        loading: _history.loading,
+        error: _history.error,
+        onSelect: onSelect,
+        onDelete: _deleteConversation,
+        onRetry: _history.load,
+        shrinkWrap: shrinkWrap,
+      ),
+    );
   }
 
   @override
@@ -221,218 +303,285 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     return Scaffold(
       backgroundColor: AppColors.scaffoldBackground,
       body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final sideList = constraints.maxWidth >= _sideListLayout;
+            return Column(
+              children: [
+                AgriAppBar(
+                  title: 'Assistant',
+                  actions: [
+                    if (!sideList)
+                      IconButton(
+                        tooltip: 'Conversations passées',
+                        onPressed: _showHistory,
+                        icon: const Icon(
+                          Icons.history,
+                          color: AppColors.primaryDark,
+                        ),
+                      ),
+                    if (_started)
+                      TextButton.icon(
+                        onPressed: _newConversation,
+                        icon: const Icon(Icons.add, size: 20),
+                        label: const Text('Nouvelle'),
+                      ),
+                  ],
+                ),
+                const Divider(height: 1),
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (sideList) ...[
+                        SizedBox(width: 290, child: _sideColumn()),
+                        const VerticalDivider(width: 1),
+                      ],
+                      Expanded(
+                        child: Column(
+                          children: [
+                            Expanded(child: _content(sideList: sideList)),
+                            _composer(),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _sideColumn() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: Text('Conversations', style: AppTextStyles.titleLarge),
+        ),
+        Expanded(child: _conversationList(onSelect: _openConversation)),
+      ],
+    );
+  }
+
+  Widget _centered(Widget child) {
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: _readingWidth),
+        child: child,
+      ),
+    );
+  }
+
+  Widget _composer() {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+      decoration: const BoxDecoration(
+        color: AppColors.white,
+        border: Border(top: BorderSide(color: AppColors.border)),
+      ),
+      // Le centrage ne doit pas étirer la zone sur toute la hauteur.
+      child: Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: _readingWidth),
+          child: AssistantComposer(
+            controller: _controller,
+            focusNode: _focusNode,
+            sending: _sending,
+            parcels: _parcels,
+            parcel: _parcel,
+            onParcelChanged: (parcel) => setState(() => _parcel = parcel),
+            onSend: _sendTyped,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _content({required bool sideList}) {
+    if (_loadingMessages) {
+      return const Center(
+        child: CircularProgressIndicator(color: AppColors.primary),
+      );
+    }
+    if (!_started) return _start(sideList: sideList);
+    return SingleChildScrollView(
+      controller: _scrollController,
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+      child: _centered(
+        SelectionArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_loadError != null)
+                _Problem(
+                  message: _loadError!,
+                  onRetry: () {
+                    final id = _conversationId;
+                    for (final item in _history.items) {
+                      if (item.id == id) _openConversation(item);
+                    }
+                  },
+                ),
+              for (final exchange in _exchanges)
+                _ExchangeView(
+                  questionKey: identical(exchange, _exchanges.last)
+                      ? _lastQuestionKey
+                      : null,
+                  exchange: exchange,
+                  onCopy: () => _copy(exchange.answer!),
+                  onRetry: () => _retry(exchange),
+                ),
+              if (_exchanges.isNotEmpty && _exchanges.last.answer != null)
+                _followUps(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _start({required bool sideList}) {
+    final prompts = assistantSuggestions(parcelName: _parcel?.name).take(4);
+    return ListenableBuilder(
+      listenable: _history,
+      builder: (context, _) {
+        final recent = sideList
+            ? const <ChatbotConversation>[]
+            : _history.items.take(3).toList();
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+          child: _centered(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Que voulez-vous savoir ?',
+                  style: AppTextStyles.displayMedium,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'L’assistant répond avec les données de '
+                  '${widget.exploitation.name}. Vérifiez les chiffres '
+                  'importants avant de décider.',
+                  style: AppTextStyles.bodyLarge,
+                ),
+                const SizedBox(height: 20),
+                AgriPanel(
+                  dividerIndent: 52,
+                  children: [
+                    for (final prompt in prompts)
+                      _PromptRow(
+                        suggestion: prompt,
+                        onTap: () => _ask(prompt.text),
+                      ),
+                  ],
+                ),
+                if (recent.isNotEmpty) ...[
+                  const SizedBox(height: 22),
+                  const AgriPanelTitle('Reprendre une conversation'),
+                  AgriPanel(
+                    children: [
+                      for (final item in recent)
+                        ConversationRow(
+                          conversation: item,
+                          onTap: () => _openConversation(item),
+                        ),
+                      if (_history.items.length > recent.length)
+                        TextButton(
+                          onPressed: _showHistory,
+                          child: Text(
+                            'Voir les ${_history.items.length} conversations',
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _followUps() {
+    final next = assistantSuggestions(
+      parcelName: _parcel?.name,
+      asked: _exchanges.map((exchange) => exchange.question),
+    ).take(3).toList();
+    if (next.isEmpty) return const SizedBox.shrink();
+    return SelectionContainer.disabled(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 14),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            AgriAppBar(
-              title: 'Assistant',
-              showBack: false,
-              trailing: ProfileIconButton(user: widget.user),
-            ),
-            _ConversationRail(
-              loading: _loadingConversations,
-              error: _conversationError,
-              conversations: _conversations,
-              activeConversationId: _activeConversationId,
-              onNewConversation: _startNewConversation,
-              onSelect: _selectConversation,
-              onRetry: () => _loadConversations(selectLatestIfNeeded: true),
-            ),
-            Expanded(child: _buildMessages()),
-            _Composer(
-              controller: _controller,
-              sending: _sending,
-              onSend: () => _send(),
+            const Text('Demander aussi', style: AppTextStyles.labelLarge),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final suggestion in next)
+                  OutlinedButton(
+                    onPressed: () => _ask(suggestion.text),
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: AppColors.white,
+                      minimumSize: const Size(44, 44),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      textStyle: AppTextStyles.labelLarge,
+                    ),
+                    child: Text(suggestion.text),
+                  ),
+              ],
             ),
           ],
         ),
       ),
     );
   }
-
-  Widget _buildMessages() {
-    if (_loadingMessages) {
-      return const Center(
-        child: CircularProgressIndicator(color: AppColors.primary),
-      );
-    }
-    if (_messages.isEmpty) {
-      return _EmptyAssistantState(
-        title: _activeConversationTitle,
-        onPrompt: (text) => _send(quickQuestion: text),
-      );
-    }
-    return ListView.builder(
-      controller: _scrollController,
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
-      itemCount: _messages.length + (_sending ? 1 : 0),
-      itemBuilder: (context, index) {
-        if (_sending && index == _messages.length) {
-          return const _TypingBubble();
-        }
-        return _MessageBubble(message: _messages[index]);
-      },
-    );
-  }
 }
 
-class _ConversationRail extends StatelessWidget {
-  const _ConversationRail({
-    required this.loading,
-    required this.error,
-    required this.conversations,
-    required this.activeConversationId,
-    required this.onNewConversation,
-    required this.onSelect,
-    required this.onRetry,
-  });
+/// Une question et ce qui lui répond : attente, réponse ou erreur.
+class _Exchange {
+  _Exchange(this.question, {this.answer, this.parcelId});
 
-  final bool loading;
-  final String? error;
-  final List<ChatbotConversation> conversations;
-  final String? activeConversationId;
-  final VoidCallback onNewConversation;
-  final ValueChanged<ChatbotConversation> onSelect;
-  final VoidCallback onRetry;
+  final String question;
+  final int? parcelId;
+  String? answer;
+  String? error;
 
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 58,
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
-      decoration: const BoxDecoration(
-        color: AppColors.white,
-        border: Border(bottom: BorderSide(color: AppColors.border)),
-      ),
-      child: Row(
-        children: [
-          SizedBox(
-            height: 42,
-            child: FilledButton.icon(
-              onPressed: onNewConversation,
-              icon: const Icon(Icons.add, size: 18),
-              label: const Text('Nouveau'),
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: AppColors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(child: _buildConversationList()),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildConversationList() {
-    if (loading) {
-      return const LinearProgressIndicator(
-        minHeight: 4,
-        color: AppColors.primary,
-        backgroundColor: AppColors.primaryLight,
-      );
-    }
-    if (error != null) {
-      return Row(
-        children: [
-          Expanded(
-            child: Text(
-              error!,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppColors.warning,
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-          IconButton(
-            tooltip: 'Reessayer',
-            onPressed: onRetry,
-            icon: const Icon(Icons.refresh, color: AppColors.warning),
-          ),
-        ],
-      );
-    }
-    if (conversations.isEmpty) {
-      return const Text(
-        'Aucune conversation',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          color: AppColors.textSecondary,
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-        ),
-      );
-    }
-    return ListView.separated(
-      scrollDirection: Axis.horizontal,
-      itemBuilder: (context, index) {
-        final conversation = conversations[index];
-        final selected = conversation.id == activeConversationId;
-        return _ConversationChip(
-          conversation: conversation,
-          selected: selected,
-          onTap: () => onSelect(conversation),
-        );
-      },
-      separatorBuilder: (_, index) => const SizedBox(width: 8),
-      itemCount: conversations.length,
-    );
-  }
+  bool get waiting => answer == null && error == null;
 }
 
-class _ConversationChip extends StatelessWidget {
-  const _ConversationChip({
-    required this.conversation,
-    required this.selected,
-    required this.onTap,
-  });
+class _PromptRow extends StatelessWidget {
+  const _PromptRow({required this.suggestion, required this.onTap});
 
-  final ChatbotConversation conversation;
-  final bool selected;
+  final AssistantSuggestion suggestion;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        width: 170,
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.primaryLight : AppColors.surface,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: selected ? AppColors.primary : AppColors.border,
-          ),
-        ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 15, 16, 15),
         child: Row(
           children: [
-            Icon(
-              Icons.chat_bubble_outline,
-              size: 16,
-              color: selected ? AppColors.primaryDark : AppColors.textSecondary,
-            ),
-            const SizedBox(width: 7),
+            Icon(suggestion.icon, size: 21, color: AppColors.primary),
+            const SizedBox(width: 15),
             Expanded(
-              child: Text(
-                conversation.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: selected ? AppColors.primaryDark : AppColors.text,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
+              child: Text(suggestion.text, style: AppTextStyles.titleSmall),
             ),
           ],
         ),
@@ -441,489 +590,186 @@ class _ConversationChip extends StatelessWidget {
   }
 }
 
-class _EmptyAssistantState extends StatelessWidget {
-  const _EmptyAssistantState({required this.title, required this.onPrompt});
+class _ExchangeView extends StatelessWidget {
+  const _ExchangeView({
+    required this.questionKey,
+    required this.exchange,
+    required this.onCopy,
+    required this.onRetry,
+  });
 
-  final String title;
-  final ValueChanged<String> onPrompt;
+  final Key? questionKey;
+  final _Exchange exchange;
+  final VoidCallback onCopy;
+  final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
-    final prompts = [
-      'Quelles sont les taches a faire sur toutes les parcelles ?',
-      'Quelles parcelles ont besoin d attention cette semaine ?',
-      'Analyse les couts et ventes de mon exploitation.',
-    ];
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 34, 20, 12),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          width: 64,
-          height: 64,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: AppColors.primaryLight,
-            shape: BoxShape.circle,
-            border: Border.all(color: AppColors.border),
-          ),
-          child: const Icon(
-            Icons.smart_toy_outlined,
-            color: AppColors.primaryDark,
-            size: 32,
+        Align(
+          key: questionKey,
+          alignment: Alignment.centerRight,
+          child: Container(
+            // La marge du haut reste visible quand la page défile jusqu'ici.
+            margin: const EdgeInsets.only(left: 48, top: 14, bottom: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+            decoration: const BoxDecoration(
+              color: AppColors.primary,
+              borderRadius: BorderRadius.only(
+                topLeft: Radius.circular(AppSpacing.cardRadius),
+                topRight: Radius.circular(AppSpacing.cardRadius),
+                bottomLeft: Radius.circular(AppSpacing.cardRadius),
+                bottomRight: Radius.circular(2),
+              ),
+            ),
+            child: Text(
+              exchange.question,
+              style: AppTextStyles.titleSmall.copyWith(
+                color: AppColors.white,
+                height: 1.4,
+              ),
+            ),
           ),
         ),
-        const SizedBox(height: 16),
-        Text(
-          title,
-          textAlign: TextAlign.center,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: AppTextStyles.headlineMedium.copyWith(
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-        const SizedBox(height: 18),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          alignment: WrapAlignment.center,
-          children: prompts
-              .map(
-                (prompt) => ActionChip(
-                  label: Text(prompt),
-                  onPressed: () => onPrompt(prompt),
-                  avatar: const Icon(Icons.auto_awesome, size: 16),
-                ),
-              )
-              .toList(),
-        ),
+        if (exchange.error != null)
+          _Problem(message: exchange.error!, onRetry: onRetry)
+        else if (exchange.answer != null)
+          _answer(exchange.answer!)
+        else
+          const _Waiting(),
+        const SizedBox(height: 8),
       ],
+    );
+  }
+
+  Widget _answer(String answer) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 4),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AssistantAnswer(text: answer),
+          const SizedBox(height: 6),
+          SelectionContainer.disabled(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: onCopy,
+                icon: const Icon(Icons.copy, size: 17),
+                label: const Text('Copier'),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
 
-class _Composer extends StatelessWidget {
-  const _Composer({
-    required this.controller,
-    required this.sending,
-    required this.onSend,
-  });
+/// Attente : une réponse prend de 5 à 30 secondes, le texte le dit.
+class _Waiting extends StatefulWidget {
+  const _Waiting();
 
-  final TextEditingController controller;
-  final bool sending;
-  final VoidCallback onSend;
+  @override
+  State<_Waiting> createState() => _WaitingState();
+}
+
+class _WaitingState extends State<_Waiting> {
+  static const _steps = [
+    'Recherche dans les données de votre ferme…',
+    'La réponse arrive, encore quelques secondes…',
+    'C’est plus long que d’habitude. Vous pouvez consulter une autre page '
+        'en attendant.',
+  ];
+  final List<Timer> _timers = [];
+  int _step = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    for (final (step, seconds) in const [(1, 9), (2, 25)]) {
+      _timers.add(
+        Timer(Duration(seconds: seconds), () => setState(() => _step = step)),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final timer in _timers) {
+      timer.cancel();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          const SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: AppColors.primary,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Semantics(
+              liveRegion: true,
+              child: Text(_steps[_step], style: AppTextStyles.bodyMedium),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Problem extends StatelessWidget {
+  const _Problem({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        12,
-        16,
-        MediaQuery.viewInsetsOf(context).bottom + 16,
-      ),
-      decoration: const BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.only(
-          topLeft: Radius.circular(20),
-          topRight: Radius.circular(20),
-        ),
-        boxShadow: AppShadows.md,
+      padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+      decoration: BoxDecoration(
+        color: AppColors.errorLight,
+        borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+        border: Border.all(color: AppColors.errorBorder),
       ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Expanded(
-            child: TextField(
-              controller: controller,
-              minLines: 1,
-              maxLines: 4,
-              textInputAction: TextInputAction.newline,
-              decoration: InputDecoration(
-                hintText: 'Posez votre question',
-                filled: true,
-                fillColor: AppColors.surface,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                message,
+                style: AppTextStyles.titleSmall.copyWith(
+                  color: AppColors.error,
                 ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppSpacing.inputRadius),
-                  borderSide: const BorderSide(color: AppColors.border),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppSpacing.inputRadius),
-                  borderSide: const BorderSide(color: AppColors.border),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppSpacing.inputRadius),
-                  borderSide: const BorderSide(
-                    color: AppColors.primary,
-                    width: 1.5,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          SizedBox(
-            width: 48,
-            height: 48,
-            child: IconButton.filled(
-              tooltip: 'Envoyer',
-              onPressed: sending ? null : onSend,
-              icon: sending
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: AppColors.white,
-                      ),
-                    )
-                  : const Icon(Icons.send_rounded),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MessageBubble extends StatelessWidget {
-  const _MessageBubble({required this.message});
-
-  final _ChatMessage message;
-
-  @override
-  Widget build(BuildContext context) {
-    final isUser = message.role == _MessageRole.user;
-    final color = isUser
-        ? AppColors.primary
-        : message.isError
-        ? AppColors.errorLight
-        : AppColors.white;
-    final textColor = isUser
-        ? AppColors.white
-        : message.isError
-        ? AppColors.error
-        : AppColors.text;
-    final maxWidth = MediaQuery.sizeOf(context).width * (isUser ? 0.78 : 0.92);
-    return Align(
-      alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        constraints: BoxConstraints(maxWidth: maxWidth),
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.only(
-            topLeft: const Radius.circular(16),
-            topRight: const Radius.circular(16),
-            bottomLeft: Radius.circular(isUser ? 16 : 4),
-            bottomRight: Radius.circular(isUser ? 4 : 16),
-          ),
-          border: isUser ? null : Border.all(color: AppColors.border),
-          boxShadow: isUser ? AppShadows.sm : AppShadows.xs,
-        ),
-        child: isUser
-            ? Text(
-                message.text,
-                style: AppTextStyles.bodyMedium.copyWith(
-                  color: textColor,
-                  fontWeight: FontWeight.w600,
-                  height: 1.4,
-                ),
-              )
-            : _AssistantMarkdown(
-                text: message.text,
-                color: textColor,
-                isError: message.isError,
-              ),
-      ),
-    );
-  }
-}
-
-class _AssistantMarkdown extends StatelessWidget {
-  const _AssistantMarkdown({
-    required this.text,
-    required this.color,
-    required this.isError,
-  });
-
-  final String text;
-  final Color color;
-  final bool isError;
-
-  @override
-  Widget build(BuildContext context) {
-    final baseStyle = TextStyle(
-      color: color,
-      fontSize: 13.5,
-      height: 1.42,
-      fontWeight: isError ? FontWeight.w700 : FontWeight.w500,
-    );
-    final lines = _normalizeAssistantText(text).split('\n');
-    final widgets = <Widget>[];
-    for (final rawLine in lines) {
-      final line = rawLine.trimRight();
-      final trimmed = line.trim();
-      if (trimmed.isEmpty) {
-        widgets.add(const SizedBox(height: 8));
-      } else if (trimmed.startsWith('### ')) {
-        widgets.add(_markdownLine(trimmed.substring(4), baseStyle, true));
-      } else if (trimmed.startsWith('## ')) {
-        widgets.add(_markdownLine(trimmed.substring(3), baseStyle, true));
-      } else if (trimmed.startsWith('# ')) {
-        widgets.add(_markdownLine(trimmed.substring(2), baseStyle, true));
-      } else if (_isBullet(trimmed)) {
-        widgets.add(_BulletLine(text: trimmed.substring(2), style: baseStyle));
-      } else if (_numberedPrefix(trimmed) != null) {
-        final prefix = _numberedPrefix(trimmed)!;
-        widgets.add(
-          _NumberedLine(
-            prefix: prefix,
-            text: trimmed.substring(prefix.length).trimLeft(),
-            style: baseStyle,
-          ),
-        );
-      } else {
-        widgets.add(_markdownLine(trimmed, baseStyle, false));
-      }
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: widgets,
-    );
-  }
-
-  static bool _isBullet(String value) {
-    return value.startsWith('- ') ||
-        value.startsWith('* ') ||
-        value.startsWith('• ');
-  }
-
-  static String? _numberedPrefix(String value) {
-    final match = RegExp(r'^(\d+[\.\)]\s+)').firstMatch(value);
-    return match?.group(1);
-  }
-
-  static String _normalizeAssistantText(String value) {
-    final normalized = value
-        .replaceAll('\r\n', '\n')
-        .replaceAll('\r', '\n')
-        .replaceAll(RegExp(r'&nbsp;', caseSensitive: false), ' ')
-        .replaceAll(RegExp(r'&amp;', caseSensitive: false), '&')
-        .replaceAll(RegExp(r'&lt;', caseSensitive: false), '<')
-        .replaceAll(RegExp(r'&gt;', caseSensitive: false), '>');
-    final output = <String>[];
-    for (final rawLine in normalized.split('\n')) {
-      final converted = _convertMarkdownTableLine(rawLine);
-      if (converted == null) {
-        output.add(rawLine);
-      } else if (converted.trim().isNotEmpty) {
-        output.add(converted);
-      }
-    }
-    return output
-        .join('\n')
-        .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
-        .replaceAll(RegExp(r'[ \t]+\n'), '\n')
-        .replaceAll(RegExp(r'\n{3,}'), '\n\n')
-        .trim();
-  }
-
-  static String? _convertMarkdownTableLine(String value) {
-    final trimmed = value.trim();
-    if (!_looksLikeTableRow(trimmed)) return null;
-    if (_isMarkdownSeparatorRow(trimmed)) return '';
-    final cells = _splitMarkdownTableRow(trimmed);
-    if (cells.length < 2 || cells.every((cell) => cell.trim().isEmpty)) {
-      return null;
-    }
-    if (_looksLikeHeaderRow(cells)) return '';
-
-    if (cells.length == 2) {
-      final left = _cleanMarkdownCell(cells[0]);
-      final right = _cleanMarkdownCell(cells[1]);
-      if (left.isEmpty && right.isEmpty) return '';
-      if (right.isEmpty) return '- $left';
-      if (left.isEmpty) return '- $right';
-      return '- **$left** : $right';
-    }
-
-    final title = _cleanMarkdownCell(cells.first);
-    final buffer = <String>[];
-    if (title.isNotEmpty) buffer.add('### $title');
-
-    final secondCell = _cleanMarkdownCell(cells[1]);
-    if (secondCell.isNotEmpty && !_looksLikeLongSentence(secondCell)) {
-      buffer.add('- Variété : $secondCell');
-    } else if (secondCell.isNotEmpty) {
-      buffer.add('- $secondCell');
-    }
-
-    for (final cell in cells.skip(2)) {
-      for (final item in _splitCellItems(cell)) {
-        if (item.isNotEmpty) buffer.add('- $item');
-      }
-    }
-    return buffer.join('\n');
-  }
-
-  static bool _looksLikeTableRow(String value) {
-    if (!value.contains('|')) return false;
-    final pipeCount = '|'.allMatches(value).length;
-    return value.startsWith('|') && pipeCount >= 2;
-  }
-
-  static bool _isMarkdownSeparatorRow(String value) {
-    return RegExp(
-      r'^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$',
-    ).hasMatch(value);
-  }
-
-  static List<String> _splitMarkdownTableRow(String value) {
-    var row = value.trim();
-    if (row.startsWith('|')) row = row.substring(1);
-    if (row.endsWith('|')) row = row.substring(0, row.length - 1);
-    return row.split('|').map(_cleanMarkdownCell).toList();
-  }
-
-  static bool _looksLikeHeaderRow(List<String> cells) {
-    const headerKeys = {
-      'action',
-      'actions',
-      'campagne',
-      'culture',
-      'date',
-      'description',
-      'frequence',
-      'frquence',
-      'module',
-      'operation',
-      'operations',
-      'parcelle',
-      'parcelles',
-      'pourquoi',
-      'priorite',
-      'recommandation',
-      'statut',
-      'tache',
-      'taches',
-      'variete',
-      'varit',
-    };
-    var matches = 0;
-    for (final cell in cells) {
-      final key = cell
-          .toLowerCase()
-          .replaceAll(RegExp(r'[^a-z0-9]'), '')
-          .trim();
-      if (headerKeys.contains(key)) matches += 1;
-    }
-    return matches >= 2;
-  }
-
-  static bool _looksLikeLongSentence(String value) {
-    return value.length > 32 || value.contains('.') || value.contains(' - ');
-  }
-
-  static List<String> _splitCellItems(String value) {
-    final cleaned = _cleanMarkdownCell(value);
-    if (cleaned.isEmpty) return const [];
-    return cleaned
-        .split(RegExp(r'(?:\n+|\s+(?=\d+[\.\)]\s+))'))
-        .map((part) => part.trim())
-        .where((part) => part.isNotEmpty)
-        .toList();
-  }
-
-  static String _cleanMarkdownCell(String value) {
-    return value
-        .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
-        .replaceAll('**', '')
-        .replaceAll('`', '')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-  }
-
-  static Widget _markdownLine(String value, TextStyle baseStyle, bool heading) {
-    return Padding(
-      padding: EdgeInsets.only(bottom: heading ? 6 : 3),
-      child: RichText(
-        text: TextSpan(
-          children: _inlineSpans(value, baseStyle),
-          style: baseStyle.copyWith(
-            fontSize: heading ? 14.5 : baseStyle.fontSize,
-            fontWeight: heading ? FontWeight.w900 : baseStyle.fontWeight,
-          ),
-        ),
-      ),
-    );
-  }
-
-  static List<TextSpan> _inlineSpans(String value, TextStyle baseStyle) {
-    final spans = <TextSpan>[];
-    var cursor = 0;
-    while (cursor < value.length) {
-      final start = value.indexOf('**', cursor);
-      if (start < 0) {
-        spans.add(TextSpan(text: value.substring(cursor)));
-        break;
-      }
-      if (start > cursor) {
-        spans.add(TextSpan(text: value.substring(cursor, start)));
-      }
-      final end = value.indexOf('**', start + 2);
-      if (end < 0) {
-        spans.add(TextSpan(text: value.substring(start + 2)));
-        break;
-      }
-      spans.add(
-        TextSpan(
-          text: value.substring(start + 2, end),
-          style: baseStyle.copyWith(fontWeight: FontWeight.w900),
-        ),
-      );
-      cursor = end + 2;
-    }
-    return spans;
-  }
-}
-
-class _BulletLine extends StatelessWidget {
-  const _BulletLine({required this.text, required this.style});
-
-  final String text;
-  final TextStyle style;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 7),
-            child: Container(
-              width: 5,
-              height: 5,
-              decoration: BoxDecoration(
-                color: style.color,
-                shape: BoxShape.circle,
               ),
             ),
           ),
           const SizedBox(width: 8),
-          Expanded(
-            child: RichText(
-              text: TextSpan(
-                children: _AssistantMarkdown._inlineSpans(text, style),
-                style: style,
-              ),
+          SelectionContainer.disabled(
+            child: TextButton(
+              onPressed: onRetry,
+              style: TextButton.styleFrom(foregroundColor: AppColors.error),
+              child: const Text('Réessayer'),
             ),
           ),
         ],
@@ -931,96 +777,3 @@ class _BulletLine extends StatelessWidget {
     );
   }
 }
-
-class _NumberedLine extends StatelessWidget {
-  const _NumberedLine({
-    required this.prefix,
-    required this.text,
-    required this.style,
-  });
-
-  final String prefix;
-  final String text;
-  final TextStyle style;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 24,
-            child: Text(
-              prefix.trim(),
-              style: style.copyWith(fontWeight: FontWeight.w900),
-            ),
-          ),
-          Expanded(
-            child: RichText(
-              text: TextSpan(
-                children: _AssistantMarkdown._inlineSpans(text, style),
-                style: style,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TypingBubble extends StatelessWidget {
-  const _TypingBubble();
-
-  @override
-  Widget build(BuildContext context) {
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: AppColors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: const SizedBox(
-          width: 18,
-          height: 18,
-          child: CircularProgressIndicator(
-            strokeWidth: 2,
-            color: AppColors.primary,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ChatMessage {
-  const _ChatMessage({
-    required this.role,
-    required this.text,
-    this.isError = false,
-  });
-
-  factory _ChatMessage.user(String text) {
-    return _ChatMessage(role: _MessageRole.user, text: text);
-  }
-
-  factory _ChatMessage.assistant(String text, {bool isError = false}) {
-    return _ChatMessage(
-      role: _MessageRole.assistant,
-      text: text,
-      isError: isError,
-    );
-  }
-
-  final _MessageRole role;
-  final String text;
-  final bool isError;
-}
-
-enum _MessageRole { user, assistant }

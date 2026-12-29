@@ -17,7 +17,7 @@ class EmptyParcelsCard extends StatelessWidget {
       padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(6),
         border: Border.all(color: AppColors.primaryDark, width: 1.2),
       ),
       child: Column(
@@ -52,9 +52,9 @@ class EmptyParcelsCard extends StatelessWidget {
               foregroundColor: Colors.white,
               minimumSize: const Size.fromHeight(42),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(6),
               ),
-              textStyle: AppTextStyles.button.copyWith(fontSize: 13),
+              textStyle: AppTextStyles.button.copyWith(fontSize: 14),
             ),
           ),
         ],

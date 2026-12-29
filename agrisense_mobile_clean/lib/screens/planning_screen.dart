@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -10,20 +11,38 @@ import '../services/operation_api.dart';
 import '../services/parcelle_api.dart';
 import '../services/planning_api.dart';
 import '../theme/app_colors.dart';
-import '../utils/option_ordering.dart';
-import '../widgets/agri_pill_button.dart';
-import '../widgets/planning/planning_summary_line.dart';
-import '../widgets/planning/saved_calendar_loading_card.dart';
+import '../theme/app_text_styles.dart';
+import '../widgets/agri_page_body.dart';
+import '../widgets/agri_panel.dart';
+import '../widgets/planning/planned_tasks.dart';
 import '../widgets/agri_app_bar.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/agri_snackbar.dart';
-import '../widgets/bottom_sheet_handle.dart';
-import '../widgets/profile_icon_button.dart';
 import '../widgets/smart_selection_sheet.dart';
 import 'agricultural_operation_entry_screen.dart';
-import 'profile_screen.dart';
+import '../utils/format_helpers.dart';
+import '../theme/app_spacing.dart';
+import '../widgets/agri_columns.dart';
+import '../widgets/agri_error_state.dart';
+import '../widgets/agri_skeleton.dart';
+import '../widgets/planning/farm_planning_board.dart';
+import 'planned_operation_actions.dart';
+import '../widgets/agri_tabs.dart';
+import '../widgets/live_server_data.dart';
+import '../utils/form_input.dart';
+import '../utils/json_read.dart';
+import '../widgets/agri_form.dart';
+import '../widgets/agri_notice.dart';
+import '../widgets/agri_sheet.dart';
+import '../widgets/agri_status_badge.dart';
+import '../widgets/ask_choice.dart';
+import '../widgets/confirm_dialog.dart';
+import '../widgets/parcel_plan/parcel_thumbnail.dart';
+import '../models/crop_catalog.dart';
+import '../widgets/agri_fade.dart';
 
-enum _PlanningCancelChoice { postpone, remove }
+/// Réponse quand la date de départ pose problème.
+enum _DateAnswer { suggested, keep, change }
 
 class PlanningScreen extends StatefulWidget {
   const PlanningScreen({
@@ -43,7 +62,7 @@ class PlanningScreen extends StatefulWidget {
   State<PlanningScreen> createState() => _PlanningScreenState();
 }
 
-class _PlanningScreenState extends State<PlanningScreen> {
+class _PlanningScreenState extends State<PlanningScreen> with LiveServerData {
   final _parcelleApi = ParcelleApi();
   final _planningApi = PlanningApi();
 
@@ -56,8 +75,19 @@ class _PlanningScreenState extends State<PlanningScreen> {
   final _savedOperationCounts = <int, int>{};
   final _nextSavedOperations = <int, _PlanningOperation?>{};
   final _activeGeneratedPlans = <int, Map<String, dynamic>>{};
+  final _farmTasks = <int, List<FarmTask>>{};
+  final _unreadParcels = <int>{};
   var _selectedParcelIndex = 0;
   var _startDate = DateTime.now();
+  late var _tab = widget.initialParcelId == null
+      ? PlanningTab.todo
+      : PlanningTab.parcels;
+
+  late final _actions = PlannedOperationActions(
+    user: _currentUser,
+    exploitation: widget.exploitation,
+    planningApi: _planningApi,
+  );
 
   _PlanningParcel? get _selectedParcel {
     if (_parcels.isEmpty) return null;
@@ -90,6 +120,12 @@ class _PlanningScreenState extends State<PlanningScreen> {
   }
 
   @override
+  List<String> get serverData => const ['/plans/parcelle/'];
+
+  @override
+  Future<void> reloadQuietly() => _loadPlans(_parcels);
+
+  @override
   void initState() {
     super.initState();
     _currentUser = widget.user;
@@ -97,8 +133,9 @@ class _PlanningScreenState extends State<PlanningScreen> {
   }
 
   Future<void> _loadParcels() async {
+    final shown = _selectedParcel?.id;
     setState(() {
-      _isLoading = true;
+      _isLoading = _parcels.isEmpty;
       _error = null;
     });
 
@@ -107,7 +144,7 @@ class _PlanningScreenState extends State<PlanningScreen> {
         widget.exploitation.id,
       );
       final parcels = rows.map(_PlanningParcel.fromBackend).toList();
-      final requestedParcelId = widget.initialParcelId;
+      final requestedParcelId = shown ?? widget.initialParcelId;
       final initialIndex = requestedParcelId == null
           ? 0
           : parcels.indexWhere((parcel) => parcel.id == requestedParcelId);
@@ -120,8 +157,7 @@ class _PlanningScreenState extends State<PlanningScreen> {
         _isLoading = false;
       });
       if (parcels.isNotEmpty) {
-        final selectedParcel = parcels[selectedIndex];
-        await _loadSavedCalendarState(selectedParcel);
+        await _loadPlans(parcels);
         if (!mounted) return;
         final plannedOperationId = widget.initialPlannedOperationId;
         if (plannedOperationId != null && plannedOperationId > 0) {
@@ -148,103 +184,164 @@ class _PlanningScreenState extends State<PlanningScreen> {
     }
   }
 
-  Future<void> _openProfile() async {
-    final updatedUser = await Navigator.of(context).push<AppUser>(
-      MaterialPageRoute(builder: (_) => ProfileScreen(user: _currentUser)),
-    );
-    if (updatedUser == null || !mounted) return;
-    setState(() => _currentUser = updatedUser);
-  }
-
   void _resetStartDate() {
     _startDate = _todayDate();
   }
 
   void _selectParcel(int index) {
-    final parcel = _parcels[index];
     setState(() {
       _selectedParcelIndex = index;
       _resetStartDate();
     });
-    unawaited(_loadSavedCalendarState(parcel));
   }
 
-  Future<void> _loadSavedCalendarState(_PlanningParcel parcel) async {
-    setState(() => _isCheckingSavedCalendar = true);
-    try {
-      final generatedPlan = await _planningApi.findActiveGeneratedPlanByParcel(
-        parcel.id,
-      );
-      if (generatedPlan != null) {
-        final operations = _generatedOperationsFromPlan(generatedPlan, parcel)
-          ..sort(_sortOperation);
-        final nextOperation = _nearestOperation(operations);
-        if (!mounted) return;
-        setState(() {
-          _activeGeneratedPlans[parcel.id] = generatedPlan;
-          _savedOperationCounts[parcel.id] = operations.length;
-          _nextSavedOperations[parcel.id] = nextOperation;
-          _isCheckingSavedCalendar = false;
-        });
-        return;
-      }
-      _activeGeneratedPlans.remove(parcel.id);
-      if (!mounted) return;
-      setState(() {
-        _activeGeneratedPlans.remove(parcel.id);
-        _savedOperationCounts[parcel.id] = 0;
-        _nextSavedOperations[parcel.id] = null;
-        _isCheckingSavedCalendar = false;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _activeGeneratedPlans.remove(parcel.id);
-        _savedOperationCounts[parcel.id] = 0;
-        _nextSavedOperations[parcel.id] = null;
-        _isCheckingSavedCalendar = false;
-      });
-    }
-  }
-
-  Future<void> _pickStartDate() async {
-    final today = _todayDate();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _startDate,
-      firstDate: DateTime(today.year - 2),
-      lastDate: DateTime(2035),
-      helpText: 'Choisir la date de départ',
-      cancelText: 'Annuler',
-      confirmText: 'Valider',
-    );
-    if (picked == null || !mounted) return;
-    if (_supportsGeneratedPlanning(_selectedParcel?.culture)) {
-      setState(() {
-        _startDate = picked;
-      });
-      return;
-    }
-    final template = _selectedTemplate;
-    if (template != null) {
-      final resolved = await _resolveStartDateChoice(
-        template: template,
-        requestedDate: picked,
-        option: _mainValidationOptionForTemplate(template),
-      );
-      if (resolved == null || !mounted) return;
-      setState(() {
-        _startDate = resolved;
-      });
-      _showPreStartOperationMessage(
-        _preStartOperationSummary(template, resolved),
-        template.startLabel,
-      );
-      return;
-    }
+  /// Lit le plan en cours de chaque parcelle. Celles qui en ont déjà un à
+  /// l'écran le gardent pendant la lecture.
+  Future<void> _loadPlans(List<_PlanningParcel> parcels) async {
     setState(() {
-      _startDate = picked;
+      _isCheckingSavedCalendar = parcels.any(
+        (parcel) => !_activeGeneratedPlans.containsKey(parcel.id),
+      );
     });
+    final plans = await Future.wait([
+      for (final parcel in parcels)
+        _planningApi
+            .findActiveGeneratedPlanByParcel(parcel.id)
+            .then((plan) => (plan: plan, isRead: true))
+            .catchError((_) => (plan: null, isRead: false)),
+    ]);
+    if (!mounted) return;
+    setState(() {
+      for (final (index, parcel) in parcels.indexed) {
+        final (:plan, :isRead) = plans[index];
+        if (isRead) {
+          _unreadParcels.remove(parcel.id);
+          _storePlan(parcel, plan);
+        } else {
+          _unreadParcels.add(parcel.id);
+        }
+      }
+      _isCheckingSavedCalendar = false;
+    });
+  }
+
+  void _storePlan(_PlanningParcel parcel, Map<String, dynamic>? plan) {
+    if (plan == null) {
+      _activeGeneratedPlans.remove(parcel.id);
+      _farmTasks.remove(parcel.id);
+      _savedOperationCounts[parcel.id] = 0;
+      _nextSavedOperations[parcel.id] = null;
+      return;
+    }
+    final operations = _generatedOperationsFromPlan(plan, parcel)
+      ..sort(_sortOperation);
+    _activeGeneratedPlans[parcel.id] = plan;
+    _savedOperationCounts[parcel.id] = operations.length;
+    _nextSavedOperations[parcel.id] = _nearestOperation(operations);
+    _farmTasks[parcel.id] = [
+      for (final operation in operations)
+        FarmTask(
+          task: _plannedTask(operation),
+          parcelId: parcel.id,
+          parcel: parcel.name,
+          operationId: operation.backendPlannedOperationId,
+          realOperationId: operation.realOperationId,
+        ),
+    ];
+  }
+
+  Future<void> _reloadPlanOf(FarmTask item) => _loadPlans([
+    for (final parcel in _parcels)
+      if (parcel.id == item.parcelId) parcel,
+  ]);
+
+  Future<void> _openTask(FarmTask item) async {
+    if (!item.task.isDone) return _modifyTask(item);
+    final changed = await _actions.editRealization(
+      context,
+      item.realOperationId,
+    );
+    if (changed && mounted) await _reloadPlanOf(item);
+  }
+
+  Future<void> _modifyTask(FarmTask item) async {
+    _selectParcel(_parcels.indexWhere((parcel) => parcel.id == item.parcelId));
+    await _openSavedCalendar(initialPlannedOperationId: item.operationId);
+  }
+
+  Future<void> _realizeTask(FarmTask item) async {
+    final changed = await _actions.realize(context, item.operationId);
+    if (changed && mounted) await _reloadPlanOf(item);
+  }
+
+  Future<void> _cancelTask(FarmTask item) async {
+    final changed = await _actions.postponeOrRemove(
+      context,
+      operationId: item.operationId,
+      title: item.task.title,
+      plannedDate: item.task.date,
+    );
+    if (changed && mounted) await _reloadPlanOf(item);
+  }
+
+  /// Ajoute une opération au calendrier d'une parcelle, choisie s'il y en a
+  /// plusieurs.
+  Future<void> _addOperation([DateTime? day]) async {
+    final planned = [
+      for (final (index, parcel) in _parcels.indexed)
+        if (_activeGeneratedPlans.containsKey(parcel.id))
+          (index: index, parcel: parcel),
+    ];
+    if (planned.isEmpty) {
+      setState(() => _tab = PlanningTab.parcels);
+      _showMessage('Créez d’abord le calendrier d’une parcelle.');
+      return;
+    }
+    final index = planned.length == 1
+        ? planned.first.index
+        : await showSmartSelectionSheet<int>(
+            context,
+            title: 'Pour quelle parcelle ?',
+            selectedValue: null,
+            searchHint: 'Rechercher une parcelle',
+            emptyMessage: 'Aucune parcelle ne correspond à cette recherche.',
+            options: [
+              for (final (:index, :parcel) in planned)
+                SmartSelectionOption<int>(
+                  value: index,
+                  title: parcel.name,
+                  subtitle: parcel.cultureLabel,
+                  leading: ParcelThumbnail(
+                    parcelId: parcel.id,
+                    parcelName: parcel.name,
+                  ),
+                ),
+            ],
+          );
+    if (index == null || !mounted) return;
+    _selectParcel(index);
+    await _openSavedCalendar(addOn: day ?? _todayDate());
+  }
+
+  Future<void> _chooseStartDate(DateTime picked) async {
+    final template = _supportsGeneratedPlanning(_selectedParcel?.culture)
+        ? null
+        : _selectedTemplate;
+    if (template == null) {
+      setState(() => _startDate = picked);
+      return;
+    }
+    final resolved = await _resolveStartDateChoice(
+      template: template,
+      requestedDate: picked,
+      option: _mainValidationOptionForTemplate(template),
+    );
+    if (resolved == null || !mounted) return;
+    setState(() => _startDate = resolved);
+    _showPreStartOperationMessage(
+      _preStartOperationSummary(template, resolved),
+      template.startLabel,
+    );
   }
 
   _PlanningOperation? _nearestOperation(List<_PlanningOperation> operations) {
@@ -284,93 +381,53 @@ class _PlanningScreenState extends State<PlanningScreen> {
   void _showOptimalDateSuggestion() {
     final template = _selectedTemplate;
     if (template == null) return;
-
     final suggestedDate = _suggestedStartDate(template);
-    final window = _optimalWindowForStart(template, suggestedDate);
-
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: AppColors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    unawaited(
+      _offerDate(
+        label: template.startLabel,
+        date: suggestedDate,
+        period: _optimalWindowForStart(template, suggestedDate),
+        message:
+            'Vous pouvez garder votre date si vous êtes sûr de votre calendrier.',
       ),
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(22, 0, 22, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'Date conseillée',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: AppColors.text,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                _SuggestionLine(
-                  icon: Icons.event_available_outlined,
-                  label: template.startLabel,
-                  value: _formatDate(suggestedDate),
-                ),
-                const SizedBox(height: 10),
-                _SuggestionLine(
-                  icon: Icons.date_range_outlined,
-                  label: 'Période conseillée',
-                  value: window,
-                ),
-                const SizedBox(height: 10),
-                const Text(
-                  "Vous pouvez utiliser cette date ou garder votre choix si vous etes sur de votre calendrier.",
-                  style: TextStyle(
-                    color: AppColors.muted,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    height: 1.35,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: Navigator.of(sheetContext).pop,
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.primaryDark,
-                          side: const BorderSide(color: AppColors.fieldBorder),
-                          minimumSize: const Size.fromHeight(46),
-                        ),
-                        child: const Text('Garder ma date'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: FilledButton(
-                        onPressed: () {
-                          Navigator.of(sheetContext).pop();
-                          setState(() => _startDate = suggestedDate);
-                        },
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          foregroundColor: AppColors.white,
-                          minimumSize: const Size.fromHeight(46),
-                        ),
-                        child: const Text('Utiliser'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        );
-      },
     );
+  }
+
+  /// Montre la date conseillée et la prend si la personne l'accepte.
+  Future<void> _offerDate({
+    required String label,
+    required DateTime date,
+    required String period,
+    required String message,
+  }) async {
+    final accepted = await showAgriSheet<bool>(
+      context,
+      builder: (sheetContext) => AgriSheet(
+        title: 'Date conseillée',
+        subtitle: _selectedParcel?.name,
+        action: FilledButton(
+          onPressed: () => Navigator.of(sheetContext).pop(true),
+          child: const Text('Utiliser cette date'),
+        ),
+        others: [
+          OutlinedButton(
+            onPressed: () => Navigator.of(sheetContext).pop(false),
+            child: const Text('Garder ma date'),
+          ),
+        ],
+        children: [
+          AgriPanel(
+            children: [
+              AgriValueRow(label, longDate(date), strong: true),
+              AgriValueRow('Votre date', longDate(_startDate)),
+              if (period.isNotEmpty) AgriValueRow('Période conseillée', period),
+            ],
+          ),
+          Text(message, style: AppTextStyles.bodyMedium),
+        ],
+      ),
+    );
+    if (accepted == true && mounted) setState(() => _startDate = date);
   }
 
   void _showGeneratedOptimalDateSuggestion() {
@@ -390,112 +447,26 @@ class _PlanningScreenState extends State<PlanningScreen> {
         squashSubtype: squashSubtype,
       );
       if (!mounted) return;
-      final suggestedDate = _parseDate(suggestion['date_optimale_suggeree']);
-      final respectsCriteria = suggestion['respecte_criteres'] == true;
-      final period = _cleanText(suggestion['periode_conseillee']);
       final message = _cleanText(suggestion['message']);
-
-      showModalBottomSheet<void>(
-        context: context,
-        showDragHandle: true,
-        backgroundColor: AppColors.white,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        builder: (sheetContext) {
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(22, 0, 22, 20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    'Date optimale proposée',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: AppColors.text,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  _SuggestionLine(
-                    icon: Icons.event_available_outlined,
-                    label: _j0LabelForCulture(parcel.culture),
-                    value: _formatDate(suggestedDate),
-                  ),
-                  const SizedBox(height: 10),
-                  _SuggestionLine(
-                    icon: Icons.verified_outlined,
-                    label: 'Critères',
-                    value: respectsCriteria
-                        ? 'Période optimale et préparations faisables'
-                        : 'Meilleure date calculée avec les données disponibles',
-                  ),
-                  if (period.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    _SuggestionLine(
-                      icon: Icons.date_range_outlined,
-                      label: 'Période conseillée',
-                      value: period,
-                    ),
-                  ],
-                  if (message.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      message,
-                      style: const TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        height: 1.35,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: Navigator.of(sheetContext).pop,
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.primaryDark,
-                            side: const BorderSide(
-                              color: AppColors.fieldBorder,
-                            ),
-                            minimumSize: const Size.fromHeight(46),
-                          ),
-                          child: const Text('Garder ma date'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: FilledButton(
-                          onPressed: () {
-                            Navigator.of(sheetContext).pop();
-                            setState(() => _startDate = suggestedDate);
-                          },
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.primary,
-                            foregroundColor: AppColors.white,
-                            minimumSize: const Size.fromHeight(46),
-                          ),
-                          child: const Text('Utiliser'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
+      await _offerDate(
+        label:
+            readText(suggestion['libelle_date']) ??
+            _j0LabelForCulture(parcel.culture),
+        date: _parseDate(suggestion['date_optimale_suggeree']),
+        period: _cleanText(suggestion['periode_conseillee']),
+        message: message.isNotEmpty
+            ? message
+            : suggestion['respecte_criteres'] == true
+            ? 'Cette date tombe dans la bonne période et laisse le temps de préparer la parcelle.'
+            : 'C’est la meilleure date possible avec les informations de la parcelle.',
       );
     } on PlanningApiException catch (error) {
-      _showMessage(error.message);
+      _showMessage(error.message, type: AgriSnackType.error);
     } catch (_) {
-      _showMessage('Calcul de la date optimale impossible.');
+      _showMessage(
+        'Calcul de la date optimale impossible.',
+        type: AgriSnackType.error,
+      );
     }
   }
 
@@ -539,59 +510,33 @@ class _PlanningScreenState extends State<PlanningScreen> {
         previewMode: true,
       );
     } on PlanningApiException catch (error) {
-      _showMessage(error.message);
+      _showMessage(error.message, type: AgriSnackType.error);
     } catch (_) {
-      _showMessage('Génération du calendrier impossible.');
+      _showMessage(
+        'Génération du calendrier impossible.',
+        type: AgriSnackType.error,
+      );
     }
   }
 
   Future<String?> _askCultureSituation() {
-    return showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: AppColors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'Situation de la culture',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: AppColors.text,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                _ProposalActionTile(
-                  icon: Icons.check_circle_outline,
-                  title: 'Oui, elle est déjà au champ',
-                  subtitle:
-                      'La date J0 correspond à la mise en place réelle déjà faite.',
-                  onTap: () =>
-                      Navigator.of(sheetContext).pop('deja_mise_en_place'),
-                ),
-                const SizedBox(height: 10),
-                _ProposalActionTile(
-                  icon: Icons.event_available_outlined,
-                  title: 'Non, je planifie une future mise en place',
-                  subtitle:
-                      'AgriPilot préparera le calendrier à partir de la date choisie.',
-                  onTap: () => Navigator.of(sheetContext).pop('a_planifier'),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
+    return askChoice(
+      context,
+      title: 'La culture est-elle déjà au champ ?',
+      answers: [
+        AgriAnswer(
+          'deja_mise_en_place',
+          'Oui, elle est en place',
+          detail: 'Mise en place le ${longDate(_startDate)}.',
+          icon: Icons.grass_outlined,
+        ),
+        AgriAnswer(
+          'a_planifier',
+          'Non, je prépare la mise en place',
+          detail: 'Elle est prévue le ${longDate(_startDate)}.',
+          icon: Icons.event_available_outlined,
+        ),
+      ],
     );
   }
 
@@ -603,50 +548,23 @@ class _PlanningScreenState extends State<PlanningScreen> {
       return Future.value('potiron_citrouille');
     }
 
-    return showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: AppColors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'Type de courge',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: AppColors.text,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                _ProposalActionTile(
-                  icon: Icons.eco_outlined,
-                  title: 'Courgette',
-                  subtitle: 'Cycle plus court, récoltes rapprochées.',
-                  onTap: () => Navigator.of(sheetContext).pop('courgette'),
-                ),
-                const SizedBox(height: 10),
-                _ProposalActionTile(
-                  icon: Icons.agriculture_outlined,
-                  title: 'Potiron / citrouille',
-                  subtitle: 'Cycle plus long, récolte à pleine maturité.',
-                  onTap: () =>
-                      Navigator.of(sheetContext).pop('potiron_citrouille'),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
+    return askChoice(
+      context,
+      title: 'Quel type de courge ?',
+      answers: const [
+        AgriAnswer(
+          'courgette',
+          'Courgette',
+          detail: 'Cycle court, récoltes rapprochées.',
+          icon: Icons.eco_outlined,
+        ),
+        AgriAnswer(
+          'potiron_citrouille',
+          'Potiron ou citrouille',
+          detail: 'Cycle long, récolte à pleine maturité.',
+          icon: Icons.spa_outlined,
+        ),
+      ],
     );
   }
 
@@ -656,75 +574,29 @@ class _PlanningScreenState extends State<PlanningScreen> {
     required String situation,
     required String? squashSubtype,
   }) async {
-    var resolvedPlan = plan;
-
-    if (resolvedPlan['j0_dans_fenetre_optimale'] == true) {
-      if (!_hasPastGeneratedTasks(resolvedPlan)) {
+    Map<String, dynamic>? resolvedPlan = plan;
+    final message = _cleanText(plan['message_validation']);
+    if (plan['j0_dans_fenetre_optimale'] == true) {
+      if (!_hasPastGeneratedTasks(plan)) {
         _showMessage(
-          resolvedPlan['message_validation'] as String? ??
-              'Cette date se situe dans une période recommandée.',
+          message.isEmpty
+              ? 'Cette date se situe dans une période recommandée.'
+              : message,
         );
       }
     } else {
-      final suggested = _parseDate(resolvedPlan['date_optimale_suggeree']);
-      final choice = await showDialog<String>(
-        context: context,
-        builder: (dialogContext) {
-          return AlertDialog(
-            title: const Text('Date hors période recommandée'),
-            content: Text(
-              "${resolvedPlan['message_validation'] ?? 'La date choisie est hors fenêtre recommandée.'}\n\nDate optimale acceptable : ${_formatDate(suggested)}. Cette date respecte la période agronomique et laisse le temps aux tâches préparatoires.",
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop('edit'),
-                child: const Text('Modifier ma date'),
-              ),
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop('continue'),
-                child: const Text('Continuer avec ma date'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.of(dialogContext).pop('suggested'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: AppColors.white,
-                ),
-                child: const Text('Utiliser la date optimale'),
-              ),
-            ],
-          );
-        },
+      resolvedPlan = await _planAfterDateAnswer(
+        plan: plan,
+        parcel: parcel,
+        situation: situation,
+        squashSubtype: squashSubtype,
+        title: 'Date hors de la période conseillée',
+        message: message.isEmpty
+            ? 'La date choisie est hors de la période conseillée pour cette culture.'
+            : message,
+        suggested: _parseDate(plan['date_optimale_suggeree']),
       );
-
-      final planId = int.tryParse('${resolvedPlan['id_plan'] ?? ''}');
-      if (choice == 'edit') {
-        if (planId != null) {
-          await _planningApi.deletePlan(planId);
-        }
-        _showMessage('Choisissez une autre date, puis relancez la suggestion.');
-        return null;
-      }
-
-      if (choice == 'suggested') {
-        final generated = await _planningApi.generateTechnicalPlan(
-          parcelId: parcel.id,
-          j0Date: _apiDate(suggested),
-          situationCulture: situation,
-          squashSubtype: squashSubtype,
-          preview: true,
-        );
-        if (planId != null) {
-          await _planningApi.deletePlan(planId);
-        }
-        setState(() => _startDate = suggested);
-        resolvedPlan = generated;
-      } else if (choice != 'continue') {
-        if (planId != null) {
-          await _planningApi.deletePlan(planId);
-        }
-        return null;
-      }
+      if (resolvedPlan == null) return null;
     }
 
     return _resolvePastGeneratedTaskChoice(
@@ -733,6 +605,65 @@ class _PlanningScreenState extends State<PlanningScreen> {
       situation: situation,
       squashSubtype: squashSubtype,
     );
+  }
+
+  /// Demande quelle date garder et renvoie le calendrier qui en découle, ou
+  /// `null` s'il faut d'abord choisir une autre date.
+  Future<Map<String, dynamic>?> _planAfterDateAnswer({
+    required Map<String, dynamic> plan,
+    required _PlanningParcel parcel,
+    required String situation,
+    required String? squashSubtype,
+    required String title,
+    required String message,
+    List<Widget> details = const [],
+    required DateTime suggested,
+  }) async {
+    final answer = await askChoice(
+      context,
+      title: title,
+      message: message,
+      details: details,
+      answers: [
+        AgriAnswer(
+          _DateAnswer.suggested,
+          'Prendre le ${longDate(suggested)}',
+          detail: 'Bonne période, avec le temps de préparer la parcelle.',
+          icon: Icons.event_available_outlined,
+        ),
+        AgriAnswer(
+          _DateAnswer.keep,
+          'Garder le ${longDate(_startDate)}',
+          detail: 'Le calendrier part de votre date.',
+          icon: Icons.check_circle_outline,
+        ),
+        const AgriAnswer(
+          _DateAnswer.change,
+          'Choisir une autre date',
+          icon: Icons.edit_calendar_outlined,
+        ),
+      ],
+    );
+    if (answer == _DateAnswer.keep) return plan;
+
+    final generated = answer == _DateAnswer.suggested
+        ? await _planningApi.generateTechnicalPlan(
+            parcelId: parcel.id,
+            j0Date: _apiDate(suggested),
+            situationCulture: situation,
+            squashSubtype: squashSubtype,
+            preview: true,
+          )
+        : null;
+    final planId = int.tryParse('${plan['id_plan'] ?? ''}');
+    if (planId != null) await _planningApi.deletePlan(planId);
+    if (!mounted) return null;
+    if (generated != null) {
+      setState(() => _startDate = suggested);
+    } else if (answer == _DateAnswer.change) {
+      _showMessage('Choisissez une autre date, puis relancez la proposition.');
+    }
+    return generated;
   }
 
   bool _hasPastGeneratedTasks(Map<String, dynamic> plan) {
@@ -755,11 +686,10 @@ class _PlanningScreenState extends State<PlanningScreen> {
     if (count <= 0 || suggestedText.isEmpty) return plan;
 
     final optimalText = _cleanText(plan['date_optimale_acceptable_suggeree']);
-    final hasOptimalDate = optimalText.isNotEmpty;
-    final suggested = _parseDate(hasOptimalDate ? optimalText : suggestedText);
+    final suggested = _parseDate(
+      optimalText.isEmpty ? suggestedText : optimalText,
+    );
     final examplesValue = plan['exemples_taches_avant_aujourdhui'];
-    // On liste TOUTES les taches concernees (pas seulement 3) pour donner
-    // a l'utilisateur une visibilite complete sur ce qu'il a manque.
     final overdueTasks = examplesValue is List
         ? examplesValue
               .map((value) => _cleanText(value))
@@ -767,190 +697,20 @@ class _PlanningScreenState extends State<PlanningScreen> {
               .toList()
         : <String>[];
 
-    final pluralS = count > 1 ? 's' : '';
-    final verb = count > 1 ? 'ont dépassé' : 'a dépassé';
-    final headline =
-        '$count tâche$pluralS planifiée$pluralS $verb leur date prévue.';
-
-    final choice = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Tâches déjà dépassées'),
-          content: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(headline),
-                if (overdueTasks.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  const Text(
-                    'Tâches concernées :',
-                    style: TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                  const SizedBox(height: 4),
-                  for (final task in overdueTasks)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            '• ',
-                            style: TextStyle(fontWeight: FontWeight.w900),
-                          ),
-                          Expanded(child: Text(task)),
-                        ],
-                      ),
-                    ),
-                ],
-                const SizedBox(height: 12),
-                Text(
-                  'Vous pouvez continuer si ces tâches ont déjà été réalisée${count > 1 ? 's' : ''}, utiliser une date optimale acceptable, ou modifier votre date.',
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Date optimale acceptable : ${_formatDate(suggested)}.',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop('edit'),
-              child: const Text('Modifier ma date'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop('continue'),
-              child: const Text('Continuer avec ma date'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop('suggested'),
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: AppColors.white,
-              ),
-              child: Text(
-                hasOptimalDate
-                    ? 'Utiliser la date optimale'
-                    : 'Utiliser la date suggérée',
-              ),
-            ),
-          ],
-        );
-      },
+    return _planAfterDateAnswer(
+      plan: plan,
+      parcel: parcel,
+      situation: situation,
+      squashSubtype: squashSubtype,
+      title: count == 1
+          ? 'Une tâche est déjà passée'
+          : '$count tâches sont déjà passées',
+      message: count == 1
+          ? 'Avec cette date, elle aurait dû être faite avant aujourd’hui. Gardez votre date si c’est déjà fait.'
+          : 'Avec cette date, elles auraient dû être faites avant aujourd’hui. Gardez votre date si c’est déjà fait.',
+      details: [if (overdueTasks.isNotEmpty) _Points(overdueTasks)],
+      suggested: suggested,
     );
-
-    final planId = int.tryParse('${plan['id_plan'] ?? ''}');
-    if (choice == 'continue') return plan;
-
-    if (choice == 'edit') {
-      if (planId != null) {
-        await _planningApi.deletePlan(planId);
-      }
-      _showMessage('Choisissez une autre date, puis relancez la suggestion.');
-      return null;
-    }
-
-    if (choice == 'suggested') {
-      final generated = await _planningApi.generateTechnicalPlan(
-        parcelId: parcel.id,
-        j0Date: _apiDate(suggested),
-        situationCulture: situation,
-        squashSubtype: squashSubtype,
-        preview: true,
-      );
-      if (planId != null) {
-        await _planningApi.deletePlan(planId);
-      }
-      setState(() => _startDate = suggested);
-      return generated;
-    }
-
-    if (planId != null) {
-      await _planningApi.deletePlan(planId);
-    }
-    return null;
-  }
-
-  // ignore: unused_element
-  Future<Map<String, dynamic>?> _resolveGeneratedDateChoiceLegacy({
-    required Map<String, dynamic> plan,
-    required _PlanningParcel parcel,
-    required String situation,
-    required String? squashSubtype,
-  }) async {
-    if (plan['j0_dans_fenetre_optimale'] == true) {
-      _showMessage(
-        plan['message_validation'] as String? ??
-            'Cette date se situe dans une période recommandée.',
-      );
-      return plan;
-    }
-
-    final suggested = _parseDate(plan['date_optimale_suggeree']);
-    final choice = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Date hors période recommandée'),
-          content: Text(
-            '${plan['message_validation'] ?? 'La date choisie est hors fenêtre recommandée.'}\n\nSuggestion : une date plus favorable serait le ${_formatDate(suggested)}.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop('edit'),
-              child: const Text('Modifier ma date'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop('continue'),
-              child: const Text('Continuer avec ma date'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop('suggested'),
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: AppColors.white,
-              ),
-              child: const Text('Utiliser la date suggérée'),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (choice == 'continue') return plan;
-
-    final planId = int.tryParse('${plan['id_plan'] ?? ''}');
-    if (choice == 'edit') {
-      if (planId != null) {
-        await _planningApi.deletePlan(planId);
-      }
-      _showMessage('Choisissez une autre date, puis relancez la suggestion.');
-      return null;
-    }
-
-    if (choice == 'suggested') {
-      final generated = await _planningApi.generateTechnicalPlan(
-        parcelId: parcel.id,
-        j0Date: _apiDate(suggested),
-        situationCulture: situation,
-        squashSubtype: squashSubtype,
-        preview: true,
-      );
-      if (planId != null) {
-        await _planningApi.deletePlan(planId);
-      }
-      setState(() => _startDate = suggested);
-      return generated;
-    }
-
-    if (planId != null) {
-      await _planningApi.deletePlan(planId);
-    }
-    return null;
   }
 
   Future<void> _proposeItineraryAsync() async {
@@ -1031,126 +791,67 @@ class _PlanningScreenState extends State<PlanningScreen> {
       return option;
     }
 
-    return showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) {
-        return StatefulBuilder(
-          builder: (context, setSheetState) {
-            final validation = _validateStartDate(
-              template: template,
-              startDate: _startDate,
-              option: extraChoice,
-            );
-            return SafeArea(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  20,
-                  18,
-                  20,
-                  18 + MediaQuery.viewInsetsOf(sheetContext).bottom,
-                ),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const BottomSheetHandle(),
-                      Text(
-                        'Proposer un itinéraire',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: AppColors.text,
-                          fontSize: 21,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      _ProposalParcelSummary(parcel: parcel),
-                      const SizedBox(height: 14),
-                      _ProposalChoiceCard(
-                        title: 'Date choisie',
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.event_available_outlined,
-                                  color: AppColors.primary,
-                                  size: 20,
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    '${template.startLabel} : ${_formatDate(_startDate)}',
-                                    style: const TextStyle(
-                                      color: AppColors.primaryDark,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w900,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (preStartSummary.hasOperations)
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                              child: _PreStartOperationNoticeCard(
-                                summary: preStartSummary,
-                                startLabel: template.startLabel,
-                                compact: true,
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      _ProposalChoiceCard(
-                        title: template.extraQuestion!,
-                        children: [
-                          for (final option in template.extraOptions)
-                            _ProposalOptionTile<String>(
-                              value: option,
-                              selectedValue: extraChoice,
-                              label: option,
-                              onSelected: (value) {
-                                setSheetState(() => extraChoice = value);
-                              },
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      _StartDateValidationNoticeCard(validation: validation),
-                      const SizedBox(height: 16),
-                      FilledButton.icon(
-                        onPressed: () {
-                          Navigator.of(sheetContext).pop(extraChoice ?? '');
-                        },
-                        icon: const Icon(Icons.auto_awesome_outlined),
-                        label: const Text('Créer le calendrier'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          foregroundColor: AppColors.white,
-                          minimumSize: const Size.fromHeight(50),
-                          textStyle: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ),
-                    ],
+    return showAgriSheet<String>(
+      context,
+      builder: (_) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          final validation = _validateStartDate(
+            template: template,
+            startDate: _startDate,
+            option: extraChoice,
+          );
+          final suggested = validation.suggestedDate;
+          return AgriSheet(
+            leading: ParcelThumbnail(
+              parcelId: parcel.id,
+              parcelName: parcel.name,
+            ),
+            title: 'Proposer un itinéraire',
+            subtitle: '${parcel.name}, ${parcel.cultureLabel}',
+            action: FilledButton(
+              onPressed: () =>
+                  Navigator.of(sheetContext).pop(extraChoice ?? ''),
+              child: const Text('Créer le calendrier'),
+            ),
+            children: [
+              AgriPanel(
+                children: [
+                  AgriValueRow(
+                    template.startLabel,
+                    longDate(_startDate),
+                    strong: true,
                   ),
-                ),
+                  AgriValueRow('Variété', parcel.varietyLabel),
+                  AgriValueRow('Irrigation', parcel.irrigationLabel),
+                  AgriValueRow('Culture précédente', parcel.previousCropLabel),
+                ],
               ),
-            );
-          },
-        );
-      },
+              AgriChoices<String>(
+                label: template.extraQuestion!,
+                value: extraChoice,
+                options: {
+                  for (final option in template.extraOptions) option: option,
+                },
+                onChanged: (option) =>
+                    setSheetState(() => extraChoice = option),
+              ),
+              AgriNotice(
+                validation.isValid || suggested == null
+                    ? validation.message
+                    : '${validation.message}\nDate conseillée : ${longDate(suggested)}.',
+                tone: validation.isValid
+                    ? AgriNoticeTone.success
+                    : AgriNoticeTone.warning,
+              ),
+              if (preStartSummary.hasOperations)
+                _PreStartNotice(
+                  summary: preStartSummary,
+                  startLabel: template.startLabel,
+                ),
+            ],
+          );
+        },
+      ),
     );
   }
 
@@ -1174,9 +875,12 @@ class _PlanningScreenState extends State<PlanningScreen> {
           generatedPlan: plan,
         );
       } on PlanningApiException catch (error) {
-        _showMessage(error.message);
+        _showMessage(error.message, type: AgriSnackType.error);
       } catch (_) {
-        _showMessage('Création du planning manuel impossible.');
+        _showMessage(
+          'Création du planning manuel impossible.',
+          type: AgriSnackType.error,
+        );
       }
       return;
     }
@@ -1204,30 +908,12 @@ class _PlanningScreenState extends State<PlanningScreen> {
     final parcel = _selectedParcel;
     if (parcel == null || _isDeletingSavedCalendar) return;
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Supprimer le calendrier ?'),
-          content: Text(
-            "Toutes les opérations enregistrées pour ${parcel.name} seront supprimées. Cette action ne modifie pas les détails de la parcelle.",
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Annuler'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.error,
-                foregroundColor: AppColors.white,
-              ),
-              child: const Text('Supprimer'),
-            ),
-          ],
-        );
-      },
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Supprimer le calendrier ?',
+      message:
+          'Toutes les opérations prévues pour ${parcel.name} seront supprimées. La parcelle et ses détails restent.',
+      confirmLabel: 'Supprimer',
     );
     if (confirmed != true || !mounted) return;
 
@@ -1255,19 +941,25 @@ class _PlanningScreenState extends State<PlanningScreen> {
         _nextSavedOperations[parcel.id] = null;
         _isDeletingSavedCalendar = false;
       });
-      _showMessage('Calendrier supprime.');
+      _showMessage('Calendrier supprimé.');
     } on PlanningApiException catch (error) {
       if (!mounted) return;
       setState(() => _isDeletingSavedCalendar = false);
-      _showMessage(error.message);
+      _showMessage(error.message, type: AgriSnackType.error);
     } catch (_) {
       if (!mounted) return;
       setState(() => _isDeletingSavedCalendar = false);
-      _showMessage('Suppression du calendrier impossible.');
+      _showMessage(
+        'Suppression du calendrier impossible.',
+        type: AgriSnackType.error,
+      );
     }
   }
 
-  Future<void> _openSavedCalendar({int? initialPlannedOperationId}) async {
+  Future<void> _openSavedCalendar({
+    int? initialPlannedOperationId,
+    DateTime? addOn,
+  }) async {
     final parcel = _selectedParcel;
     if (parcel == null) return;
     final generatedPlan = _activeGeneratedPlans[parcel.id];
@@ -1279,6 +971,7 @@ class _PlanningScreenState extends State<PlanningScreen> {
         generatedPlanId: int.tryParse('${generatedPlan['id_plan'] ?? ''}'),
         generatedPlan: generatedPlan,
         initialPlannedOperationId: initialPlannedOperationId,
+        addOn: addOn,
       );
       return;
     }
@@ -1296,10 +989,11 @@ class _PlanningScreenState extends State<PlanningScreen> {
     Map<String, dynamic>? generatedPlan,
     bool previewMode = false,
     int? initialPlannedOperationId,
+    DateTime? addOn,
   }) async {
     final parcel = _selectedParcel;
     if (parcel == null) return;
-    final saved = await Navigator.of(context).push<bool>(
+    await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => _PlanningCalendarEditorScreen(
           user: _currentUser,
@@ -1314,6 +1008,7 @@ class _PlanningScreenState extends State<PlanningScreen> {
           generatedPlan: generatedPlan,
           previewMode: previewMode,
           initialPlannedOperationId: initialPlannedOperationId,
+          addOn: addOn,
           stages: stages.isNotEmpty
               ? stages
               : _stagesForCalendar(
@@ -1324,9 +1019,7 @@ class _PlanningScreenState extends State<PlanningScreen> {
         ),
       ),
     );
-    if (saved == true && mounted) {
-      unawaited(_loadSavedCalendarState(parcel));
-    }
+    if (mounted) await _loadPlans([parcel]);
   }
 
   void _showMessage(String message, {AgriSnackType type = AgriSnackType.info}) {
@@ -1354,189 +1047,184 @@ class _PlanningScreenState extends State<PlanningScreen> {
     if (validation.isValid) return DateUtils.dateOnly(requestedDate);
 
     final suggested = validation.suggestedDate;
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Date à ajuster'),
-          content: Text(
-            suggested == null
-                ? validation.message
-                : '${validation.message}\n\nDate proposée la plus proche : ${_formatDate(suggested)}.\nSi vous acceptez, AgriPilot recalculera toutes les opérations et les stades à partir de cette date.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Choisir une autre date'),
-            ),
-            if (suggested != null)
-              FilledButton(
-                onPressed: () => Navigator.of(dialogContext).pop(true),
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: AppColors.white,
-                ),
-                child: const Text('Utiliser la date proposée'),
-              ),
-          ],
-        );
-      },
+    if (suggested == null) {
+      _showMessage(validation.message, type: AgriSnackType.warning);
+      return null;
+    }
+    final accepted = await showConfirmDialog(
+      context,
+      title: 'Date à ajuster',
+      message:
+          '${validation.message}\n\nDate la plus proche possible : ${longDate(suggested)}.',
+      confirmLabel: 'Prendre cette date',
+      cancelLabel: 'Choisir une autre date',
+      destructive: false,
     );
 
-    if (accepted == true && suggested != null) {
-      _showMessage(
-        "Date mise à jour : ${_formatDate(suggested)}. Le calendrier sera recalculé avec des dates cohérentes.",
-      );
-      return suggested;
-    }
-    _showMessage(
-      'Aucun calendrier généré. Choisissez une date compatible avec la période de culture.',
-    );
-    return null;
+    return accepted == true ? suggested : null;
   }
 
   @override
   Widget build(BuildContext context) {
-    final selectedParcel = _selectedParcel;
-    final template = _supportsGeneratedPlanning(selectedParcel?.culture)
-        ? null
-        : _selectedTemplate;
-
+    final isReading =
+        _isLoading || (_isCheckingSavedCalendar && _farmTasks.isEmpty);
     return Scaffold(
-      backgroundColor: AppColors.white,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 430),
-            child: Column(
-              children: [
-                AgriAppBar(
-                  title: 'Planification',
-                  fontSize: 24,
-                  trailing: IconButton(
-                    tooltip: 'Profil',
-                    onPressed: _openProfile,
-                    icon: const Icon(
-                      Icons.account_circle_outlined,
-                      color: AppColors.primaryDark,
+      body: AgriPageBody(
+        child: Column(
+          children: [
+            AgriAppBar(
+              title: 'Planification',
+              primaryAction: isReading || _parcels.isEmpty
+                  ? null
+                  : AgriPageAction(
+                      label: 'Ajouter une opération',
+                      onPressed: _addOperation,
                     ),
-                  ),
-                ),
-                Expanded(
-                  child: RefreshIndicator(
-                    color: AppColors.primary,
-                    onRefresh: _loadParcels,
-                    child: ListView(
-                      padding: const EdgeInsets.fromLTRB(22, 10, 22, 22),
+            ),
+            Expanded(
+              child: AgriRefresh(
+                onRefresh: _loadParcels,
+                child: ListView(
+                  padding: AppSpacing.page,
+                  children: [
+                    AgriFade.list(
+                      step: isReading,
                       children: [
-                        if (_isLoading)
-                          const _PlanningLoader()
-                        else if (_error != null)
-                          _PlanningError(
+                        if (_error != null)
+                          AgriErrorState(
                             message: _error!,
                             onRetry: _loadParcels,
                           )
+                        else if (isReading)
+                          const _PlanningLoader()
                         else if (_parcels.isEmpty)
                           const _EmptyPlanningState()
                         else ...[
-                          const Text(
-                            'Itinéraire technique',
-                            style: TextStyle(
-                              color: AppColors.primary,
-                              fontSize: 20,
-                              fontWeight: FontWeight.w900,
+                          if (_unreadParcels.isNotEmpty) ...[
+                            _UnreadPlansNotice(
+                              count: _unreadParcels.length,
+                              onRetry: () => _loadPlans([
+                                for (final parcel in _parcels)
+                                  if (_unreadParcels.contains(parcel.id))
+                                    parcel,
+                              ]),
                             ),
-                          ),
-                          const SizedBox(height: 14),
-                          Text('Choix de la parcelle', style: _labelStyle),
-                          const SizedBox(height: 7),
-                          _ParcelDropdown(
-                            parcels: _parcels,
-                            selectedIndex: _selectedParcelIndex,
-                            onChanged: _selectParcel,
-                          ),
-                          const SizedBox(height: 14),
-                          if (selectedParcel != null)
-                            _ParcelCultureSummary(parcel: selectedParcel),
-                          const SizedBox(height: 14),
-                          if (_isCheckingSavedCalendar)
-                            const SavedCalendarLoadingCard()
-                          else if (_hasSavedCalendar && selectedParcel != null)
-                            _SavedCalendarOverview(
-                              parcel: selectedParcel,
-                              operationCount: _savedOperationCount,
-                              nextOperation: _nextSavedOperation,
-                              deleting: _isDeletingSavedCalendar,
-                              onOpenCalendar: _openSavedCalendar,
-                              onDeleteCalendar: _deleteSavedCalendar,
-                            )
-                          else ...[
-                            _StartDateCard(
-                              startLabel:
-                                  template?.startLabel ?? 'Date de départ',
-                              startDate: _startDate,
-                              assessment: _dateSuitability(
-                                template,
-                                _startDate,
-                                option: template == null
-                                    ? null
-                                    : _mainValidationOptionForTemplate(
-                                        template,
-                                      ),
-                              ),
-                              preStartSummary: template == null
-                                  ? null
-                                  : _preStartOperationSummary(
-                                      template,
-                                      _startDate,
-                                    ),
-                              onPick: _pickStartDate,
-                              onShowSuggestion: template == null
-                                  ? (_supportsGeneratedPlanning(
-                                          selectedParcel?.culture,
-                                        )
-                                        ? _showGeneratedOptimalDateSuggestion
-                                        : null)
-                                  : _showOptimalDateSuggestion,
-                            ),
-                            const SizedBox(height: 14),
-                            if (template != null)
-                              _TemplateSummary(
-                                template: template,
-                                startDate: _startDate,
-                              )
-                            else if (_supportsGeneratedPlanning(
-                              selectedParcel?.culture,
-                            ))
-                              _GeneratedPlanningSummary(
-                                parcel: selectedParcel!,
-                                startDate: _startDate,
-                              )
-                            else if (selectedParcel?.culture
-                                    ?.trim()
-                                    .isNotEmpty ??
-                                false)
-                              _UnsupportedCultureNotice(
-                                culture: selectedParcel!.culture!,
-                              )
-                            else
-                              const _MissingCultureNotice(),
-                            const SizedBox(height: 16),
-                            _ActionButtons(
-                              onPropose: _proposeItinerary,
-                              onCreate: _createCustomItinerary,
-                            ),
+                            const SizedBox(height: 12),
                           ],
+                          FarmPlanningBoard(
+                            tasks: [
+                              for (final tasks in _farmTasks.values) ...tasks,
+                            ],
+                            tab: _tab,
+                            onTab: (tab) => setState(() => _tab = tab),
+                            onOpen: _openTask,
+                            onRealize: _realizeTask,
+                            onModify: _modifyTask,
+                            onCancel: _cancelTask,
+                            onAdd: _addOperation,
+                            parcelView: _buildParcelView(),
+                          ),
                         ],
                       ],
                     ),
-                  ),
+                  ],
                 ),
-              ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
+    );
+  }
+
+  /// Une parcelle : sa culture d'un côté, son calendrier de l'autre.
+  Widget _buildParcelView() {
+    final parcel = _selectedParcel;
+    if (parcel == null) return const SizedBox.shrink();
+    return AgriSplit(
+      mainFlex: 3,
+      sideFlex: 5,
+      gap: 16,
+      main: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _ParcelDropdown(
+            parcels: _parcels,
+            selectedIndex: _selectedParcelIndex,
+            onChanged: _selectParcel,
+          ),
+          const SizedBox(height: 12),
+          _ParcelCultureSummary(parcel: parcel),
+        ],
+      ),
+      side: AgriFade(
+        step: (_isCheckingSavedCalendar, parcel.id),
+        child: _isCheckingSavedCalendar
+            ? const AgriListSkeleton(rows: 3)
+            : _hasSavedCalendar
+            ? _SavedCalendarOverview(
+                parcel: parcel,
+                operationCount: _savedOperationCount,
+                nextOperation: _nextSavedOperation,
+                deleting: _isDeletingSavedCalendar,
+                onOpenCalendar: _openSavedCalendar,
+                onDeleteCalendar: _deleteSavedCalendar,
+              )
+            : _buildNewCalendar(parcel),
+      ),
+    );
+  }
+
+  /// Choix de la date de départ, puis création du calendrier.
+  Widget _buildNewCalendar(_PlanningParcel parcel) {
+    final isGenerated = _supportsGeneratedPlanning(parcel.culture);
+    final template = isGenerated ? null : _selectedTemplate;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _StartDateCard(
+          startLabel: template?.startLabel ?? 'Date de départ',
+          startDate: _startDate,
+          assessment: _dateSuitability(
+            template,
+            _startDate,
+            option: template == null
+                ? null
+                : _mainValidationOptionForTemplate(template),
+          ),
+          preStartSummary: template == null
+              ? null
+              : _preStartOperationSummary(template, _startDate),
+          onChanged: _chooseStartDate,
+          onShowSuggestion: isGenerated
+              ? _showGeneratedOptimalDateSuggestion
+              : template == null
+              ? null
+              : _showOptimalDateSuggestion,
+        ),
+        const SizedBox(height: 12),
+        if (template != null)
+          _TemplateSummary(template: template, startDate: _startDate)
+        else if (isGenerated)
+          const Text(
+            'AgriPilot calcule les opérations et les stades de la culture à partir de cette date.',
+            style: AppTextStyles.bodyMedium,
+          )
+        else if (parcel.culture?.trim().isNotEmpty ?? false)
+          AgriNotice(
+            'AgriPilot ne propose pas encore d’itinéraire pour ${parcel.culture}. Vous pouvez créer le vôtre.',
+          )
+        else
+          const AgriNotice(
+            'Cette parcelle n’a pas encore de culture. Renseignez-la dans ses détails pour obtenir un itinéraire.',
+            tone: AgriNoticeTone.warning,
+          ),
+        const SizedBox(height: 16),
+        _ActionButtons(
+          onPropose: _proposeItinerary,
+          onCreate: _createCustomItinerary,
+        ),
+      ],
     );
   }
 }
@@ -1555,6 +1243,7 @@ class _PlanningCalendarEditorScreen extends StatefulWidget {
     required this.generatedPlan,
     required this.previewMode,
     required this.initialPlannedOperationId,
+    required this.addOn,
     required this.stages,
   });
 
@@ -1570,6 +1259,9 @@ class _PlanningCalendarEditorScreen extends StatefulWidget {
   final Map<String, dynamic>? generatedPlan;
   final bool previewMode;
   final int? initialPlannedOperationId;
+
+  /// Jour proposé quand la page s'ouvre pour ajouter une opération.
+  final DateTime? addOn;
   final List<_CropStage> stages;
 
   @override
@@ -1591,6 +1283,10 @@ class _PlanningCalendarEditorScreenState
   var _isDeletingCalendar = false;
   var _isSavingCalendar = false;
   var _savedOnce = false;
+
+  /// Des heures de travail manquent : la page le rappelle après un
+  /// enregistrement.
+  var _remindHours = false;
   int? _generatedPlanId;
   Map<String, dynamic>? _generatedPlan;
 
@@ -1609,6 +1305,15 @@ class _PlanningCalendarEditorScreenState
     if (raw.isEmpty) return null;
     return _formatDate(_parseDate(raw));
   }
+
+  /// Date de mise en place du plan affiché.
+  DateTime get _cropStart {
+    final raw = _cleanText(_generatedPlan?['date_j0_choisie']);
+    return raw.isEmpty ? widget.startDate : _parseDate(raw);
+  }
+
+  _PlanningOperation _operationOf(PlannedTask task) =>
+      _operations.firstWhere((operation) => operation.id == task.id);
 
   _PlanningOperation? get _nextOperation {
     final pendingOperations = _operations
@@ -1679,7 +1384,12 @@ class _PlanningCalendarEditorScreenState
         : _operations.first.startDate;
     _calendarMonth = DateTime(firstDate.year, firstDate.month);
     final plannedOperationId = widget.initialPlannedOperationId;
-    if (plannedOperationId != null && plannedOperationId > 0) {
+    final addOn = widget.addOn;
+    if (addOn != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_openOperationEditor(initialDate: addOn));
+      });
+    } else if (plannedOperationId != null && plannedOperationId > 0) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         final operation = _operations.cast<_PlanningOperation?>().firstWhere(
@@ -1703,45 +1413,6 @@ class _PlanningCalendarEditorScreenState
     AgriSnackBar.show(context, message, type: type);
   }
 
-  bool _dateOutsideRecommendedWindow(
-    DateTime date,
-    _PlanningOperation operation,
-  ) {
-    final start = operation.recommendedStartDate;
-    final end = operation.recommendedEndDate;
-    if (start == null || end == null) return false;
-    final day = DateUtils.dateOnly(date);
-    return day.isBefore(start) || day.isAfter(end);
-  }
-
-  Future<bool?> _confirmOutsideRecommendedWindow(BuildContext context) {
-    return showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Date hors fenêtre recommandée'),
-          content: const Text(
-            'La date choisie est en dehors de la fenêtre recommandée pour cette opération, calculée par rapport à votre date de mise en place de la culture.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Revenir à la date suggérée'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: AppColors.white,
-              ),
-              child: const Text('Conserver cette date'),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
   Future<void> _openOperationEditor({
     _PlanningOperation? existing,
     DateTime? initialDate,
@@ -1757,321 +1428,50 @@ class _PlanningCalendarEditorScreenState
       suggestedOperation = await _selectOperationSuggestion();
       if (suggestedOperation == null || !mounted) return;
     }
-    var pickedStart = existing?.startDate ?? initialDate ?? widget.startDate;
     final selectedOperationCode = _cleanText(
       suggestedOperation?['operation_code'],
     );
     final selectedCategory = _cleanText(
       suggestedOperation?['categorie_operation'],
     );
-    final selectedIsCustom = selectedOperationCode == 'CUSTOM_OPERATION';
-    final existingIsCustom =
-        existing?.sourceOperation == 'operation_personnalisee';
-    final canEditTechnicalFields =
-        selectedIsCustom || existingIsCustom || selectedOperationCode.isEmpty;
-    final canEditNote = existing?.sourceOperation != 'suggeree_modele';
-    var selectedCategoryValue =
-        existing?.category ??
-        (selectedCategory.isEmpty ? 'Autre' : selectedCategory);
-    final titleController = TextEditingController(
-      text: existing?.title ?? _cleanText(suggestedOperation?['nom_operation']),
-    );
-    final intervalController = TextEditingController(
-      text: existing?.intervalLabel ?? '',
-    );
-    final descriptionController = TextEditingController(
-      text: canEditNote ? existing?.userNote ?? '' : '',
-    );
-    final hoursController = TextEditingController(
-      text: existing?.laborUserHoursPerHa == null
-          ? ''
-          : _formatCompactNumber(existing!.laborUserHoursPerHa!),
+    final saved = await showAgriSheet<_PlanningOperation>(
+      context,
+      isForm: true,
+      builder: (_) => _OperationForm(
+        parcelName: widget.parcel.name,
+        existing: existing,
+        suggestedCode: selectedOperationCode,
+        suggestedCategory: selectedCategory,
+        suggestedTitle: _cleanText(suggestedOperation?['nom_operation']),
+        initialDate: initialDate ?? _todayDate(),
+        firstDate: _operationPickerFirstDate,
+        cropStart: _cropStart,
+        startLabel: widget.startLabel,
+      ),
     );
 
-    try {
-      final saved = await showModalBottomSheet<_PlanningOperation>(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: AppColors.white,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        builder: (sheetContext) {
-          return StatefulBuilder(
-            builder: (context, setModalState) {
-              Future<void> pickStartDate() async {
-                final firstDate = _operationPickerFirstDate;
-                final initialDate = pickedStart.isBefore(firstDate)
-                    ? firstDate
-                    : pickedStart;
-                final selected = await showDatePicker(
-                  context: sheetContext,
-                  initialDate: initialDate,
-                  firstDate: firstDate,
-                  lastDate: DateTime(2035),
-                  helpText: 'Date de debut',
-                  cancelText: 'Annuler',
-                  confirmText: 'Valider',
-                );
-                if (selected == null) return;
-                setModalState(() => pickedStart = selected);
-              }
-
-              return Padding(
-                padding: EdgeInsets.only(
-                  left: 20,
-                  right: 20,
-                  top: 18,
-                  bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 20,
-                ),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const BottomSheetHandle(),
-                      Text(
-                        existing == null
-                            ? 'Ajouter une opération'
-                            : 'Modifier l’opération',
-                        style: const TextStyle(
-                          color: AppColors.text,
-                          fontSize: 21,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      if (canEditTechnicalFields) ...[
-                        Text('Catégorie', style: _labelStyle),
-                        const SizedBox(height: 7),
-                        DropdownButtonFormField<String>(
-                          initialValue:
-                              _manualOperationCategories.contains(
-                                selectedCategoryValue,
-                              )
-                              ? selectedCategoryValue
-                              : 'Autre',
-                          isExpanded: true,
-                          decoration: _fieldDecoration(),
-                          items: [
-                            for (final category in withOtherChoicesLast(
-                              _manualOperationCategories,
-                              labelOf: (category) => category,
-                            ))
-                              DropdownMenuItem<String>(
-                                value: category,
-                                child: Text(category),
-                              ),
-                          ],
-                          onChanged: (value) {
-                            if (value != null) {
-                              setModalState(() {
-                                selectedCategoryValue = value;
-                              });
-                            }
-                          },
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-                      _PlanningTextField(
-                        controller: titleController,
-                        label: 'Opération',
-                        hint: 'Exemple : Fertilisation',
-                        readOnly: !canEditTechnicalFields,
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _DatePickButton(
-                              label: 'Date exacte',
-                              value: _formatDate(pickedStart),
-                              onTap: pickStartDate,
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (DateUtils.dateOnly(
-                        pickedStart,
-                      ).isBefore(DateUtils.dateOnly(widget.startDate))) ...[
-                        const SizedBox(height: 8),
-                        _OperationBeforeStartNotice(
-                          startLabel: widget.startLabel,
-                        ),
-                      ],
-                      const SizedBox(height: 12),
-                      _PlanningTextField(
-                        controller: intervalController,
-                        label: 'Intervalle optimal',
-                        hint: 'Exemple : 10/06/2026 - 15/06/2026',
-                      ),
-                      const SizedBox(height: 12),
-                      _PlanningTextField(
-                        controller: hoursController,
-                        label: 'Heures estimees / ha',
-                        hint: existing?.laborReferenceHoursPerHa == null
-                            ? 'A saisir si connue'
-                            : 'Reference : ${_formatCompactNumber(existing!.laborReferenceHoursPerHa!)} h/ha',
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        existing?.laborHourSource == 'REFERENCE'
-                            ? 'Source utilisee : reference AgriPilot'
-                            : existing?.laborHourSource == 'UTILISATEUR'
-                            ? 'Source utilisee : estimation utilisateur'
-                            : 'Source utilisee : heures manquantes',
-                        style: TextStyle(
-                          color: AppColors.textSecondary.withValues(alpha: 0.9),
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      if (canEditNote) ...[
-                        const SizedBox(height: 12),
-                        _PlanningTextField(
-                          controller: descriptionController,
-                          label: 'Note personnelle',
-                          hint: 'Remarque facultative pour votre planning',
-                          maxLines: 3,
-                        ),
-                      ],
-                      const SizedBox(height: 18),
-                      ElevatedButton(
-                        onPressed: () async {
-                          final title = canEditTechnicalFields
-                              ? titleController.text.trim()
-                              : (existing?.title ??
-                                    _cleanText(
-                                      suggestedOperation?['nom_operation'],
-                                    ));
-                          if (title.isEmpty) {
-                            _showMessage(
-                              'Le nom de l’opération est obligatoire.',
-                            );
-                            return;
-                          }
-                          var effectiveStart = pickedStart;
-                          if (existing != null &&
-                              _dateOutsideRecommendedWindow(
-                                effectiveStart,
-                                existing,
-                              )) {
-                            final keepDate =
-                                await _confirmOutsideRecommendedWindow(
-                                  sheetContext,
-                                );
-                            if (keepDate == null) return;
-                            if (!keepDate) {
-                              effectiveStart =
-                                  existing.suggestedDate ?? existing.startDate;
-                            }
-                          }
-                          if (!mounted || !sheetContext.mounted) return;
-                          final operationCode = canEditTechnicalFields
-                              ? _fallbackOperationCode(title)
-                              : (existing?.operationCode ??
-                                    selectedOperationCode);
-                          final category = canEditTechnicalFields
-                              ? selectedCategoryValue
-                              : (existing?.category ?? selectedCategory);
-                          final note = canEditNote
-                              ? descriptionController.text.trim()
-                              : existing?.userNote;
-                          final hoursText = hoursController.text.trim();
-                          final userHours = _nullableDouble(hoursText);
-                          if (hoursText.isNotEmpty &&
-                              (userHours == null || userHours <= 0)) {
-                            _showMessage(
-                              'Les heures estimees doivent etre superieures a 0.',
-                            );
-                            return;
-                          }
-                          Navigator.of(sheetContext).pop(
-                            (existing ??
-                                    _PlanningOperation(
-                                      id: _newOperationId(
-                                        title,
-                                        effectiveStart,
-                                      ),
-                                      title: title,
-                                      startDate: effectiveStart,
-                                      endDate: null,
-                                      intervalLabel: intervalController.text
-                                          .trim(),
-                                      description: note ?? '',
-                                      operationCode: operationCode,
-                                      category: category,
-                                      justification:
-                                          'Opération ajoutée manuellement par l’utilisateur.',
-                                      certainty: 'à confirmer au champ',
-                                      color: _colorForOperation(title),
-                                    ))
-                                .copyWith(
-                                  title: title,
-                                  startDate: effectiveStart,
-                                  endDate: null,
-                                  intervalLabel: intervalController.text.trim(),
-                                  description: note ?? existing?.description,
-                                  operationCode: operationCode,
-                                  category: category,
-                                  color: _colorForOperation(title),
-                                  userNote: note,
-                                  laborUserHoursPerHa: userHours,
-                                ),
-                          );
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          foregroundColor: AppColors.white,
-                          minimumSize: const Size.fromHeight(50),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                        ),
-                        child: const Text(
-                          'Enregistrer',
-                          style: TextStyle(fontWeight: FontWeight.w900),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          );
-        },
+    if (saved == null || !mounted) return;
+    if (_generatedPlanId != null) {
+      await _persistPlannedOperation(
+        saved,
+        existing: existing,
+        suggestedCode: selectedOperationCode,
       );
-
-      if (saved == null || !mounted) return;
-      if (_generatedPlanId != null) {
-        await _persistPlannedOperation(
-          saved,
-          existing: existing,
-          selectedOperationCode: selectedOperationCode,
-          selectedCategory: selectedCategory,
-        );
-        return;
-      }
-      setState(() {
-        final existingIndex = _operations.indexWhere((item) {
-          return item.id == saved.id;
-        });
-        if (existingIndex == -1) {
-          _operations = [..._operations, saved]..sort(_sortOperation);
-        } else {
-          final next = [..._operations];
-          next[existingIndex] = saved;
-          _operations = next..sort(_sortOperation);
-        }
-        _calendarMonth = DateTime(saved.startDate.year, saved.startDate.month);
-      });
-    } finally {
-      titleController.dispose();
-      intervalController.dispose();
-      descriptionController.dispose();
+      return;
     }
+    setState(() {
+      final existingIndex = _operations.indexWhere((item) {
+        return item.id == saved.id;
+      });
+      if (existingIndex == -1) {
+        _operations = [..._operations, saved]..sort(_sortOperation);
+      } else {
+        final next = [..._operations];
+        next[existingIndex] = saved;
+        _operations = next..sort(_sortOperation);
+      }
+      _calendarMonth = DateTime(saved.startDate.year, saved.startDate.month);
+    });
   }
 
   Future<Map<String, dynamic>?> _selectOperationSuggestion() async {
@@ -2080,78 +1480,29 @@ class _PlanningCalendarEditorScreenState
     try {
       final suggestions = await _planningApi.suggestedOperationsForPlan(planId);
       if (!mounted) return null;
-      return showModalBottomSheet<Map<String, dynamic>>(
-        context: context,
-        showDragHandle: true,
-        backgroundColor: AppColors.white,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        builder: (sheetContext) {
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    'Ajouter une opération',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: AppColors.text,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Flexible(
-                    child: ListView.separated(
-                      shrinkWrap: true,
-                      itemCount: suggestions.length,
-                      separatorBuilder: (context, index) =>
-                          const SizedBox(height: 8),
-                      itemBuilder: (context, index) {
-                        final suggestion = suggestions[index];
-                        final title = _cleanText(suggestion['nom_operation']);
-                        final category = _cleanText(
-                          suggestion['categorie_operation'],
-                        );
-                        return ListTile(
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            side: const BorderSide(
-                              color: AppColors.fieldBorder,
-                            ),
-                          ),
-                          leading: Icon(
-                            _iconForCategory(category),
-                            color: AppColors.primary,
-                          ),
-                          title: Text(
-                            title,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w900,
-                              color: AppColors.primaryDark,
-                            ),
-                          ),
-                          subtitle: category.isEmpty
-                              ? null
-                              : Text('Catégorie : $category'),
-                          onTap: () =>
-                              Navigator.of(sheetContext).pop(suggestion),
-                        );
-                      },
-                    ),
-                  ),
-                ],
+      return showSmartSelectionSheet<Map<String, dynamic>>(
+        context,
+        title: 'Quelle opération ajouter ?',
+        searchHint: 'Rechercher une opération',
+        options: [
+          for (final suggestion in suggestions)
+            SmartSelectionOption(
+              value: suggestion,
+              title: _cleanText(suggestion['nom_operation']),
+              subtitle: _categoryLabel(
+                _cleanText(suggestion['categorie_operation']),
+              ),
+              leading: _CategoryIcon(
+                _cleanText(suggestion['categorie_operation']),
               ),
             ),
-          );
-        },
+        ],
       );
     } catch (_) {
-      _showMessage('Chargement des opérations proposées impossible.');
+      _showMessage(
+        'Chargement des opérations proposées impossible.',
+        type: AgriSnackType.error,
+      );
       return null;
     }
   }
@@ -2159,19 +1510,16 @@ class _PlanningCalendarEditorScreenState
   Future<void> _persistPlannedOperation(
     _PlanningOperation operation, {
     required _PlanningOperation? existing,
-    required String selectedOperationCode,
-    required String selectedCategory,
+    required String suggestedCode,
   }) async {
     final planId = _generatedPlanId;
     if (planId == null) return;
     final payload = <String, dynamic>{
-      'operation_code': selectedOperationCode.isEmpty
+      'operation_code': suggestedCode.isEmpty
           ? operation.operationCode
-          : selectedOperationCode,
+          : suggestedCode,
       'nom_operation': operation.title,
-      'categorie_operation': selectedCategory.isEmpty
-          ? operation.category
-          : selectedCategory,
+      'categorie_operation': operation.category,
       'date_planifiee_utilisateur': _apiDate(operation.startDate),
       'fenetre_planifiee_debut': _apiDate(operation.startDate),
       'fenetre_planifiee_fin': _apiDate(
@@ -2225,11 +1573,14 @@ class _PlanningCalendarEditorScreenState
       } else {
         _showMessage('Planning mis à jour.');
       }
-      await _showHoursReminderIfNeeded();
+      if (mounted) setState(() => _remindHours = true);
     } on PlanningApiException catch (error) {
-      _showMessage(error.message);
+      _showMessage(error.message, type: AgriSnackType.error);
     } catch (_) {
-      _showMessage('Mise à jour du planning impossible.');
+      _showMessage(
+        'Mise à jour du planning impossible.',
+        type: AgriSnackType.error,
+      );
     }
   }
 
@@ -2271,9 +1622,9 @@ class _PlanningCalendarEditorScreenState
       );
       return;
     }
-    final choice = await _showCancelOperationChoice(operation);
+    final choice = await askPostponeOrRemove(context, operation.title);
     if (choice == null) return;
-    if (choice == _PlanningCancelChoice.postpone) {
+    if (choice == PlannedCancelChoice.postpone) {
       await _postponeOperation(operation);
       return;
     }
@@ -2298,44 +1649,11 @@ class _PlanningCalendarEditorScreenState
     } catch (_) {
       if (!mounted) return;
       setState(() => _operations = oldOperations);
-      _showMessage("Suppression de l’opération impossible.");
+      _showMessage(
+        "Suppression de l’opération impossible.",
+        type: AgriSnackType.error,
+      );
     }
-  }
-
-  Future<_PlanningCancelChoice?> _showCancelOperationChoice(
-    _PlanningOperation operation,
-  ) {
-    return showDialog<_PlanningCancelChoice>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Que souhaitez-vous faire ?'),
-        content: Text(
-          'Pour « ${operation.title} », vous pouvez recevoir un rappel plus tard ou retirer cette tâche du planning.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Garder'),
-          ),
-          OutlinedButton.icon(
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(_PlanningCancelChoice.postpone),
-            icon: const Icon(Icons.schedule_outlined, size: 18),
-            label: const Text('Me rappeler plus tard'),
-          ),
-          FilledButton.icon(
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.error,
-              foregroundColor: AppColors.white,
-            ),
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(_PlanningCancelChoice.remove),
-            icon: const Icon(Icons.delete_outline, size: 18),
-            label: const Text('Retirer du planning'),
-          ),
-        ],
-      ),
-    );
   }
 
   Future<void> _postponeOperation(_PlanningOperation operation) async {
@@ -2391,11 +1709,11 @@ class _PlanningCalendarEditorScreenState
     } on PlanningApiException catch (error) {
       if (!mounted) return;
       setState(() => _operations = oldOperations);
-      _showMessage(error.message);
+      _showMessage(error.message, type: AgriSnackType.error);
     } catch (_) {
       if (!mounted) return;
       setState(() => _operations = oldOperations);
-      _showMessage('Report du rappel impossible.');
+      _showMessage('Report du rappel impossible.', type: AgriSnackType.error);
     }
   }
 
@@ -2427,9 +1745,12 @@ class _PlanningCalendarEditorScreenState
         _showMessage("Opération réelle enregistrée et liée au planning.");
       }
     } on PlanningApiException catch (error) {
-      _showMessage(error.message);
+      _showMessage(error.message, type: AgriSnackType.error);
     } catch (_) {
-      _showMessage("Ouverture du formulaire d'opération réelle impossible.");
+      _showMessage(
+        "Ouverture du formulaire d'opération réelle impossible.",
+        type: AgriSnackType.error,
+      );
     }
   }
 
@@ -2456,48 +1777,19 @@ class _PlanningCalendarEditorScreenState
         _showMessage('Réalisation mise à jour.');
       }
     } on OperationApiException catch (error) {
-      _showMessage(error.message);
+      _showMessage(error.message, type: AgriSnackType.error);
     } catch (_) {
-      _showMessage("Ouverture de la réalisation impossible.");
+      _showMessage(
+        "Ouverture de la réalisation impossible.",
+        type: AgriSnackType.error,
+      );
     }
   }
 
-  Future<void> _showHoursReminderIfNeeded() async {
-    final hasMissingHours = _operations.any(
-      (op) => !op.isExecuted && op.laborUserHoursPerHa == null,
-    );
-    if (!hasMissingHours || !mounted) return;
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Estimation de la main-d\'œuvre'),
-        content: const Text(
-          'Pour améliorer l\'estimation de l\'effort de main-d\'œuvre et '
-          'l\'imputation de la main-d\'œuvre permanente basée sur l\'ABC, '
-          'nous vous recommandons de renseigner les heures estimées par '
-          'hectare pour chaque opération planifiée.\n\n'
-          'Vous pouvez le faire en modifiant chaque opération dans le calendrier.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Compris'),
-          ),
-          FilledButton(
-            onPressed: () {
-              Navigator.of(dialogContext).pop();
-              _chooseOperationForEditing();
-            },
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: AppColors.white,
-            ),
-            child: const Text('Voir les opérations'),
-          ),
-        ],
-      ),
-    );
-  }
+  bool get _isMissingHours => _operations.any(
+    (operation) =>
+        !operation.isExecuted && operation.laborUserHoursPerHa == null,
+  );
 
   Future<void> _savePreviewCalendar() async {
     if (_isSavingCalendar || _generatedPlanId != null) return;
@@ -2522,6 +1814,7 @@ class _PlanningCalendarEditorScreenState
         _operations = operations;
         _stages = stages;
         _savedOnce = true;
+        _remindHours = true;
         _isSavingCalendar = false;
         if (_operations.isNotEmpty) {
           _calendarMonth = DateTime(
@@ -2533,15 +1826,17 @@ class _PlanningCalendarEditorScreenState
       _showMessage(
         'Calendrier enregistré. Vous pouvez maintenant le consulter et le modifier.',
       );
-      await _showHoursReminderIfNeeded();
     } on PlanningApiException catch (error) {
       if (!mounted) return;
       setState(() => _isSavingCalendar = false);
-      _showMessage(error.message);
+      _showMessage(error.message, type: AgriSnackType.error);
     } catch (_) {
       if (!mounted) return;
       setState(() => _isSavingCalendar = false);
-      _showMessage('Enregistrement du calendrier impossible.');
+      _showMessage(
+        'Enregistrement du calendrier impossible.',
+        type: AgriSnackType.error,
+      );
     }
   }
 
@@ -2550,92 +1845,27 @@ class _PlanningCalendarEditorScreenState
   }
 
   Future<void> _chooseOperationForEditing() async {
-    if (_operations.isEmpty) {
-      _showMessage('Ajoutez au moins une opération avant de modifier.');
+    final operations =
+        _operations.where((operation) => !operation.isExecuted).toList()
+          ..sort(_sortOperation);
+    if (operations.isEmpty) {
+      _showMessage('Aucune tâche à modifier.');
       return;
     }
-    final operations = [..._operations]..sort(_sortOperation);
-    final selected = await showModalBottomSheet<_PlanningOperation>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: AppColors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'Choisir une opération à modifier',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: AppColors.text,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Sélectionnez l’opération planifiée dont vous voulez ajuster la date.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: AppColors.muted,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    height: 1.3,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Flexible(
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    itemCount: operations.length,
-                    separatorBuilder: (context, index) =>
-                        const SizedBox(height: 8),
-                    itemBuilder: (context, index) {
-                      final operation = operations[index];
-                      return ListTile(
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          side: const BorderSide(color: AppColors.fieldBorder),
-                        ),
-                        leading: Icon(
-                          _iconForCategory(operation.category),
-                          color: operation.color,
-                        ),
-                        title: Text(
-                          operation.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: AppColors.primaryDark,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                        subtitle: Text(
-                          '${operation.dateLabel} • ${operation.category}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        trailing: const Icon(
-                          Icons.edit_calendar_outlined,
-                          color: AppColors.primary,
-                        ),
-                        onTap: () => Navigator.of(sheetContext).pop(operation),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
+    final selected = await showSmartSelectionSheet<_PlanningOperation>(
+      context,
+      title: 'Quelle tâche modifier ?',
+      searchHint: 'Rechercher une tâche',
+      options: [
+        for (final operation in operations)
+          SmartSelectionOption(
+            value: operation,
+            title: operation.title,
+            subtitle: _categoryLabel(operation.category),
+            meta: longDate(operation.startDate),
+            leading: _CategoryIcon(operation.category),
           ),
-        );
-      },
+      ],
     );
     if (selected == null || !mounted) return;
     setState(() {
@@ -2651,30 +1881,12 @@ class _PlanningCalendarEditorScreenState
   Future<void> _deleteCurrentCalendar() async {
     if (_isDeletingCalendar) return;
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Supprimer le calendrier ?'),
-          content: Text(
-            "Toutes les opérations enregistrées pour ${widget.parcel.name} seront supprimées. La parcelle et ses détails resteront conservés.",
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Annuler'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.error,
-                foregroundColor: AppColors.white,
-              ),
-              child: const Text('Supprimer'),
-            ),
-          ],
-        );
-      },
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Supprimer le calendrier ?',
+      message:
+          'Toutes les opérations prévues pour ${widget.parcel.name} seront supprimées. La parcelle et ses détails restent.',
+      confirmLabel: 'Supprimer',
     );
     if (confirmed != true || !mounted) return;
 
@@ -2704,336 +1916,173 @@ class _PlanningCalendarEditorScreenState
     } on PlanningApiException catch (error) {
       if (!mounted) return;
       setState(() => _isDeletingCalendar = false);
-      _showMessage(error.message);
+      _showMessage(error.message, type: AgriSnackType.error);
     } catch (_) {
       if (!mounted) return;
       setState(() => _isDeletingCalendar = false);
-      _showMessage('Suppression du calendrier impossible.');
+      _showMessage(
+        'Suppression du calendrier impossible.',
+        type: AgriSnackType.error,
+      );
     }
   }
 
   void _showOperationDetails(_PlanningOperation operation) {
     final advisory = advisoryForOperationCode(operation.operationCode);
     final explanation = operation.objective ?? advisory.operationExplanation;
-    final beforeStart =
-        operation.detailedInstruction ?? advisory.beforeStartInstruction;
     final checks = operation.checks.isNotEmpty
         ? operation.checks
         : advisory.fieldChecks;
-    final vigilance = operation.warning ?? advisory.vigilanceNote;
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: AppColors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+    final note = (operation.userNote ?? '').trim();
+    final window = _operationExecutionWindow(operation);
+    final suggested = operation.suggestedDate;
+    final recommendedStart = operation.recommendedStartDate;
+    final recommendedEnd = operation.recommendedEndDate;
+    final doneOn = operation.executionDate;
+    final delay = operation.executionDelayDays;
+
+    showAgriSheet<void>(
+      context,
       builder: (sheetContext) {
-        return SafeArea(
-          child: SingleChildScrollView(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(
-                          color: operation.color.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Icon(
-                          _iconForOperationAdvisory(advisory),
-                          color: operation.color,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          operation.title,
-                          style: const TextStyle(
-                            color: AppColors.text,
-                            fontSize: 20,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  _DetailLine(
-                    icon: Icons.today_outlined,
-                    label: 'Date exacte',
-                    value: operation.dateLabel,
-                  ),
-                  if (operation.intervalLabel.trim().isNotEmpty)
-                    _DetailLine(
-                      icon: Icons.date_range_outlined,
-                      label: 'Intervalle optimal',
-                      value: operation.intervalLabel,
-                    ),
-                  _DetailLine(
-                    icon: Icons.category_outlined,
-                    label: 'Catégorie',
-                    value: operation.category,
-                  ),
-                  _DetailLine(
-                    icon: Icons.bookmark_border,
-                    label: 'Source',
-                    value: operation.sourceLabel,
-                  ),
-                  if (operation.suggestedDate != null)
-                    _DetailLine(
-                      icon: Icons.auto_awesome_outlined,
-                      label: 'Date suggérée AgriPilot',
-                      value: _formatDate(operation.suggestedDate!),
-                    ),
-                  if (operation.recommendedStartDate != null &&
-                      operation.recommendedEndDate != null)
-                    _DetailLine(
-                      icon: Icons.date_range_outlined,
-                      label: 'Fenêtre recommandée',
-                      value:
-                          '${_formatDate(operation.recommendedStartDate!)} - ${_formatDate(operation.recommendedEndDate!)}',
-                    ),
-                  if (operation.isModifiedByUser)
-                    const _DetailLine(
-                      icon: Icons.edit_calendar_outlined,
-                      label: 'Personnalisation',
-                      value: 'Date ajustée par l’utilisateur.',
-                    ),
-                  if (operation.isOutsideRecommendedWindow)
-                    const _DetailLine(
-                      icon: Icons.warning_amber_rounded,
-                      label: 'Avertissement',
-                      value:
-                          'La date planifiée est en dehors de la fenêtre recommandée pour cette opération, calculée par rapport à votre date de mise en place de la culture.',
-                    ),
-                  if (operation.isExecuted) ...[
-                    _DetailLine(
-                      icon: Icons.verified_outlined,
-                      label: 'Exécution',
-                      value: operation.executionDate == null
-                          ? 'Réalisée'
-                          : 'Réalisée le ${_formatDate(operation.executionDate!)}',
-                    ),
-                    if (operation.executionDelayDays != null)
-                      _DetailLine(
-                        icon: Icons.compare_arrows_outlined,
-                        label: 'Écart',
-                        value: _executionDelayLabel(
-                          operation.executionDelayDays!,
-                        ),
-                      ),
-                  ],
-                  if ((operation.userNote ?? '').trim().isNotEmpty)
-                    _DetailLine(
-                      icon: Icons.sticky_note_2_outlined,
-                      label: 'Note personnelle',
-                      value: operation.userNote!,
-                    ),
-                  _DetailLine(
-                    icon: Icons.notes_outlined,
-                    label: 'Description',
-                    value: operation.description.isEmpty
-                        ? 'Description non renseignee'
-                        : operation.description,
-                  ),
-                  _DetailLine(
-                    icon: Icons.info_outline,
-                    label: 'Il s’agit de quoi ?',
-                    value: explanation,
-                  ),
-                  _DetailLine(
-                    icon: Icons.playlist_add_check_outlined,
-                    label: 'Avant de commencer',
-                    value: beforeStart,
-                  ),
-                  _DetailLine(
-                    icon: Icons.visibility_outlined,
-                    label: 'Signes à vérifier',
-                    value: checks.map((item) => '• $item').join('\n'),
-                  ),
-                  _DetailLine(
-                    icon: Icons.warning_amber_rounded,
-                    label: 'Point de vigilance',
-                    value: vigilance,
-                  ),
-                  if (advisory.doNotStartIf.isNotEmpty)
-                    _DetailLine(
-                      icon: Icons.block_outlined,
-                      label: 'Ne pas lancer si',
-                      value: advisory.doNotStartIf
-                          .map((item) => '• $item')
-                          .join('\n'),
-                    ),
-                  _DetailLine(
-                    icon: Icons.psychology_alt_outlined,
-                    label: 'Justification technique',
-                    value: operation.justification,
-                  ),
-                  _DetailLine(
-                    icon: Icons.verified_outlined,
-                    label: 'Niveau de certitude',
-                    value: operation.certainty,
-                  ),
-                  if (!_isPreviewUnsaved) ...[
-                    const SizedBox(height: 18),
-                    if (operation.isExecuted) ...[
-                      const _ExecutedPlanningBadge(),
-                      if (operation.realOperationId != null) ...[
-                        const SizedBox(height: 10),
-                        OutlinedButton.icon(
-                          onPressed: () {
-                            Navigator.of(sheetContext).pop();
-                            _openRealOperationEditor(operation);
-                          },
-                          icon: const Icon(Icons.edit_note_outlined),
-                          label: const Text('Modifier la réalisation'),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.primaryDark,
-                            side: const BorderSide(
-                              color: AppColors.fieldBorder,
-                            ),
-                            minimumSize: const Size.fromHeight(46),
-                          ),
-                        ),
-                      ],
-                    ] else ...[
-                      FilledButton.icon(
-                        onPressed: () {
-                          Navigator.of(sheetContext).pop();
-                          _registerOperationAsRealized(operation);
-                        },
-                        icon: const Icon(Icons.task_alt_outlined),
-                        label: const Text('Réaliser'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          foregroundColor: AppColors.white,
-                          minimumSize: const Size.fromHeight(46),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () {
-                                Navigator.of(sheetContext).pop();
-                                WidgetsBinding.instance.addPostFrameCallback((
-                                  _,
-                                ) {
-                                  if (mounted) {
-                                    _openOperationEditor(existing: operation);
-                                  }
-                                });
-                              },
-                              icon: const Icon(Icons.edit_outlined),
-                              label: const Text('Modifier'),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: AppColors.primaryDark,
-                                side: const BorderSide(
-                                  color: AppColors.fieldBorder,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: TextButton.icon(
-                              onPressed: () {
-                                Navigator.of(sheetContext).pop();
-                                _deleteOperation(operation);
-                              },
-                              icon: const Icon(Icons.delete_outline),
-                              label: Text(
-                                operation.backendPlannedOperationId == null
-                                    ? 'Supprimer'
-                                    : 'Retirer',
-                              ),
-                              style: TextButton.styleFrom(
-                                foregroundColor: AppColors.error,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ],
-                ],
+        void leaveFor(VoidCallback action) {
+          Navigator.of(sheetContext).pop();
+          action();
+        }
+
+        final realId = operation.realOperationId;
+        return AgriSheet(
+          leading: _CategoryIcon(operation.category),
+          title: operation.title,
+          subtitle: _categoryLabel(operation.category),
+          trailing: operation.isExecuted
+              ? const AgriStatusBadge(
+                  label: 'Réalisée',
+                  tone: AgriBadgeTone.success,
+                )
+              : _isPlannedOperationLate(operation)
+              ? const AgriStatusBadge(
+                  label: 'En retard',
+                  tone: AgriBadgeTone.warning,
+                )
+              : null,
+          action: _isPreviewUnsaved
+              ? null
+              : !operation.isExecuted
+              ? FilledButton(
+                  onPressed: () =>
+                      leaveFor(() => _registerOperationAsRealized(operation)),
+                  child: const Text('Réaliser'),
+                )
+              : realId == null
+              ? null
+              : OutlinedButton(
+                  onPressed: () =>
+                      leaveFor(() => _openRealOperationEditor(operation)),
+                  child: const Text('Modifier la réalisation'),
+                ),
+          others: [
+            if (!_isPreviewUnsaved && !operation.isExecuted) ...[
+              OutlinedButton(
+                onPressed: () => leaveFor(
+                  () => unawaited(_openOperationEditor(existing: operation)),
+                ),
+                child: const Text('Modifier'),
               ),
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: AppColors.error),
+                onPressed: () => leaveFor(() => _deleteOperation(operation)),
+                child: const Text('Retirer'),
+              ),
+            ],
+          ],
+          children: [
+            AgriPanel(
+              children: [
+                AgriValueRow(
+                  'Date prévue',
+                  longDate(operation.startDate),
+                  strong: true,
+                ),
+                if (window != null && !window.isSingleDay)
+                  AgriValueRow(
+                    'Possible',
+                    periodLabel(window.startDate, window.endDate),
+                  ),
+                if (recommendedStart != null && recommendedEnd != null)
+                  AgriValueRow(
+                    'Période conseillée',
+                    periodLabel(recommendedStart, recommendedEnd),
+                  ),
+                if (suggested != null &&
+                    !DateUtils.isSameDay(suggested, operation.startDate))
+                  AgriValueRow('Date conseillée', longDate(suggested)),
+                if (operation.isExecuted && doneOn != null)
+                  AgriValueRow('Réalisée le', longDate(doneOn)),
+                if (operation.isExecuted && delay != null)
+                  AgriValueRow('Écart', _executionDelayLabel(delay)),
+                if (operation.laborUsedHoursPerHa ??
+                        operation.laborUserHoursPerHa
+                    case final hours?)
+                  AgriValueRow(
+                    'Travail prévu',
+                    '${_formatCompactNumber(hours)} h par hectare',
+                  ),
+                AgriValueRow('Origine', operation.sourceLabel),
+              ],
             ),
-          ),
+            if (operation.isOutsideRecommendedWindow)
+              const AgriNotice(
+                'Cette date est hors de la période conseillée pour cette opération.',
+                tone: AgriNoticeTone.warning,
+              ),
+            if (note.isNotEmpty) _Advice('Votre note', text: note),
+            _Advice('En bref', text: explanation),
+            if (operation.description.trim().isNotEmpty &&
+                operation.description.trim() != note &&
+                operation.description != explanation)
+              _Advice('À faire', text: operation.description),
+            _Advice(
+              'Avant de commencer',
+              text:
+                  operation.detailedInstruction ??
+                  advisory.beforeStartInstruction,
+            ),
+            _Advice('À vérifier sur place', points: checks),
+            if (advisory.doNotStartIf.isNotEmpty)
+              _Advice(
+                'Reportez si',
+                points: advisory.doNotStartIf,
+                isWarning: true,
+              ),
+            _Advice(
+              'Point de vigilance',
+              text: operation.warning ?? advisory.vigilanceNote,
+            ),
+          ],
         );
       },
     );
   }
 
   void _showStageDetails(_CropStage stage) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: AppColors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+    showAgriSheet<void>(
+      context,
+      builder: (_) => AgriSheet(
+        title: stage.name,
+        subtitle: 'Stade de la culture',
+        children: [
+          AgriPanel(
             children: [
-              Row(
-                children: [
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Icon(
-                      Icons.timeline_outlined,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      stage.name,
-                      style: const TextStyle(
-                        color: AppColors.text,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              _DetailLine(
-                icon: Icons.date_range_outlined,
-                label: 'Période estimée',
-                value:
-                    '${_formatDate(stage.startDate)} - ${_formatDate(stage.endDate)}',
-              ),
-              _DetailLine(
-                icon: Icons.notes_outlined,
-                label: 'Description',
-                value: stage.description,
-              ),
-              _DetailLine(
-                icon: Icons.speed_outlined,
-                label: 'Précision',
-                value: stage.precision,
+              AgriValueRow(
+                'Période estimée',
+                periodLabel(stage.startDate, stage.endDate),
               ),
             ],
           ),
-        );
-      },
+          _Advice('En bref', text: stage.description),
+          _Advice('Fiabilité de cette estimation', text: stage.precision),
+        ],
+      ),
     );
   }
 
@@ -3042,247 +2091,220 @@ class _PlanningCalendarEditorScreenState
     final title = _isPreviewUnsaved
         ? 'Aperçu du calendrier'
         : widget.customMode
-        ? 'Créer itinéraire'
+        ? 'Mon itinéraire'
         : 'Calendrier prévisionnel';
     final nextOperation = _nextOperation;
     final activeOptimalOperations = _activeOptimalOperations;
     final nextAfterActive = activeOptimalOperations.isEmpty
         ? nextOperation
         : _nextOperationAfterActiveWindow;
-    final preStartSummary = widget.loadSavedOperations
+    final preStartSummary = widget.loadSavedOperations || _savedOnce
         ? const _PreStartOperationSummary(
             operations: <_PlanningOperation>[],
             pastCount: 0,
           )
-        : _preStartOperationSummaryFromOperations(
-            _operations,
-            widget.startDate,
-          );
+        : _preStartOperationSummaryFromOperations(_operations, _cropStart);
     final overdueOperations =
         _operations.where(_isPlannedOperationLate).toList()
           ..sort(_sortOperation);
 
     return Scaffold(
-      backgroundColor: AppColors.white,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 430),
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 8, 14, 4),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        tooltip: 'Retour',
-                        onPressed: () => Navigator.of(context).pop(_savedOnce),
-                        icon: const Icon(
-                          Icons.arrow_back,
-                          color: AppColors.primaryDark,
-                        ),
-                      ),
-                      Expanded(
-                        child: Column(
-                          children: [
-                            Text(
-                              title,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: AppColors.text,
-                                fontSize: 22,
-                                fontWeight: FontWeight.w900,
-                              ),
+      backgroundColor: AppColors.scaffoldBackground,
+      body: AgriPageBody(
+        child: Column(
+          children: [
+            AgriAppBar(
+              title: title,
+              subtitle: widget.parcel.name,
+              onBack: () => Navigator.of(context).pop(_savedOnce),
+              primaryAction: _isPreviewUnsaved
+                  ? null
+                  : AgriPageAction(
+                      label: 'Ajouter une opération',
+                      onPressed: _openOperationEditor,
+                    ),
+            ),
+            Expanded(
+              child: AgriFade(
+                step: _isLoading,
+                child: _isLoading
+                    ? const SingleChildScrollView(
+                        padding: AppSpacing.page,
+                        child: AgriListSkeleton(),
+                      )
+                    : ListView(
+                        padding: AppSpacing.page,
+                        children: [
+                          if (_showJ0OutsideOptimalNotice) ...[
+                            AgriNotice(
+                              [
+                                'La date de mise en place est hors de la période conseillée. Le calendrier part quand même de votre date.',
+                                if (_j0SuggestedDateLabel case final date?)
+                                  'Date plus favorable : $date.',
+                              ].join(' '),
+                              tone: AgriNoticeTone.warning,
                             ),
-                            Text(
-                              widget.parcel.name,
-                              textAlign: TextAlign.center,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: AppColors.primary,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
+                            const SizedBox(height: 12),
                           ],
-                        ),
-                      ),
-                      ProfileIconButton(user: widget.user),
-                      IconButton.filled(
-                        tooltip: 'Ajouter une opération',
-                        onPressed: _isPreviewUnsaved
-                            ? null
-                            : () => _openOperationEditor(
-                                initialDate: DateTime(
-                                  _calendarMonth.year,
-                                  _calendarMonth.month,
-                                  1,
+                          if (preStartSummary.hasOperations) ...[
+                            _PreStartNotice(
+                              summary: preStartSummary,
+                              startLabel: widget.startLabel,
+                            ),
+                            const SizedBox(height: 12),
+                          ],
+                          if (_isPreviewUnsaved) ...[
+                            _PreviewCalendarSaveCard(
+                              operationCount: _operations.length,
+                              saving: _isSavingCalendar,
+                              onSave: _savePreviewCalendar,
+                              onCancel: () => Navigator.of(context).pop(false),
+                            ),
+                            const SizedBox(height: 12),
+                          ],
+                          if (_remindHours && _isMissingHours) ...[
+                            AgriNotice(
+                              'Ajoutez les heures de travail par hectare aux tâches prévues : le coût de la main-d’œuvre sera plus juste.',
+                              action: TextButton(
+                                style: TextButton.styleFrom(
+                                  padding: EdgeInsets.zero,
                                 ),
+                                onPressed: _focusOperationsForEditing,
+                                child: const Text('Choisir une tâche'),
                               ),
-                        style: IconButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                        ),
-                        icon: const Icon(Icons.add, color: AppColors.white),
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: _isLoading
-                      ? const Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
+                            ),
+                            const SizedBox(height: 12),
+                          ],
+                          if (_view != _CalendarView.operations &&
+                              overdueOperations.isNotEmpty) ...[
+                            AgriNotice(
+                              overdueOperations
+                                  .map((operation) => operation.title)
+                                  .join('\n'),
+                              title: overdueOperations.length == 1
+                                  ? 'Une tâche a dépassé sa date prévue'
+                                  : '${overdueOperations.length} tâches ont dépassé leur date prévue',
+                              tone: AgriNoticeTone.warning,
+                            ),
+                            const SizedBox(height: 12),
+                          ],
+                          if (_operations.isNotEmpty || _stages.isNotEmpty) ...[
+                            _CalendarModeSwitch(
+                              value: _view,
+                              showStages: _stages.isNotEmpty,
+                              onChanged: (value) {
+                                setState(() {
+                                  _view = value;
+                                  if (value == _CalendarView.calendar &&
+                                      _operations.isNotEmpty) {
+                                    final focus =
+                                        (nextOperation ?? _operations.last)
+                                            .startDate;
+                                    _calendarMonth = DateTime(
+                                      focus.year,
+                                      focus.month,
+                                    );
+                                  } else if (value == _CalendarView.stages &&
+                                      _stages.isNotEmpty) {
+                                    _calendarMonth = DateTime(
+                                      _stages.first.startDate.year,
+                                      _stages.first.startDate.month,
+                                    );
+                                  }
+                                });
+                              },
+                            ),
+                            const SizedBox(height: 12),
+                          ],
+                          AgriFade.list(
+                            step: _view.index,
+                            slides: true,
                             children: [
-                              CircularProgressIndicator(
-                                color: AppColors.primary,
-                              ),
-                              SizedBox(height: 14),
-                              Text(
-                                'Chargement...',
-                                style: TextStyle(
-                                  color: AppColors.muted,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
+                              if (_view == _CalendarView.operations &&
+                                  (widget.loadSavedOperations || _savedOnce) &&
+                                  (activeOptimalOperations.isNotEmpty ||
+                                      nextOperation != null)) ...[
+                                _PriorityOperationsPanel(
+                                  activeOperations: activeOptimalOperations,
+                                  nextOperation: nextAfterActive,
                                 ),
-                              ),
+                                const SizedBox(height: 12),
+                              ],
+                              if (_view == _CalendarView.stages)
+                                CropStageList(
+                                  stages: [
+                                    for (final stage in _stages)
+                                      CropStageItem(
+                                        name: stage.name,
+                                        start: stage.startDate,
+                                        end: stage.endDate,
+                                      ),
+                                  ],
+                                  onOpen: (index) =>
+                                      _showStageDetails(_stages[index]),
+                                )
+                              else if (_operations.isEmpty)
+                                EmptyState(
+                                  icon: Icons.event_note_outlined,
+                                  title: 'Aucune opération prévue',
+                                  subtitle:
+                                      'Ajoutez la première pour construire votre calendrier.',
+                                  actionLabel: 'Ajouter une opération',
+                                  onAction: _openOperationEditor,
+                                )
+                              else if (_view == _CalendarView.calendar)
+                                PlannedTaskCalendar(
+                                  month: _calendarMonth,
+                                  tasks: _operations.map(_plannedTask).toList(),
+                                  onMonthChanged: (month) =>
+                                      setState(() => _calendarMonth = month),
+                                  onOpen: (task) =>
+                                      _showOperationDetails(_operationOf(task)),
+                                  onAdd: _isPreviewUnsaved
+                                      ? null
+                                      : (day) => _openOperationEditor(
+                                          initialDate: day,
+                                        ),
+                                )
+                              else
+                                PlannedTaskList(
+                                  tasks: _operations.map(_plannedTask).toList(),
+                                  onOpen: (task) =>
+                                      _showOperationDetails(_operationOf(task)),
+                                  onRealize: _isPreviewUnsaved
+                                      ? null
+                                      : (task) => _registerOperationAsRealized(
+                                          _operationOf(task),
+                                        ),
+                                  onModify: _isPreviewUnsaved
+                                      ? null
+                                      : (task) => _openOperationEditor(
+                                          existing: _operationOf(task),
+                                        ),
+                                  onCancel: _isPreviewUnsaved
+                                      ? null
+                                      : (task) => _deleteOperation(
+                                          _operationOf(task),
+                                        ),
+                                ),
                             ],
                           ),
-                        )
-                      : ListView(
-                          padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
-                          children: [
-                            if (_showJ0OutsideOptimalNotice) ...[
-                              _J0OutsideOptimalNoticeCard(
-                                suggestedDateLabel: _j0SuggestedDateLabel,
-                              ),
-                              const SizedBox(height: 12),
-                            ],
-                            if (preStartSummary.hasOperations) ...[
-                              _PreStartOperationNoticeCard(
-                                summary: preStartSummary,
-                                startLabel: widget.startLabel,
-                              ),
-                              const SizedBox(height: 12),
-                            ],
-                            if (_isPreviewUnsaved) ...[
-                              _PreviewCalendarSaveCard(
-                                operationCount: _operations.length,
-                                saving: _isSavingCalendar,
-                                onSave: _savePreviewCalendar,
-                                onCancel: () =>
-                                    Navigator.of(context).pop(false),
-                              ),
-                              const SizedBox(height: 12),
-                            ],
-                            if ((widget.loadSavedOperations || _savedOnce) &&
-                                (activeOptimalOperations.isNotEmpty ||
-                                    nextOperation != null)) ...[
-                              _PriorityOperationsPanel(
-                                activeOperations: activeOptimalOperations,
-                                nextOperation: nextAfterActive,
-                              ),
-                              const SizedBox(height: 12),
-                            ],
-                            if (_generatedPlanId != null ||
-                                widget.loadSavedOperations ||
-                                _savedOnce) ...[
-                              _CalendarEditorActionBar(
-                                hasOperations: _operations.isNotEmpty,
-                                deleting: _isDeletingCalendar,
-                                onModify: _focusOperationsForEditing,
-                                onDelete: _deleteCurrentCalendar,
-                              ),
-                              const SizedBox(height: 12),
-                            ],
-                            if (_view != _CalendarView.operations &&
-                                overdueOperations.isNotEmpty) ...[
-                              _OverduePlannedOperationsNotice(
-                                operations: overdueOperations,
-                              ),
-                              const SizedBox(height: 12),
-                            ],
-                            if (_operations.isNotEmpty ||
-                                _stages.isNotEmpty) ...[
-                              _CalendarModeSwitch(
-                                value: _view,
-                                showStages: _stages.isNotEmpty,
-                                onChanged: (value) {
-                                  setState(() {
-                                    _view = value;
-                                    if (value == _CalendarView.calendar &&
-                                        _operations.isNotEmpty) {
-                                      _calendarMonth = DateTime(
-                                        _operations.first.startDate.year,
-                                        _operations.first.startDate.month,
-                                      );
-                                    } else if (value == _CalendarView.stages &&
-                                        _stages.isNotEmpty) {
-                                      _calendarMonth = DateTime(
-                                        _stages.first.startDate.year,
-                                        _stages.first.startDate.month,
-                                      );
-                                    }
-                                  });
-                                },
-                              ),
-                              const SizedBox(height: 12),
-                            ],
-                            if (_view == _CalendarView.operations) ...[
-                              _PlannedOperationsListPanel(
-                                operations: _operations,
-                                onOpenCalendar: () {
-                                  setState(() {
-                                    _view = _CalendarView.calendar;
-                                    if (_operations.isNotEmpty) {
-                                      final first = _operations.first.startDate;
-                                      _calendarMonth = DateTime(
-                                        first.year,
-                                        first.month,
-                                      );
-                                    }
-                                  });
-                                },
-                                onDetails: _showOperationDetails,
-                                onModify: (operation) =>
-                                    _openOperationEditor(existing: operation),
-                                onRealize: _registerOperationAsRealized,
-                                onCancel: _deleteOperation,
-                              ),
-                            ] else if (_view == _CalendarView.calendar) ...[
-                              _PlanningCalendar(
-                                month: _calendarMonth,
-                                operations: _operations,
-                                stages: const <_CropStage>[],
-                                onMonthChanged: (month) {
-                                  setState(() => _calendarMonth = month);
-                                },
-                                onOperationTap: _showOperationDetails,
-                                onStageTap: _showStageDetails,
-                                onDayTap: (day) {
-                                  if (!_isPreviewUnsaved) {
-                                    _openOperationEditor(initialDate: day);
-                                  }
-                                },
-                              ),
-                            ] else if (_view == _CalendarView.stages) ...[
-                              _CropStageTimeline(
-                                stages: _stages,
-                                onStageTap: _showStageDetails,
-                              ),
-                            ],
-                            if (_view == _CalendarView.stages) ...[
-                              const SizedBox(height: 14),
-                            ] else if (_operations.isEmpty) ...[
-                              const SizedBox(height: 14),
-                              const _EmptyOperationsHint(),
-                            ],
+                          if (_generatedPlanId != null ||
+                              widget.loadSavedOperations ||
+                              _savedOnce) ...[
+                            const SizedBox(height: 20),
+                            _CalendarEditorActionBar(
+                              canModify: nextOperation != null,
+                              deleting: _isDeletingCalendar,
+                              onModify: _focusOperationsForEditing,
+                              onDelete: _deleteCurrentCalendar,
+                            ),
                           ],
-                        ),
-                ),
-              ],
+                        ],
+                      ),
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -3305,8 +2327,8 @@ class _ParcelDropdown extends StatelessWidget {
       context,
       title: 'Choisir une parcelle',
       selectedValue: selectedIndex,
-      searchHint: 'Rechercher par parcelle, culture ou variete',
-      emptyMessage: 'Aucune parcelle ne correspond a cette recherche.',
+      searchHint: 'Rechercher par parcelle, culture ou variété',
+      emptyMessage: 'Aucune parcelle ne correspond à cette recherche.',
       options: parcels.asMap().entries.map((entry) {
         final parcel = entry.value;
         final hasCrop = (parcel.culture ?? '').trim().isNotEmpty;
@@ -3316,14 +2338,13 @@ class _ParcelDropdown extends StatelessWidget {
           subtitle: [parcel.culture, parcel.variety]
               .whereType<String>()
               .where((item) => item.trim().isNotEmpty)
-              .join(' - '),
-          meta: hasCrop ? null : 'Culture non renseignee',
-          icon: Icons.landscape_outlined,
-          recommended: hasCrop,
-          warning: hasCrop
-              ? null
-              : 'Culture non renseignee sur cette parcelle.',
-          searchText: parcel.name,
+              .map(CropCatalog.labelOf)
+              .join(', '),
+          warning: hasCrop ? null : 'Culture non renseignée',
+          leading: ParcelThumbnail(
+            parcelId: parcel.id,
+            parcelName: parcel.name,
+          ),
         );
       }).toList(),
     );
@@ -3333,15 +2354,17 @@ class _ParcelDropdown extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final selectedParcel = parcels.elementAtOrNull(selectedIndex);
-    return SmartSelectionField(
+    return AgriPickField(
       label: 'Parcelle',
-      value: selectedParcel?.name ?? 'Choisir une parcelle',
-      subtitle: selectedParcel == null
-          ? 'Recommandees en haut, toutes les parcelles restent disponibles'
-          : [selectedParcel.culture, selectedParcel.variety]
-                .whereType<String>()
-                .where((item) => item.trim().isNotEmpty)
-                .join(' - '),
+      value: selectedParcel?.name,
+      hint: 'Choisir une parcelle',
+      leading: selectedParcel == null
+          ? null
+          : ParcelThumbnail(
+              parcelId: selectedParcel.id,
+              parcelName: selectedParcel.name,
+              size: 32,
+            ),
       onTap: () => _openSelector(context),
     );
   }
@@ -3354,115 +2377,22 @@ class _ParcelCultureSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final alerts = _rotationAlerts(parcel);
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.border),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.overlayDark,
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.spa_outlined, color: AppColors.primaryDark),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      parcel.cultureLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.text,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '${parcel.varietyLabel} • ${parcel.irrigationLabel}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      'Précédent : ${parcel.previousCropLabel}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.primaryDark,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          for (final alert in alerts) ...[
-            const SizedBox(height: 10),
-            _RotationAlertCard(alert: alert),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AgriPanel(
+          children: [
+            AgriValueRow('Culture', parcel.cultureLabel),
+            AgriValueRow('Variété', parcel.varietyLabel),
+            AgriValueRow('Irrigation', parcel.irrigationLabel),
+            AgriValueRow('Culture précédente', parcel.previousCropLabel),
           ],
+        ),
+        for (final alert in _rotationAlerts(parcel)) ...[
+          const SizedBox(height: 10),
+          AgriNotice(alert, tone: AgriNoticeTone.warning),
         ],
-      ),
-    );
-  }
-}
-
-class _RotationAlertCard extends StatelessWidget {
-  const _RotationAlertCard({required this.alert});
-
-  final String alert;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-      decoration: BoxDecoration(
-        color: AppColors.warningLight,
-        borderRadius: BorderRadius.circular(9),
-        border: Border.all(color: AppColors.warning),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Icon(
-            Icons.warning_amber_outlined,
-            color: AppColors.earth,
-            size: 18,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              alert,
-              style: const TextStyle(
-                color: AppColors.soil,
-                fontSize: 11.5,
-                height: 1.25,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-        ],
-      ),
+      ],
     );
   }
 }
@@ -3473,394 +2403,74 @@ class _StartDateCard extends StatelessWidget {
     required this.startDate,
     required this.assessment,
     required this.preStartSummary,
-    required this.onPick,
+    required this.onChanged,
     required this.onShowSuggestion,
   });
 
   final String startLabel;
   final DateTime startDate;
-  final _DateSuitability? assessment;
+  final AgriNotice? assessment;
   final _PreStartOperationSummary? preStartSummary;
-  final VoidCallback onPick;
+  final ValueChanged<DateTime> onChanged;
   final VoidCallback? onShowSuggestion;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.fieldBorder),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.overlayDark,
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(startLabel, style: _labelStyle),
-                    const SizedBox(height: 5),
-                    Text(
-                      _formatDate(startDate),
-                      style: const TextStyle(
-                        color: AppColors.text,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton.filled(
-                tooltip: 'Modifier la date',
-                onPressed: onPick,
-                style: IconButton.styleFrom(backgroundColor: AppColors.primary),
-                icon: const Icon(Icons.event_outlined, color: AppColors.white),
-              ),
-            ],
-          ),
-          if (assessment != null) ...[
-            const SizedBox(height: 10),
-            _DateSuitabilityMessage(assessment: assessment!),
-          ],
-          if (preStartSummary?.hasOperations ?? false) ...[
-            const SizedBox(height: 10),
-            _PreStartOperationNoticeCard(
-              summary: preStartSummary!,
-              startLabel: startLabel,
-            ),
-          ],
-          if (onShowSuggestion != null) ...[
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
+    final summary = preStartSummary;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        AgriDateField(
+          label: startLabel,
+          value: startDate,
+          firstDate: DateTime(DateTime.now().year - 2),
+          onChanged: (date) => onChanged(date!),
+        ),
+        ?assessment,
+        if (summary != null && summary.hasOperations)
+          _PreStartNotice(summary: summary, startLabel: startLabel),
+        if (onShowSuggestion != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
               onPressed: onShowSuggestion,
-              icon: const Icon(Icons.lightbulb_outline, size: 18),
-              label: const Text('Proposer une date optimale'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.primaryDark,
-                minimumSize: const Size.fromHeight(40),
-                side: const BorderSide(color: AppColors.fieldBorder),
-                textStyle: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _SuggestionLine extends StatelessWidget {
-  const _SuggestionLine({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, color: AppColors.primary, size: 20),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: const TextStyle(
-                    color: AppColors.muted,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  value,
-                  style: const TextStyle(
-                    color: AppColors.primaryDark,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ],
+              icon: const Icon(Icons.event_available_outlined, size: 20),
+              label: const Text('Voir la date conseillée'),
             ),
           ),
-        ],
-      ),
+      ],
     );
   }
 }
 
-class _ProposalActionTile extends StatelessWidget {
-  const _ProposalActionTile({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.all(13),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Row(
-          children: [
-            Icon(icon, color: AppColors.primary, size: 24),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      color: AppColors.text,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(
-                      color: AppColors.muted,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      height: 1.25,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const Icon(Icons.chevron_right, color: AppColors.primaryDark),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _DateSuitabilityMessage extends StatelessWidget {
-  const _DateSuitabilityMessage({required this.assessment});
-
-  final _DateSuitability assessment;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: assessment.color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: assessment.color.withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(assessment.icon, color: assessment.color, size: 18),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              assessment.message,
-              style: TextStyle(
-                color: assessment.color,
-                fontSize: 12,
-                height: 1.25,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _StartDateValidationNoticeCard extends StatelessWidget {
-  const _StartDateValidationNoticeCard({required this.validation});
-
-  final _StartDateValidationResult validation;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = validation.isValid ? AppColors.primary : AppColors.error;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            validation.isValid
-                ? Icons.check_circle_outline
-                : Icons.warning_amber_outlined,
-            color: color,
-            size: 18,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              validation.suggestedDate == null || validation.isValid
-                  ? validation.message
-                  : '${validation.message}\nDate conseillée : ${_formatDate(validation.suggestedDate!)}.',
-              style: TextStyle(
-                color: color,
-                fontSize: 12,
-                height: 1.25,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PreStartOperationNoticeCard extends StatelessWidget {
-  const _PreStartOperationNoticeCard({
-    required this.summary,
-    required this.startLabel,
-    this.compact = false,
-  });
+/// Tâches de préparation prévues avant la mise en place.
+class _PreStartNotice extends StatelessWidget {
+  const _PreStartNotice({required this.summary, required this.startLabel});
 
   final _PreStartOperationSummary summary;
   final String startLabel;
-  final bool compact;
 
   @override
   Widget build(BuildContext context) {
-    final color = summary.hasPastOperations
-        ? AppColors.warning
-        : AppColors.primaryDark;
-    final examples = summary.operations
-        .take(compact ? 2 : 3)
-        .map((operation) => '${operation.title} (${operation.dateLabel})')
-        .join(', ');
-    final remaining = summary.operations.length - (compact ? 2 : 3);
-    final suffix = remaining > 0 ? ' +$remaining autre(s)' : '';
-
-    return Container(
-      width: double.infinity,
-      padding: EdgeInsets.symmetric(
-        horizontal: compact ? 9 : 10,
-        vertical: compact ? 8 : 9,
-      ),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.schedule_outlined, color: color, size: compact ? 17 : 18),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              summary.hasPastOperations
-                  ? 'À vérifier : ${summary.pastCount} tâche(s) avant aujourd’hui. Exemple : $examples$suffix. Décalez la date si ces tâches ne sont pas encore faites.'
-                  : 'Avant la ${startLabel.toLowerCase()}, AgriPilot garde aussi les tâches de préparation : $examples$suffix.',
-              style: TextStyle(
-                color: color,
-                fontSize: compact ? 11 : 12,
-                height: 1.25,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _J0OutsideOptimalNoticeCard extends StatelessWidget {
-  const _J0OutsideOptimalNoticeCard({required this.suggestedDateLabel});
-
-  final String? suggestedDateLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    final suggestion = suggestedDateLabel == null
-        ? ''
-        : '\nSuggestion de mise en place plus favorable : $suggestedDateLabel.';
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-      decoration: BoxDecoration(
-        color: AppColors.warning.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.warning.withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Icon(
-            Icons.warning_amber_outlined,
-            color: AppColors.earth,
-            size: 18,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              'Attention : la date de mise en place choisie pour cette culture est en dehors de la période généralement recommandée. Le calendrier ci-dessous a tout de même été généré à partir de votre date choisie.$suggestion',
-              style: const TextStyle(
-                color: AppColors.soil,
-                fontSize: 12,
-                height: 1.25,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-        ],
-      ),
+    const shown = 3;
+    final hidden = summary.operations.length - shown;
+    final tasks = [
+      for (final operation in summary.operations.take(shown))
+        '${operation.title}, le ${longDate(operation.startDate)}',
+      if (hidden > 0) 'et ${countLabel(hidden, 'autre')}',
+    ].join('\n');
+    if (summary.hasPastOperations) {
+      return AgriNotice(
+        '$tasks\nDécalez la date si elles ne sont pas encore faites.',
+        title:
+            '${countLabel(summary.pastCount, 'tâche')} à faire avant aujourd’hui',
+        tone: AgriNoticeTone.warning,
+      );
+    }
+    return AgriNotice(
+      tasks,
+      title: 'À préparer avant la ${startLabel.toLowerCase()}',
     );
   }
 }
@@ -3873,216 +2483,28 @@ class _TemplateSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final preStartSummary = _preStartOperationSummary(template, startDate);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.primaryDark, width: 1.1),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          PlanningSummaryLine(label: 'Culture', value: template.cultureName),
-          PlanningSummaryLine(
-            label: 'Période conseillée',
-            value: _optimalWindowForStart(template, startDate),
-          ),
-          PlanningSummaryLine(
-            label: 'Récolte indicative',
-            value: _shiftTemplateDateLabel(
-              template.harvestLabel,
-              template.modelStart,
-              startDate,
-            ),
-          ),
-          PlanningSummaryLine(
-            label: 'Opérations',
-            value: '${template.actionableOperationCount} opérations à réaliser',
-          ),
-          if (preStartSummary.hasOperations)
-            PlanningSummaryLine(
-              label: 'Avant ${template.startLabel.toLowerCase()}',
-              value: preStartSummary.countLabel,
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _GeneratedPlanningSummary extends StatelessWidget {
-  const _GeneratedPlanningSummary({
-    required this.parcel,
-    required this.startDate,
-  });
-
-  final _PlanningParcel parcel;
-  final DateTime startDate;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-      decoration: BoxDecoration(
-        color: AppColors.scaffoldBackground,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.primaryDark, width: 1.1),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.overlayDark,
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          PlanningSummaryLine(label: 'Culture', value: parcel.cultureLabel),
-          PlanningSummaryLine(label: 'Variété', value: parcel.varietyLabel),
-          PlanningSummaryLine(
-            label: 'Point de départ',
-            value:
-                '${_j0LabelForCulture(parcel.culture)} : ${_formatDate(startDate)}',
-          ),
-          const PlanningSummaryLine(
-            label: 'Calendrier',
-            value: 'Opérations au champ et stades séparés',
-          ),
-          const PlanningSummaryLine(
-            label: 'Règle',
-            value: 'Une date hors période recommandée n’est pas bloquante.',
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ProposalParcelSummary extends StatelessWidget {
-  const _ProposalParcelSummary({required this.parcel});
-
-  final _PlanningParcel parcel;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.scaffoldBackground,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          PlanningCompactSummaryLine(label: 'Parcelle', value: parcel.name),
-          PlanningCompactSummaryLine(
-            label: 'Culture',
-            value: parcel.cultureLabel,
-          ),
-          PlanningCompactSummaryLine(
-            label: 'Variété',
-            value: parcel.varietyLabel,
-          ),
-          PlanningCompactSummaryLine(
-            label: 'Irrigation',
-            value: parcel.irrigationLabel,
-          ),
-          PlanningCompactSummaryLine(
-            label: 'Précédent',
-            value: parcel.previousCropLabel,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ProposalChoiceCard extends StatelessWidget {
-  const _ProposalChoiceCard({required this.title, required this.children});
-
-  final String title;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.fieldBorder),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 11, 12, 2),
-            child: Text(
-              title,
-              style: const TextStyle(
-                color: AppColors.primaryDark,
-                fontSize: 13,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ),
-          ...children,
-        ],
-      ),
-    );
-  }
-}
-
-class _ProposalOptionTile<T> extends StatelessWidget {
-  const _ProposalOptionTile({
-    required this.value,
-    required this.selectedValue,
-    required this.label,
-    required this.onSelected,
-  });
-
-  final T value;
-  final T? selectedValue;
-  final String label;
-  final ValueChanged<T> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final selected = value == selectedValue;
-    return InkWell(
-      onTap: () => onSelected(value),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        child: Row(
-          children: [
-            Icon(
-              selected
-                  ? Icons.radio_button_checked
-                  : Icons.radio_button_unchecked,
-              color: selected ? AppColors.primary : AppColors.muted,
-              size: 20,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                label,
-                style: TextStyle(
-                  color: selected ? AppColors.primaryDark : AppColors.text,
-                  fontSize: 13,
-                  fontWeight: selected ? FontWeight.w900 : FontWeight.w700,
-                ),
-              ),
-            ),
-          ],
+    return AgriPanel(
+      children: [
+        AgriValueRow(
+          'Période conseillée',
+          _optimalWindowForStart(template, startDate),
         ),
-      ),
+        AgriValueRow(
+          'Récolte indicative',
+          _shiftTemplateDateLabel(
+            template.harvestLabel,
+            template.modelStart,
+            startDate,
+          ),
+        ),
+        AgriValueRow(
+          'Opérations prévues',
+          '${template.actionableOperationCount}',
+        ),
+      ],
     );
   }
 }
-
-// _CompactSummaryLine, _SummaryLine, _SavedCalendarLoadingCard extraits dans
-// lib/widgets/planning/ (Tier 2).
 
 class _SavedCalendarOverview extends StatelessWidget {
   const _SavedCalendarOverview({
@@ -4103,123 +2525,62 @@ class _SavedCalendarOverview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.24)),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.overlayDark,
-            blurRadius: 14,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    final next = nextOperation;
+    return AgriPanel(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          child: Row(
             children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(
-                  Icons.event_available_outlined,
-                  color: AppColors.primary,
+              const Expanded(
+                child: Text(
+                  'Calendrier en cours',
+                  style: AppTextStyles.headlineSmall,
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Calendrier actif',
-                      style: TextStyle(
-                        color: AppColors.text,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '${parcel.name} - $operationCount opération${operationCount > 1 ? 's' : ''}',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
+              Text(
+                countLabel(operationCount, 'opération'),
+                style: AppTextStyles.bodySmall,
+              ),
+            ],
+          ),
+        ),
+        if (next != null)
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _NextOperationInline(operation: next),
+                // Les conseils ne servent plus une fois l'opération faite.
+                if (!next.isExecuted) ...[
+                  const SizedBox(height: 12),
+                  _NextOperationGuidancePreview(operation: next),
+                ],
+              ],
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton(
+                onPressed: deleting ? null : onOpenCalendar,
+                child: const Text('Ouvrir le calendrier'),
+              ),
+              TextButton(
+                onPressed: deleting ? null : onDeleteCalendar,
+                style: TextButton.styleFrom(foregroundColor: AppColors.error),
+                child: Text(
+                  deleting ? 'Suppression…' : 'Supprimer le calendrier',
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          PlanningCompactSummaryLine(
-            label: 'Culture',
-            value: parcel.cultureLabel,
-          ),
-          PlanningCompactSummaryLine(
-            label: 'Variété',
-            value: parcel.varietyLabel,
-          ),
-          PlanningCompactSummaryLine(
-            label: 'Irrigation',
-            value: parcel.irrigationLabel,
-          ),
-          if (nextOperation != null) ...[
-            const SizedBox(height: 10),
-            const Divider(height: 18, color: Color(0xFFE5EEE9)),
-            _NextOperationInline(operation: nextOperation!),
-            const SizedBox(height: 10),
-            _NextOperationGuidancePreview(operation: nextOperation!),
-          ],
-          const SizedBox(height: 14),
-          AgriPillButton(
-            label: 'Consulter et modifier',
-            icon: Icons.edit_calendar_outlined,
-            onPressed: deleting ? null : onOpenCalendar,
-            height: 48,
-          ),
-          const SizedBox(height: 9),
-          OutlinedButton.icon(
-            onPressed: deleting ? null : onDeleteCalendar,
-            icon: deleting
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.delete_outline),
-            label: Text(
-              deleting ? 'Suppression...' : 'Supprimer le calendrier',
-            ),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.error,
-              disabledForegroundColor: AppColors.muted,
-              minimumSize: const Size.fromHeight(44),
-              side: const BorderSide(color: Color(0xFFE8C8C4)),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-              textStyle: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -4261,24 +2622,14 @@ class _NextOperationInline extends StatelessWidget {
                     : upcoming
                     ? 'Opération la plus proche'
                     : 'Dernière opération enregistrée',
-                style: TextStyle(
-                  color: badgeColor,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w900,
-                ),
+                style: AppTextStyles.bodySmall.copyWith(color: badgeColor),
               ),
               const SizedBox(height: 3),
               Text(
                 active
-                    ? '${operation.title} - ${_operationWindowStatusLabel(window)}'
-                    : '${operation.title} - ${operation.dateLabel}',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: AppColors.text,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w900,
-                ),
+                    ? '${operation.title}, ${_operationWindowStatusLabel(window)}'
+                    : '${operation.title}, le ${longDate(operation.startDate)}',
+                style: AppTextStyles.titleLarge,
               ),
             ],
           ),
@@ -4297,31 +2648,23 @@ class _NextOperationGuidancePreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final advisory = advisoryForOperationCode(operation.operationCode);
     final guidance = _compactGuidanceFor(advisory);
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.16)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _ReadinessInfoRow(
-            icon: guidance.instructionIcon,
-            title: guidance.instructionTitle,
-            text: guidance.instructionText,
-          ),
-          const SizedBox(height: 7),
-          _ReadinessSignsList(
-            icon: guidance.listIcon,
-            title: guidance.listTitle,
-            intro: guidance.listIntro,
-            signs: guidance.listItems,
-            maxItems: 2,
-          ),
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _ReadinessInfoRow(
+          icon: guidance.instructionIcon,
+          title: guidance.instructionTitle,
+          text: guidance.instructionText,
+        ),
+        const SizedBox(height: 8),
+        _ReadinessSignsList(
+          icon: guidance.listIcon,
+          title: guidance.listTitle,
+          intro: guidance.listIntro,
+          signs: guidance.listItems,
+          maxItems: 2,
+        ),
+      ],
     );
   }
 }
@@ -4337,84 +2680,38 @@ class _PriorityOperationsPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (activeOperations.isEmpty && nextOperation != null) {
-      return _NextOperationCard(operation: nextOperation!);
+    final next = nextOperation;
+    if (activeOperations.isEmpty) {
+      return next == null
+          ? const SizedBox.shrink()
+          : _NextOperationCard(operation: next);
     }
 
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.24)),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.overlayDark,
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(10),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AgriPanelTitle(
+          'C’est le bon moment',
+          detail: countLabel(activeOperations.length, 'tâche'),
+        ),
+        AgriPanel(
+          children: [
+            for (final operation in activeOperations)
+              _ActiveOperationWindowCard(operation: operation),
+            if (next != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 13,
                 ),
-                child: const Icon(
-                  Icons.task_alt_outlined,
-                  color: AppColors.primary,
+                child: Text(
+                  'Ensuite : ${next.title}, le ${longDate(next.startDate)}',
+                  style: AppTextStyles.bodyMedium,
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Prochaine tâche',
-                      style: TextStyle(
-                        color: AppColors.text,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      activeOperations.length == 1
-                          ? '1 opération est entrée dans sa fenêtre optimale.'
-                          : '${activeOperations.length} opérations sont entrées dans leur fenêtre optimale.',
-                      style: const TextStyle(
-                        color: AppColors.primaryDark,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        height: 1.25,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          for (var index = 0; index < activeOperations.length; index += 1) ...[
-            _ActiveOperationWindowCard(operation: activeOperations[index]),
-            if (index != activeOperations.length - 1)
-              const SizedBox(height: 10),
           ],
-          if (nextOperation != null) ...[
-            const SizedBox(height: 12),
-            _UpcomingAfterActiveNotice(operation: nextOperation!),
-          ],
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -4427,76 +2724,24 @@ class _ActiveOperationWindowCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final window = _operationExecutionWindow(operation);
-    final advisory = advisoryForOperationCode(operation.operationCode);
-    final guidance = _compactGuidanceFor(advisory);
+    final guidance = _compactGuidanceFor(
+      advisoryForOperationCode(operation.operationCode),
+    );
 
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: operation.color.withValues(alpha: 0.18)),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.overlayDark,
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
+    return Padding(
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: operation.color.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(9),
-                ),
-                child: Icon(
-                  _iconForOperationAdvisory(advisory),
-                  color: operation.color,
-                  size: 21,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      operation.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.text,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w900,
-                        height: 1.15,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      window == null
-                          ? 'Date conseillée : ${operation.dateLabel}'
-                          : _operationWindowStatusLabel(window),
-                      style: TextStyle(
-                        color: operation.color,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w900,
-                        height: 1.25,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          Text(operation.title, style: AppTextStyles.titleLarge),
+          const SizedBox(height: 2),
+          Text(
+            window == null
+                ? 'Date conseillée : ${longDate(operation.startDate)}'
+                : _operationWindowStatusLabel(window),
+            style: AppTextStyles.bodyMedium.copyWith(color: AppColors.primary),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           _ReadinessInfoRow(
             icon: guidance.instructionIcon,
             title: guidance.instructionTitle,
@@ -4509,42 +2754,6 @@ class _ActiveOperationWindowCard extends StatelessWidget {
             intro: guidance.listIntro,
             signs: guidance.listItems,
             maxItems: 3,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _UpcomingAfterActiveNotice extends StatelessWidget {
-  const _UpcomingAfterActiveNotice({required this.operation});
-
-  final _PlanningOperation operation;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(11),
-      decoration: BoxDecoration(
-        color: const Color(0xFFEFF7F3),
-        borderRadius: BorderRadius.circular(9),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.schedule_outlined, color: operation.color, size: 18),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              'Ensuite : ${operation.title} le ${operation.dateLabel}',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppColors.primaryDark,
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-                height: 1.25,
-              ),
-            ),
           ),
         ],
       ),
@@ -4572,18 +2781,13 @@ class _ReadinessInfoRow extends StatelessWidget {
         Icon(icon, color: AppColors.primaryDark, size: 17),
         const SizedBox(width: 8),
         Expanded(
-          child: RichText(
-            text: TextSpan(
-              style: const TextStyle(
-                color: AppColors.primaryDark,
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                height: 1.3,
-              ),
+          child: Text.rich(
+            TextSpan(
+              style: AppTextStyles.bodyMedium,
               children: [
                 TextSpan(
                   text: '$title$separator',
-                  style: const TextStyle(fontWeight: FontWeight.w900),
+                  style: AppTextStyles.titleMedium,
                 ),
                 TextSpan(text: text),
               ],
@@ -4629,17 +2833,7 @@ class _ReadinessSignsList extends StatelessWidget {
                   size: 14,
                 ),
                 const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    sign,
-                    style: const TextStyle(
-                      color: AppColors.muted,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      height: 1.25,
-                    ),
-                  ),
-                ),
+                Expanded(child: Text(sign, style: AppTextStyles.bodySmall)),
               ],
             ),
           ),
@@ -4795,95 +2989,41 @@ class _NextOperationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final today = _todayDate();
-    final upcoming = !DateUtils.dateOnly(operation.startDate).isBefore(today);
-    final badgeColor = upcoming ? AppColors.primary : AppColors.warning;
-    final advisory = advisoryForOperationCode(operation.operationCode);
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.22)),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.overlayDark,
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: operation.color.withValues(alpha: 0.13),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(
-              _iconForOperationAdvisory(advisory),
-              color: operation.color,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+    final isLate = _isPlannedOperationLate(operation);
+    return AgriPanel(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                isLate ? Icons.history_outlined : Icons.schedule_outlined,
+                color: isLate ? AppColors.warning : AppColors.primary,
+                size: 24,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
-                      upcoming
-                          ? Icons.schedule_outlined
-                          : Icons.history_outlined,
-                      size: 15,
-                      color: badgeColor,
+                    Text(
+                      isLate ? 'Dernière tâche prévue' : 'Prochaine tâche',
+                      style: AppTextStyles.bodySmall,
                     ),
-                    const SizedBox(width: 5),
-                    Expanded(
-                      child: Text(
-                        upcoming
-                            ? 'Opération la plus proche'
-                            : 'Dernière opération enregistrée',
-                        style: TextStyle(
-                          color: badgeColor,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
+                    Text(operation.title, style: AppTextStyles.titleLarge),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Prévue le ${longDate(operation.startDate)}',
+                      style: AppTextStyles.bodyMedium,
                     ),
                   ],
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  operation.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.text,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  '${operation.dateLabel} - ${operation.category}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.muted,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -4896,119 +3036,60 @@ class _ActionButtons extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    return Wrap(
+      spacing: 10,
+      runSpacing: 10,
       children: [
-        ElevatedButton.icon(
+        FilledButton(
           onPressed: onPropose,
-          icon: const Icon(Icons.auto_awesome_outlined),
-          label: const Text('Proposer un itinéraire'),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.primary,
-            foregroundColor: AppColors.white,
-            minimumSize: const Size.fromHeight(50),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-            ),
-            textStyle: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
+          child: const Text('Proposer un itinéraire'),
         ),
-        const SizedBox(height: 10),
-        OutlinedButton.icon(
-          onPressed: onCreate,
-          icon: const Icon(Icons.add_circle_outline),
-          label: const Text('Créer mon itinéraire'),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: AppColors.primaryDark,
-            minimumSize: const Size.fromHeight(50),
-            side: const BorderSide(color: AppColors.fieldBorder),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-            ),
-            textStyle: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        ),
+        OutlinedButton(onPressed: onCreate, child: const Text('Créer le mien')),
       ],
     );
   }
 }
 
+/// Actions sur tout le calendrier, en bas de page.
 class _CalendarEditorActionBar extends StatelessWidget {
   const _CalendarEditorActionBar({
-    required this.hasOperations,
+    required this.canModify,
     required this.deleting,
     required this.onModify,
     required this.onDelete,
   });
 
-  final bool hasOperations;
+  final bool canModify;
   final bool deleting;
   final VoidCallback onModify;
   final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF7FBF9),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: OutlinedButton.icon(
-              onPressed: hasOperations && !deleting ? onModify : null,
-              icon: const Icon(Icons.edit_calendar_outlined, size: 18),
-              label: const Text('Modifier'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.primaryDark,
-                disabledForegroundColor: AppColors.muted,
-                side: const BorderSide(color: AppColors.fieldBorder),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                textStyle: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ),
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 12,
+      runSpacing: 4,
+      children: [
+        if (canModify)
+          TextButton.icon(
+            onPressed: deleting ? null : onModify,
+            icon: const Icon(Icons.edit_calendar_outlined, size: 20),
+            label: const Text('Changer une date'),
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: OutlinedButton.icon(
-              onPressed: deleting ? null : onDelete,
-              icon: deleting
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.delete_outline, size: 18),
-              label: Text(deleting ? 'Suppression...' : 'Supprimer'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.error,
-                disabledForegroundColor: AppColors.muted,
-                side: const BorderSide(color: Color(0xFFE8C8C4)),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                textStyle: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
+        TextButton.icon(
+          onPressed: deleting ? null : onDelete,
+          style: TextButton.styleFrom(foregroundColor: AppColors.error),
+          icon: deleting
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.delete_outline, size: 20),
+          label: Text(deleting ? 'Suppression…' : 'Supprimer le calendrier'),
+        ),
+      ],
     );
   }
 }
@@ -5028,72 +3109,350 @@ class _PreviewCalendarSaveCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.22)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+    return AgriPanel(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(9),
-                ),
-                child: const Icon(
-                  Icons.visibility_outlined,
-                  color: AppColors.primary,
-                ),
+              Text(
+                '${countLabel(operationCount, 'opération')} dans cette proposition',
+                style: AppTextStyles.titleLarge,
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Proposition de calendrier',
-                      style: TextStyle(
-                        color: AppColors.text,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w900,
-                      ),
+              const SizedBox(height: 2),
+              const Text(
+                'Rien n’est encore enregistré. Vous pourrez changer chaque date ensuite.',
+                style: AppTextStyles.bodyMedium,
+              ),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                children: [
+                  FilledButton(
+                    onPressed: saving ? null : onSave,
+                    child: Text(
+                      saving ? 'Enregistrement…' : 'Enregistrer le calendrier',
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '$operationCount opération${operationCount > 1 ? 's' : ''} proposée${operationCount > 1 ? 's' : ''}. Rien n’est enregistré tant que vous ne confirmez pas.',
-                      style: const TextStyle(
-                        color: AppColors.primaryDark,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        height: 1.25,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                  TextButton(
+                    onPressed: saving ? null : onCancel,
+                    child: const Text('Ne pas enregistrer'),
+                  ),
+                ],
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          AgriPillButton(
-            label: saving ? 'Enregistrement…' : 'Enregistrer le calendrier',
-            icon: saving ? null : Icons.save_outlined,
-            busy: saving,
-            onPressed: saving ? null : onSave,
-            height: 48,
+        ),
+      ],
+    );
+  }
+}
+
+/// Repère d'une catégorie d'opération, dans les listes et les fiches.
+class _CategoryIcon extends StatelessWidget {
+  const _CategoryIcon(this.category);
+
+  final String category;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: 40,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: AppColors.primaryLight,
+        borderRadius: BorderRadius.circular(AppSpacing.chipRadius),
+      ),
+      child: Icon(
+        _iconForCategory(category),
+        color: AppColors.primary,
+        size: 22,
+      ),
+    ),
+  );
+}
+
+/// Un conseil de la fiche : son titre, puis un texte ou des points.
+class _Advice extends StatelessWidget {
+  const _Advice(
+    this.title, {
+    this.text,
+    this.points = const [],
+    this.isWarning = false,
+  });
+
+  final String title;
+  final String? text;
+  final List<String> points;
+  final bool isWarning;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 4,
+      children: [
+        Text(title, style: AppTextStyles.titleMedium),
+        if (text != null)
+          Text(text!, style: AppTextStyles.bodyMedium.copyWith(height: 1.45)),
+        if (points.isNotEmpty) _Points(points, isWarning: isWarning),
+      ],
+    );
+  }
+}
+
+/// Liste courte, un point par ligne.
+class _Points extends StatelessWidget {
+  const _Points(this.points, {this.isWarning = false});
+
+  final List<String> points;
+  final bool isWarning;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 6,
+      children: [
+        for (final point in points)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Icon(
+                  isWarning ? Icons.close : Icons.check,
+                  size: 16,
+                  color: isWarning ? AppColors.warning : AppColors.primary,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(child: Text(point, style: AppTextStyles.bodyMedium)),
+            ],
           ),
-          const SizedBox(height: 8),
-          TextButton(
-            onPressed: saving ? null : onCancel,
-            child: const Text('Ne pas enregistrer'),
+      ],
+    );
+  }
+}
+
+/// Ajouter une opération au calendrier, ou corriger une opération prévue.
+class _OperationForm extends StatefulWidget {
+  const _OperationForm({
+    required this.parcelName,
+    required this.existing,
+    required this.suggestedCode,
+    required this.suggestedCategory,
+    required this.suggestedTitle,
+    required this.initialDate,
+    required this.firstDate,
+    required this.cropStart,
+    required this.startLabel,
+  });
+
+  final String parcelName;
+  final _PlanningOperation? existing;
+
+  /// Opération choisie dans la liste proposée, quand on en ajoute une.
+  final String suggestedCode;
+  final String suggestedCategory;
+  final String suggestedTitle;
+  final DateTime initialDate;
+  final DateTime firstDate;
+  final DateTime cropStart;
+  final String startLabel;
+
+  @override
+  State<_OperationForm> createState() => _OperationFormState();
+}
+
+class _OperationFormState extends State<_OperationForm> {
+  final _formKey = GlobalKey<FormState>();
+  late final _title = TextEditingController(
+    text: widget.existing?.title ?? widget.suggestedTitle,
+  );
+  late final _hours = TextEditingController(
+    text: numberInput(widget.existing?.laborUserHoursPerHa),
+  );
+  late final _note = TextEditingController(
+    text: _canEditNote ? widget.existing?.userNote ?? '' : '',
+  );
+  late String _category = _manualCategoryOf(
+    widget.existing?.category ?? widget.suggestedCategory,
+  );
+  late DateTime _date = widget.existing?.startDate ?? widget.initialDate;
+  late DateTime? _lastDay = switch (widget.existing?.endDate) {
+    final end? when end.isAfter(_date) => end,
+    _ => null,
+  };
+
+  /// Le nom et la catégorie d'une opération du modèle ne changent pas.
+  bool get _canRename {
+    final existing = widget.existing;
+    if (existing == null) {
+      return widget.suggestedCode.isEmpty ||
+          widget.suggestedCode == 'CUSTOM_OPERATION';
+    }
+    return existing.sourceOperation == 'operation_personnalisee' ||
+        existing.backendPlannedOperationId == null;
+  }
+
+  bool get _canEditNote =>
+      widget.existing?.sourceOperation != 'suggeree_modele';
+
+  bool get _isOutsideRecommendedWindow {
+    final start = widget.existing?.recommendedStartDate;
+    final end = widget.existing?.recommendedEndDate;
+    if (start == null || end == null) return false;
+    return DateUtils.dateOnly(_date).isBefore(start) || _date.isAfter(end);
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _hours.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    if (!validateForm(_formKey)) return;
+    final existing = widget.existing;
+    final title = _title.text.trim();
+    final lastDay = _lastDay;
+    final period = lastDay == null
+        ? _formatDate(_date)
+        : '${_formatDate(_date)} - ${_formatDate(lastDay)}';
+    final note = _canEditNote ? _note.text.trim() : existing?.userNote;
+    final code = _canRename
+        ? _fallbackOperationCode(title)
+        : existing?.operationCode ?? widget.suggestedCode;
+    final category = _canRename
+        ? _category
+        : existing?.category ?? widget.suggestedCategory;
+    final base =
+        existing ??
+        _PlanningOperation(
+          id: _newOperationId(title, _date),
+          title: title,
+          startDate: _date,
+          endDate: null,
+          intervalLabel: period,
+          description: note ?? '',
+          operationCode: code,
+          category: category,
+          justification: 'Opération ajoutée manuellement par l’utilisateur.',
+          certainty: 'à confirmer au champ',
+          color: _colorForOperation(title),
+        );
+    Navigator.of(context).pop(
+      base.copyWith(
+        title: title,
+        startDate: _date,
+        endDate: lastDay,
+        intervalLabel: period,
+        description: note ?? existing?.description ?? '',
+        operationCode: code,
+        category: category,
+        color: _colorForOperation(title),
+        userNote: note,
+        laborUserHoursPerHa: parseNumber(_hours.text),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final existing = widget.existing;
+    final suggested = existing?.suggestedDate;
+    final reference = existing?.laborReferenceHoursPerHa;
+    return Form(
+      key: _formKey,
+      child: AgriSheet(
+        title: existing == null
+            ? 'Ajouter une opération'
+            : 'Modifier l’opération',
+        subtitle: widget.parcelName,
+        action: FilledButton(
+          onPressed: _save,
+          child: Text(existing == null ? 'Ajouter au planning' : 'Enregistrer'),
+        ),
+        children: [
+          AgriTextField(
+            controller: _title,
+            label: 'Opération',
+            hint: 'Exemple : fertilisation',
+            readOnly: !_canRename,
+            validator: checkRequired,
           ),
+          if (_canRename)
+            AgriSelect<String>(
+              label: 'Catégorie',
+              value: _category,
+              options: {
+                for (final category in _manualOperationCategories)
+                  category: category,
+              },
+              onChanged: (category) => setState(() => _category = category!),
+            ),
+          AgriFieldRow([
+            AgriDateField(
+              label: 'Date prévue',
+              value: _date,
+              firstDate: widget.firstDate,
+              onChanged: (date) => setState(() {
+                _date = date!;
+                if (_lastDay?.isAfter(_date) != true) _lastDay = null;
+              }),
+            ),
+            AgriDateField(
+              label: 'Au plus tard',
+              value: _lastDay,
+              optional: true,
+              firstDate: DateUtils.addDaysToDate(_date, 1),
+              onChanged: (date) => setState(() => _lastDay = date),
+            ),
+          ]),
+          if (_isOutsideRecommendedWindow)
+            AgriNotice(
+              'Cette date est hors de la période conseillée, du ${_formatDate(existing!.recommendedStartDate!)} au ${_formatDate(existing.recommendedEndDate!)}.',
+              tone: AgriNoticeTone.warning,
+              action: suggested == null
+                  ? null
+                  : TextButton(
+                      style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                      onPressed: () => setState(() {
+                        _date = suggested;
+                        _lastDay = null;
+                      }),
+                      child: Text('Prendre le ${longDate(suggested)}'),
+                    ),
+            )
+          else if (DateUtils.dateOnly(
+            _date,
+          ).isBefore(DateUtils.dateOnly(widget.cropStart)))
+            AgriNotice(
+              'Cette opération a lieu avant la ${widget.startLabel.toLowerCase()}. C’est normal pour la préparation du sol ou la fumure de fond.',
+            ),
+          AgriTextField(
+            controller: _hours,
+            label: 'Temps de travail',
+            unit: 'h/ha',
+            optional: true,
+            helper: reference == null
+                ? 'Sert à répartir le coût de la main-d’œuvre.'
+                : 'Référence AgriPilot : ${_formatCompactNumber(reference)} h par hectare.',
+            validator: (value) =>
+                checkOptionalNumber(value) ??
+                (parseNumber(value!) == 0 ? 'Indiquez plus de 0 heure.' : null),
+          ),
+          if (_canEditNote)
+            AgriTextField(
+              controller: _note,
+              label: 'Note',
+              optional: true,
+              maxLines: 3,
+            ),
         ],
       ),
     );
@@ -5115,1273 +3474,19 @@ class _CalendarModeSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final effectiveValue = value == _CalendarView.stages && !showStages
-        ? _CalendarView.operations
-        : value;
-    return SegmentedButton<_CalendarView>(
-      segments: [
-        const ButtonSegment(
-          value: _CalendarView.operations,
-          icon: Icon(Icons.checklist_outlined),
-          label: Text('Tâches'),
-        ),
-        const ButtonSegment(
-          value: _CalendarView.calendar,
-          icon: Icon(Icons.calendar_month_outlined),
-          label: Text('Calendrier'),
-        ),
-        if (showStages)
-          const ButtonSegment(
-            value: _CalendarView.stages,
-            icon: Icon(Icons.timeline_outlined),
-            label: Text('Stades'),
-          ),
-      ],
-      selected: {effectiveValue},
-      showSelectedIcon: false,
-      onSelectionChanged: (selection) => onChanged(selection.first),
-      style: SegmentedButton.styleFrom(
-        selectedBackgroundColor: AppColors.primary.withValues(alpha: 0.12),
-        selectedForegroundColor: AppColors.primaryDark,
-        foregroundColor: AppColors.muted,
-      ),
-    );
-  }
-}
-
-// ignore: unused_element
-class _CalendarViewSwitch extends StatelessWidget {
-  const _CalendarViewSwitch({required this.value, required this.onChanged});
-
-  final _CalendarView value;
-  final ValueChanged<_CalendarView> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return SegmentedButton<_CalendarView>(
-      segments: const [
-        ButtonSegment(
-          value: _CalendarView.operations,
-          icon: Icon(Icons.checklist_outlined),
-          label: Text('Opérations'),
-        ),
-        ButtonSegment(
-          value: _CalendarView.stages,
-          icon: Icon(Icons.timeline_outlined),
-          label: Text('Stades'),
-        ),
-      ],
-      selected: {value},
-      showSelectedIcon: false,
-      onSelectionChanged: (selection) => onChanged(selection.first),
-      style: SegmentedButton.styleFrom(
-        selectedBackgroundColor: AppColors.primary.withValues(alpha: 0.12),
-        selectedForegroundColor: AppColors.primaryDark,
-        foregroundColor: AppColors.muted,
-      ),
-    );
-  }
-}
-
-class _CropStageTimeline extends StatelessWidget {
-  const _CropStageTimeline({required this.stages, required this.onStageTap});
-
-  final List<_CropStage> stages;
-  final ValueChanged<_CropStage> onStageTap;
-
-  @override
-  Widget build(BuildContext context) {
-    if (stages.isEmpty) {
-      return const _EmptyOperationsHint();
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.scaffoldBackground,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Stades de la culture',
-            style: TextStyle(
-              color: AppColors.primaryDark,
-              fontSize: 16,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 12),
-          for (var index = 0; index < stages.length; index += 1)
-            _CropStageTile(
-              stage: stages[index],
-              isLast: index == stages.length - 1,
-              onTap: () => onStageTap(stages[index]),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _CropStageTile extends StatelessWidget {
-  const _CropStageTile({
-    required this.stage,
-    required this.isLast,
-    required this.onTap,
-  });
-
-  final _CropStage stage;
-  final bool isLast;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Column(
-            children: [
-              Container(
-                width: 14,
-                height: 14,
-                decoration: const BoxDecoration(
-                  color: AppColors.primary,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              if (!isLast)
-                Container(
-                  width: 2,
-                  height: 56,
-                  color: AppColors.primary.withValues(alpha: 0.26),
-                ),
-            ],
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Container(
-              margin: EdgeInsets.only(bottom: isLast ? 0 : 10),
-              padding: const EdgeInsets.all(11),
-              decoration: BoxDecoration(
-                color: AppColors.white,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFE1ECE8)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    stage.name,
-                    style: const TextStyle(
-                      color: AppColors.text,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${_formatDate(stage.startDate)} - ${_formatDate(stage.endDate)}',
-                    style: const TextStyle(
-                      color: AppColors.primaryDark,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    stage.precision,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.muted,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PlannedOperationsListPanel extends StatefulWidget {
-  const _PlannedOperationsListPanel({
-    required this.operations,
-    required this.onOpenCalendar,
-    required this.onDetails,
-    required this.onModify,
-    required this.onRealize,
-    required this.onCancel,
-  });
-
-  final List<_PlanningOperation> operations;
-  final VoidCallback onOpenCalendar;
-  final ValueChanged<_PlanningOperation> onDetails;
-  final ValueChanged<_PlanningOperation> onModify;
-  final ValueChanged<_PlanningOperation> onRealize;
-  final ValueChanged<_PlanningOperation> onCancel;
-
-  @override
-  State<_PlannedOperationsListPanel> createState() =>
-      _PlannedOperationsListPanelState();
-}
-
-class _PlannedOperationsListPanelState
-    extends State<_PlannedOperationsListPanel> {
-  final TextEditingController _searchController = TextEditingController();
-  String _query = '';
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
-
-  /// Normalise une chaine pour la recherche : minuscules + sans accents.
-  /// Permet de tapper "fertilisation" et de matcher "Fertilisation" ou
-  /// "Fertilisation azote" sans avoir a se soucier de la casse / des accents.
-  String _normalize(String input) {
-    return _stripAccents(input.toLowerCase().trim());
-  }
-
-  String _stripAccents(String input) {
-    const accents = 'àáâãäåçèéêëìíîïñòóôõöùúûüýÿœæ';
-    const plain = 'aaaaaaceeeeiiiinooooouuuuyyoeae';
-    final buffer = StringBuffer();
-    for (final ch in input.split('')) {
-      final idx = accents.indexOf(ch);
-      buffer.write(idx >= 0 ? plain[idx] : ch);
-    }
-    return buffer.toString();
-  }
-
-  bool _matchesQuery(_PlanningOperation operation, String normalizedQuery) {
-    if (normalizedQuery.isEmpty) return true;
-    final haystack = _normalize(
-      '${operation.title} ${operation.category} '
-      '${operation.operationCode} ${operation.description} '
-      '${operation.userNote ?? ''} ${operation.objective ?? ''}',
-    );
-    return haystack.contains(normalizedQuery);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (widget.operations.isEmpty) return const _EmptyOperationsHint();
-
-    final ordered = [...widget.operations]..sort(_sortOperation);
-    final overdue = ordered.where(_isPlannedOperationLate).toList();
-    final pendingCount = ordered
-        .where((operation) => !operation.isExecuted)
-        .length;
-    final normalizedQuery = _normalize(_query);
-    final filtered = normalizedQuery.isEmpty
-        ? ordered
-        : ordered
-              .where((op) => _matchesQuery(op, normalizedQuery))
-              .toList(growable: false);
-    final hasActiveSearch = normalizedQuery.isNotEmpty;
-    // La barre de recherche n'apparait que si la liste est suffisamment longue
-    // pour qu'une recherche soit utile (3+ taches). Sinon elle prend de la
-    // place pour rien.
-    final showSearchBar = ordered.length >= 3;
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.scaffoldBackground,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(
-                  Icons.checklist_rounded,
-                  color: AppColors.primary,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Tâches planifiées',
-                      style: TextStyle(
-                        color: AppColors.text,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      hasActiveSearch
-                          ? '${filtered.length}/${ordered.length} tâche${ordered.length > 1 ? 's' : ''} correspondante${filtered.length > 1 ? 's' : ''} à votre recherche.'
-                          : '$pendingCount tâche${pendingCount > 1 ? 's' : ''} à gérer avant la vue calendrier complète.',
-                      style: const TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          // Bouton "Vue calendrier" remonte en tete du panel pour qu'il soit
-          // immediatement visible sans avoir a scroller en bas de la longue
-          // liste de taches planifiees.
-          const SizedBox(height: 12),
-          AgriPillButton.outlined(
-            label: 'Vue calendrier',
-            icon: Icons.calendar_month_outlined,
-            onPressed: widget.onOpenCalendar,
-            height: 46,
-          ),
-          if (showSearchBar) ...[
-            const SizedBox(height: 12),
-            _OperationSearchField(
-              controller: _searchController,
-              hintText: 'Rechercher une tâche (ex : fertilisation, semis...)',
-              onChanged: (value) => setState(() => _query = value),
-            ),
-          ],
-          if (overdue.isNotEmpty && !hasActiveSearch) ...[
-            const SizedBox(height: 12),
-            _OverduePlannedOperationsNotice(operations: overdue),
-          ],
-          const SizedBox(height: 12),
-          if (filtered.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 18),
-              child: Column(
-                children: [
-                  Icon(
-                    Icons.search_off_rounded,
-                    color: AppColors.muted.withValues(alpha: 0.6),
-                    size: 36,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Aucune tâche ne correspond à « $_query ».',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: AppColors.muted,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
-            )
-          else
-            for (var index = 0; index < filtered.length; index += 1) ...[
-              _PlannedOperationListCard(
-                operation: filtered[index],
-                onDetails: () => widget.onDetails(filtered[index]),
-                onModify: () => widget.onModify(filtered[index]),
-                onRealize: () => widget.onRealize(filtered[index]),
-                onCancel: () => widget.onCancel(filtered[index]),
-              ),
-              if (index != filtered.length - 1) const SizedBox(height: 10),
-            ],
-        ],
-      ),
-    );
-  }
-}
-
-/// Barre de recherche reutilisable pour filtrer des listes d'operations,
-/// d'intrants ou d'equipements. Look uniformise (icone loupe + bouton clear).
-class _OperationSearchField extends StatelessWidget {
-  const _OperationSearchField({
-    required this.controller,
-    required this.onChanged,
-    this.hintText,
-  });
-
-  final TextEditingController controller;
-  final ValueChanged<String> onChanged;
-  final String? hintText;
-
-  @override
-  Widget build(BuildContext context) {
-    return TextField(
-      controller: controller,
-      onChanged: onChanged,
-      style: const TextStyle(
-        color: AppColors.text,
-        fontSize: 14,
-        fontWeight: FontWeight.w700,
-      ),
-      decoration: InputDecoration(
-        prefixIcon: const Icon(
-          Icons.search_rounded,
-          color: AppColors.primary,
-          size: 20,
-        ),
-        suffixIcon: ValueListenableBuilder<TextEditingValue>(
-          valueListenable: controller,
-          builder: (context, value, _) {
-            if (value.text.isEmpty) return const SizedBox.shrink();
-            return IconButton(
-              tooltip: 'Effacer la recherche',
-              icon: const Icon(
-                Icons.close_rounded,
-                color: AppColors.muted,
-                size: 18,
-              ),
-              onPressed: () {
-                controller.clear();
-                onChanged('');
-              },
-            );
-          },
-        ),
-        hintText: hintText ?? 'Rechercher...',
-        hintStyle: const TextStyle(
-          color: AppColors.muted,
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-        ),
-        filled: true,
-        fillColor: AppColors.white,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 12,
-          vertical: 10,
-        ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: Color(0xFFDDE9E3)),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: Color(0xFFDDE9E3)),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: AppColors.primary, width: 1.4),
-        ),
-      ),
-    );
-  }
-}
-
-class _OverduePlannedOperationsNotice extends StatelessWidget {
-  const _OverduePlannedOperationsNotice({required this.operations});
-
-  final List<_PlanningOperation> operations;
-
-  @override
-  Widget build(BuildContext context) {
-    final count = operations.length;
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFF6E8),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFF0C66C)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Icon(
-                Icons.warning_amber_rounded,
-                color: Color(0xFFB66B00),
-                size: 20,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '$count tâche${count > 1 ? 's' : ''} planifiée${count > 1 ? 's' : ''} ${count > 1 ? 'ont dépassé' : 'a dépassé'} leur date prévue',
-                  style: const TextStyle(
-                    color: Color(0xFF6E4500),
-                    fontSize: 13,
-                    fontWeight: FontWeight.w900,
-                    height: 1.25,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          for (final operation in operations)
-            Padding(
-              padding: const EdgeInsets.only(left: 28, bottom: 3),
-              child: Text(
-                '• ${operation.title}',
-                style: const TextStyle(
-                  color: Color(0xFF6E4500),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PlannedOperationListCard extends StatelessWidget {
-  const _PlannedOperationListCard({
-    required this.operation,
-    required this.onDetails,
-    required this.onModify,
-    required this.onRealize,
-    required this.onCancel,
-  });
-
-  final _PlanningOperation operation;
-  final VoidCallback onDetails;
-  final VoidCallback onModify;
-  final VoidCallback onRealize;
-  final VoidCallback onCancel;
-
-  @override
-  Widget build(BuildContext context) {
-    final status = _operationListStatusLabel(operation);
-    final late = _isPlannedOperationLate(operation);
-    final borderColor = late
-        ? const Color(0xFFE0A23A)
-        : operation.color.withValues(alpha: 0.22);
-    final advisory = advisoryForOperationCode(operation.operationCode);
-
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(11),
-        border: Border.all(color: borderColor),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.035),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: operation.color.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(9),
-                ),
-                child: Icon(
-                  operation.isExecuted
-                      ? Icons.verified_outlined
-                      : _iconForOperationAdvisory(advisory),
-                  color: operation.color,
-                  size: 21,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      operation.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.text,
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w900,
-                        height: 1.15,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${operation.category} • ${operation.dateLabel}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                decoration: BoxDecoration(
-                  color: late
-                      ? const Color(0xFFFFF1D8)
-                      : AppColors.primary.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  status,
-                  style: TextStyle(
-                    color: late ? AppColors.earth : AppColors.primaryDark,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 9),
-          Text(
-            _operationWindowLine(operation),
-            style: const TextStyle(
-              color: AppColors.primaryDark,
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            operation.description,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: AppColors.text,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              height: 1.25,
-            ),
-          ),
-          if (operation.isOutsideRecommendedWindow) ...[
-            const SizedBox(height: 8),
-            const Text(
-              'Date personnalisée hors fenêtre technique recommandée.',
-              style: TextStyle(
-                color: AppColors.error,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ],
-          const SizedBox(height: 10),
-          TextButton.icon(
-            onPressed: onDetails,
-            icon: const Icon(Icons.info_outline, size: 17),
-            label: const Text('Voir le détail'),
-            style: TextButton.styleFrom(
-              foregroundColor: AppColors.primaryDark,
-              padding: EdgeInsets.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-          ),
-          const SizedBox(height: 8),
-          if (operation.isExecuted)
-            const _ExecutedPlanningBadge()
-          else
-            Row(
-              children: [
-                Expanded(
-                  child: _OperationQuickActionButton(
-                    label: 'Réaliser',
-                    icon: Icons.task_alt_outlined,
-                    onPressed: onRealize,
-                    filled: true,
-                  ),
-                ),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: _OperationQuickActionButton(
-                    label: 'Modifier',
-                    icon: Icons.edit_calendar_outlined,
-                    onPressed: onModify,
-                  ),
-                ),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: _OperationQuickActionButton(
-                    label: 'Annuler',
-                    icon: Icons.close_rounded,
-                    onPressed: onCancel,
-                    danger: true,
-                  ),
-                ),
-              ],
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _OperationQuickActionButton extends StatelessWidget {
-  const _OperationQuickActionButton({
-    required this.label,
-    required this.icon,
-    required this.onPressed,
-    this.filled = false,
-    this.danger = false,
-  });
-
-  final String label;
-  final IconData icon;
-  final VoidCallback onPressed;
-  final bool filled;
-  final bool danger;
-
-  @override
-  Widget build(BuildContext context) {
-    if (filled) {
-      return FilledButton.icon(
-        onPressed: onPressed,
-        icon: Icon(icon, size: 16),
-        label: Text(label, overflow: TextOverflow.ellipsis),
-        style: FilledButton.styleFrom(
-          backgroundColor: AppColors.primary,
-          foregroundColor: AppColors.white,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          minimumSize: const Size.fromHeight(38),
-          textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900),
-        ),
-      );
-    }
-    return OutlinedButton.icon(
-      onPressed: onPressed,
-      icon: Icon(icon, size: 16),
-      label: Text(label, overflow: TextOverflow.ellipsis),
-      style: OutlinedButton.styleFrom(
-        foregroundColor: danger ? AppColors.error : AppColors.primaryDark,
-        side: BorderSide(
-          color: danger ? AppColors.errorLight : AppColors.fieldBorder,
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        minimumSize: const Size.fromHeight(38),
-        textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900),
-      ),
-    );
-  }
-}
-
-class _PlanningCalendar extends StatelessWidget {
-  const _PlanningCalendar({
-    required this.month,
-    required this.operations,
-    required this.stages,
-    required this.onMonthChanged,
-    required this.onOperationTap,
-    required this.onStageTap,
-    required this.onDayTap,
-  });
-
-  final DateTime month;
-  final List<_PlanningOperation> operations;
-  final List<_CropStage> stages;
-  final ValueChanged<DateTime> onMonthChanged;
-  final ValueChanged<_PlanningOperation> onOperationTap;
-  final ValueChanged<_CropStage> onStageTap;
-  final ValueChanged<DateTime> onDayTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final firstDay = DateTime(month.year, month.month);
-    final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
-    final leadingEmptyDays = firstDay.weekday - 1;
-    final totalCells = leadingEmptyDays + daysInMonth;
-    final cellCount = totalCells <= 35 ? 35 : 42;
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF7FAF8),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.5)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.08),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              IconButton(
-                tooltip: 'Mois precedent',
-                onPressed: () {
-                  onMonthChanged(DateTime(month.year, month.month - 1));
-                },
-                icon: const Icon(
-                  Icons.chevron_left,
-                  color: AppColors.primaryDark,
-                ),
-              ),
-              Expanded(
-                child: Text(
-                  '${_monthName(month.month)} ${month.year}',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: AppColors.primary,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
-              IconButton(
-                tooltip: 'Mois suivant',
-                onPressed: () {
-                  onMonthChanged(DateTime(month.year, month.month + 1));
-                },
-                icon: const Icon(
-                  Icons.chevron_right,
-                  color: AppColors.primaryDark,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          const Row(
-            children: [
-              _WeekDayLabel('Lun'),
-              _WeekDayLabel('Mar'),
-              _WeekDayLabel('Mer'),
-              _WeekDayLabel('Jeu'),
-              _WeekDayLabel('Ven'),
-              _WeekDayLabel('Sam'),
-              _WeekDayLabel('Dim'),
-            ],
-          ),
-          const SizedBox(height: 8),
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: cellCount,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 7,
-              crossAxisSpacing: 4,
-              mainAxisSpacing: 4,
-              childAspectRatio: 0.74,
-            ),
-            itemBuilder: (context, index) {
-              final dayNumber = index - leadingEmptyDays + 1;
-              if (dayNumber < 1 || dayNumber > daysInMonth) {
-                return const SizedBox.shrink();
-              }
-              final day = DateTime(month.year, month.month, dayNumber);
-              final dayOperations = operations.where((operation) {
-                return DateUtils.isSameDay(operation.startDate, day);
-              }).toList();
-              final dayStages = stages.where((stage) {
-                final start = DateUtils.dateOnly(stage.startDate);
-                final end = DateUtils.dateOnly(stage.endDate);
-                return !day.isBefore(start) && !day.isAfter(end);
-              }).toList();
-              return _CalendarDayCell(
-                day: day,
-                operations: dayOperations,
-                stages: dayStages,
-                onOperationTap: onOperationTap,
-                onStageTap: onStageTap,
-                onDayTap: onDayTap,
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _WeekDayLabel extends StatelessWidget {
-  const _WeekDayLabel(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Text(
-        label,
-        textAlign: TextAlign.center,
-        style: const TextStyle(
-          color: Color(0xFF4270E8),
-          fontSize: 11,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-    );
-  }
-}
-
-class _CalendarDayCell extends StatelessWidget {
-  const _CalendarDayCell({
-    required this.day,
-    required this.operations,
-    required this.stages,
-    required this.onOperationTap,
-    required this.onStageTap,
-    required this.onDayTap,
-  });
-
-  final DateTime day;
-  final List<_PlanningOperation> operations;
-  final List<_CropStage> stages;
-  final ValueChanged<_PlanningOperation> onOperationTap;
-  final ValueChanged<_CropStage> onStageTap;
-  final ValueChanged<DateTime> onDayTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final hasOperations = operations.isNotEmpty;
-    final hasStages = stages.isNotEmpty;
-    final hasItems = hasOperations || hasStages;
-    return InkWell(
-      onTap: () {
-        if (!hasOperations && hasStages) {
-          onStageTap(stages.first);
-          return;
-        }
-        onDayTap(day);
-      },
-      borderRadius: BorderRadius.circular(7),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(3, 4, 3, 3),
-        decoration: BoxDecoration(
-          color: hasItems ? AppColors.white : Colors.transparent,
-          borderRadius: BorderRadius.circular(7),
-          border: hasItems
-              ? Border.all(color: AppColors.fieldBorder)
-              : Border.all(color: Colors.transparent),
-        ),
-        child: Column(
-          children: [
-            Text(
-              '${day.day}',
-              style: TextStyle(
-                color: hasItems ? AppColors.text : const Color(0xFF37423E),
-                fontSize: 11,
-                fontWeight: hasItems ? FontWeight.w900 : FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 3),
-            for (final operation in operations.take(2))
-              GestureDetector(
-                onTap: () => onOperationTap(operation),
-                child: Container(
-                  width: double.infinity,
-                  margin: const EdgeInsets.only(bottom: 2),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 2,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: operation.color.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(5),
-                    border: Border.all(color: operation.color, width: 0.8),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        operation.isExecuted
-                            ? Icons.verified_outlined
-                            : _iconForOperationAdvisory(
-                                advisoryForOperationCode(
-                                  operation.operationCode,
-                                ),
-                              ),
-                        color: operation.color,
-                        size: 8,
-                      ),
-                      const SizedBox(width: 1),
-                      Flexible(
-                        child: Text(
-                          operation.shortTitle,
-                          textAlign: TextAlign.center,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: operation.color,
-                            fontSize: 7.5,
-                            fontWeight: FontWeight.w900,
-                            height: 1,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            if (!hasOperations)
-              for (final stage in stages.take(2))
-                GestureDetector(
-                  onTap: () => onStageTap(stage),
-                  child: Container(
-                    width: double.infinity,
-                    margin: const EdgeInsets.only(bottom: 2),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 2,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(5),
-                      border: Border.all(
-                        color: AppColors.primary.withValues(alpha: 0.7),
-                        width: 0.8,
-                      ),
-                    ),
-                    child: Text(
-                      stage.shortName,
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.primaryDark,
-                        fontSize: 7.8,
-                        fontWeight: FontWeight.w900,
-                        height: 1,
-                      ),
-                    ),
-                  ),
-                ),
-            if (operations.length > 2)
-              Text(
-                '+${operations.length - 2}',
-                style: const TextStyle(
-                  color: AppColors.primaryDark,
-                  fontSize: 9,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            if (!hasOperations && stages.length > 2)
-              Text(
-                '+${stages.length - 2}',
-                style: const TextStyle(
-                  color: AppColors.primaryDark,
-                  fontSize: 9,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _DatePickButton extends StatelessWidget {
-  const _DatePickButton({
-    required this.label,
-    required this.value,
-    required this.onTap,
-  });
-
-  final String label;
-  final String value;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: _labelStyle),
-        const SizedBox(height: 7),
-        OutlinedButton.icon(
-          onPressed: onTap,
-          icon: const Icon(Icons.event_outlined, size: 18),
-          label: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: AppColors.primaryDark,
-            side: const BorderSide(color: AppColors.fieldBorder),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-            ),
-            minimumSize: const Size.fromHeight(48),
-            alignment: Alignment.centerLeft,
-            textStyle: const TextStyle(fontWeight: FontWeight.w800),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _OperationBeforeStartNotice extends StatelessWidget {
-  const _OperationBeforeStartNotice({required this.startLabel});
-
-  final String startLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Icon(
-            Icons.info_outline,
-            color: AppColors.primaryDark,
-            size: 18,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              'Cette opération est planifiée avant la ${startLabel.toLowerCase()}. C’est normal pour les travaux préparatoires comme la préparation du sol ou la fumure de fond.',
-              style: const TextStyle(
-                color: AppColors.primaryDark,
-                fontSize: 12,
-                height: 1.25,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PlanningTextField extends StatelessWidget {
-  const _PlanningTextField({
-    required this.controller,
-    required this.label,
-    required this.hint,
-    this.maxLines = 1,
-    this.readOnly = false,
-    this.keyboardType,
-  });
-
-  final TextEditingController controller;
-  final String label;
-  final String hint;
-  final int maxLines;
-  final bool readOnly;
-  final TextInputType? keyboardType;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: _labelStyle),
-        const SizedBox(height: 7),
-        TextField(
-          controller: controller,
-          maxLines: maxLines,
-          readOnly: readOnly,
-          keyboardType: keyboardType,
-          decoration: _fieldDecoration(hintText: hint),
-        ),
-      ],
-    );
-  }
-}
-
-class _DetailLine extends StatelessWidget {
-  const _DetailLine({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: AppColors.primary, size: 20),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label, style: _labelStyle),
-                const SizedBox(height: 3),
-                Text(
-                  value,
-                  style: const TextStyle(
-                    color: AppColors.text,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    height: 1.3,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ExecutedPlanningBadge extends StatelessWidget {
-  const _ExecutedPlanningBadge();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: AppColors.primary.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.25)),
-      ),
-      child: const Row(
-        children: [
-          Icon(Icons.verified_outlined, color: AppColors.primary),
-          SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              'Cette tâche est déjà enregistrée dans le calendrier réel.',
-              style: TextStyle(
-                color: AppColors.primaryDark,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ),
-        ],
-      ),
+    final views = [
+      _CalendarView.operations,
+      _CalendarView.calendar,
+      if (showStages) _CalendarView.stages,
+    ];
+    return AgriTabs(
+      tabs: const [
+        AgriTab('Tâches'),
+        AgriTab('Calendrier'),
+        AgriTab('Stades'),
+      ].take(views.length).toList(),
+      selected: math.max(0, views.indexOf(value)),
+      onSelect: (index) => onChanged(views[index]),
     );
   }
 }
@@ -6391,59 +3496,47 @@ class _PlanningLoader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.only(top: 120),
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CircularProgressIndicator(color: AppColors.primary),
-            SizedBox(height: 14),
-            Text(
-              'Chargement...',
-              style: TextStyle(
-                color: AppColors.muted,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
+    return const Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.symmetric(vertical: 15),
+          child: Row(
+            children: [
+              AgriSkeleton(width: 70, height: 14),
+              SizedBox(width: 20),
+              AgriSkeleton(width: 80, height: 14),
+              SizedBox(width: 20),
+              AgriSkeleton(width: 80, height: 14),
+            ],
+          ),
         ),
-      ),
+        SizedBox(height: 16),
+        AgriListSkeleton(rows: 6),
+      ],
     );
   }
 }
 
-class _PlanningError extends StatelessWidget {
-  const _PlanningError({required this.message, required this.onRetry});
+/// Une partie du planning manque à l'écran : le dire évite de croire qu'il n'y
+/// a rien à faire.
+class _UnreadPlansNotice extends StatelessWidget {
+  const _UnreadPlansNotice({required this.count, required this.onRetry});
 
-  final String message;
+  final int count;
   final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 80),
-      child: Column(
-        children: [
-          const Icon(Icons.error_outline, color: AppColors.error, size: 44),
-          const SizedBox(height: 12),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: AppColors.text,
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 14),
-          OutlinedButton.icon(
-            onPressed: onRetry,
-            icon: const Icon(Icons.refresh),
-            label: const Text('Réessayer'),
-          ),
-        ],
+    return AgriNotice(
+      count == 1
+          ? 'Le calendrier d’une parcelle n’a pas pu être chargé.'
+          : 'Les calendriers de $count parcelles n’ont pas pu être chargés.',
+      tone: AgriNoticeTone.warning,
+      action: TextButton(
+        style: TextButton.styleFrom(padding: EdgeInsets.zero),
+        onPressed: onRetry,
+        child: const Text('Réessayer'),
       ),
     );
   }
@@ -6461,96 +3554,6 @@ class _EmptyPlanningState extends StatelessWidget {
         title: 'Aucune parcelle enregistrée',
         subtitle:
             'Ajoutez une parcelle et ses détails pour créer un itinéraire.',
-      ),
-    );
-  }
-}
-
-class _MissingCultureNotice extends StatelessWidget {
-  const _MissingCultureNotice();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFF8E8),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFFF1D28A)),
-      ),
-      child: const Row(
-        children: [
-          Icon(Icons.info_outline, color: Color(0xFF9B6B00)),
-          SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              'Cette parcelle n’a pas encore de culture. Renseignez ses détails avant de proposer un itinéraire.',
-              style: TextStyle(
-                color: Color(0xFF5C450C),
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _UnsupportedCultureNotice extends StatelessWidget {
-  const _UnsupportedCultureNotice({required this.culture});
-
-  final String culture;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF7F7F7),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.fieldBorder),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.hourglass_empty, color: AppColors.primaryDark),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              "Désolé, l’itinéraire de $culture sera ajouté prochainement.",
-              style: const TextStyle(
-                color: AppColors.primaryDark,
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _EmptyOperationsHint extends StatelessWidget {
-  const _EmptyOperationsHint();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF7F7F7),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: const Text(
-        'Aucune opération pour le moment. Utilisez le bouton + pour construire votre calendrier.',
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          color: AppColors.muted,
-          fontSize: 13,
-          fontWeight: FontWeight.w700,
-        ),
       ),
     );
   }
@@ -6576,13 +3579,13 @@ class _PlanningParcel {
   String get cultureLabel {
     final text = culture?.trim();
     if (text == null || text.isEmpty) return 'Culture non définie';
-    return text;
+    return CropCatalog.labelOf(text);
   }
 
   String get varietyLabel {
     final text = variety?.trim();
     if (text == null || text.isEmpty) return 'Variété non définie';
-    return text;
+    return CropCatalog.labelOf(text);
   }
 
   String get irrigationLabel {
@@ -6764,13 +3767,6 @@ class _CropStage {
   final DateTime endDate;
   final String description;
   final String precision;
-
-  String get shortName {
-    final compact = name.split('/').first.trim();
-    if (compact.length <= 13) return compact;
-    final words = compact.split(' ').where((item) => item.trim().isNotEmpty);
-    return words.take(1).join(' ');
-  }
 }
 
 class _PlanningOperation {
@@ -6867,11 +3863,6 @@ class _PlanningOperation {
       default:
         return 'Planification';
     }
-  }
-
-  String get shortTitle {
-    final words = title.split(' ').where((item) => item.trim().isNotEmpty);
-    return words.take(2).join(' ');
   }
 
   _PlanningOperation copyWith({
@@ -7105,18 +4096,6 @@ class _OperationDateWindow {
       : '${_formatDate(startDate)} - ${_formatDate(endDate)}';
 }
 
-class _DateSuitability {
-  const _DateSuitability({
-    required this.message,
-    required this.color,
-    required this.icon,
-  });
-
-  final String message;
-  final Color color;
-  final IconData icon;
-}
-
 class _PreStartOperationSummary {
   const _PreStartOperationSummary({
     required this.operations,
@@ -7239,12 +4218,12 @@ final _templates = <_PlanningTemplate>[
         options: ['Culture de saison'],
       ),
       _SetupWindow(
-        label: 'Arriere-saison',
+        label: 'Arrière-saison',
         startMonth: 7,
         startDay: 15,
         endMonth: 9,
         endDay: 30,
-        options: ['Arriere-saison'],
+        options: ['Arrière-saison'],
       ),
       _SetupWindow(
         label: 'Primeur',
@@ -7258,7 +4237,7 @@ final _templates = <_PlanningTemplate>[
     extraQuestion: 'Type de campagne',
     extraOptions: [
       'Culture de saison',
-      'Arriere-saison',
+      'Arrière-saison',
       'Primeur',
       'Je ne sais pas',
     ],
@@ -7270,7 +4249,7 @@ final _templates = <_PlanningTemplate>[
         modelIntervalStart: _date(2026, 1, 10),
         modelIntervalEnd: _date(2026, 2, 5),
         description:
-            'Labour profond, ameublissement du sol et préparation d une structure favorable au développement des tubercules.',
+            'Labour profond, ameublissement du sol et préparation d’une structure favorable au développement des tubercules.',
       ),
       _OperationDefinition(
         title: 'Fumure de fond',
@@ -7279,7 +4258,7 @@ final _templates = <_PlanningTemplate>[
         modelIntervalStart: _date(2026, 1, 25),
         modelIntervalEnd: _date(2026, 2, 12),
         description:
-            'Apport organique ou mineral avant plantation selon l analyse du sol.',
+            'Apport organique ou minéral avant plantation selon l’analyse du sol.',
       ),
       _OperationDefinition(
         title: 'Préparation et tri des tubercules-semences',
@@ -7300,13 +4279,13 @@ final _templates = <_PlanningTemplate>[
             'Installer les tubercules semences à profondeur régulière avec un bon contact sol-tubercule.',
       ),
       _OperationDefinition(
-        title: 'Levee et installation',
+        title: 'Levée et installation',
         modelDate: _date(2026, 3, 1),
         modelEndDate: _date(2026, 3, 15),
         modelIntervalStart: _date(2026, 2, 15),
         modelIntervalEnd: _date(2026, 3, 15),
         description:
-            'Surveiller la levee, l humidite du sol et les manques de reprise.',
+            'Surveiller la levée, l’humidité du sol et les manques de reprise.',
       ),
       _OperationDefinition(
         title: 'Premier binage',
@@ -7315,7 +4294,7 @@ final _templates = <_PlanningTemplate>[
         modelIntervalStart: _date(2026, 3, 20),
         modelIntervalEnd: _date(2026, 3, 30),
         description:
-            'Eliminer les adventices et casser la croute superficielle.',
+            'Éliminer les adventices et casser la croûte superficielle.',
       ),
       _OperationDefinition(
         title: 'Premier buttage',
@@ -7324,7 +4303,7 @@ final _templates = <_PlanningTemplate>[
         modelIntervalStart: _date(2026, 3, 28),
         modelIntervalEnd: _date(2026, 4, 8),
         description:
-            'Ramener la terre autour des plants pour proteger les tubercules.',
+            'Ramener la terre autour des plants pour protéger les tubercules.',
       ),
       _OperationDefinition(
         title: 'Irrigation mi-croissance',
@@ -7333,25 +4312,25 @@ final _templates = <_PlanningTemplate>[
         modelIntervalStart: _date(2026, 3, 20),
         modelIntervalEnd: _date(2026, 4, 5),
         description:
-            'Maintenir une humidite reguliere pendant l installation végétative.',
+            'Maintenir une humidité régulière pendant l’installation végétative.',
       ),
       _OperationDefinition(
-        title: 'Debut tuberisation',
+        title: 'Début tubérisation',
         modelDate: _date(2026, 4, 12),
         description:
             'Phase sensible au stress hydrique. Contrôler l’humidité et l’état sanitaire.',
       ),
       _OperationDefinition(
-        title: 'Irrigation tuberisation',
+        title: 'Irrigation tubérisation',
         operationCode: 'POTATO_TUBERIZATION_IRRIGATION',
         modelDate: _date(2026, 4, 15),
         modelIntervalStart: _date(2026, 4, 12),
         modelIntervalEnd: _date(2026, 4, 25),
         description:
-            'Apporter l eau necessaire pour accompagner la formation des tubercules.',
+            'Apporter l’eau nécessaire pour accompagner la formation des tubercules.',
       ),
       _OperationDefinition(
-        title: 'Deuxieme buttage',
+        title: 'Deuxième buttage',
         operationCode: 'POTATO_SECOND_HILLING',
         modelDate: _date(2026, 4, 20),
         modelIntervalStart: _date(2026, 4, 15),
@@ -7369,7 +4348,7 @@ final _templates = <_PlanningTemplate>[
             'Apport fertilisant en cours de culture pour soutenir la croissance active des plants.',
       ),
       _OperationDefinition(
-        title: 'Deuxieme binage',
+        title: 'Deuxième binage',
         operationCode: 'POTATO_SECOND_HOEING',
         modelDate: _date(2026, 4, 10),
         modelIntervalStart: _date(2026, 4, 5),
@@ -7381,7 +4360,7 @@ final _templates = <_PlanningTemplate>[
         title: 'Grossissement tubercules',
         modelDate: _date(2026, 5, 1),
         description:
-            'Debut du grossissement actif. Suivre les besoins hydriques et nutritifs.',
+            'Début du grossissement actif. Suivre les besoins hydriques et nutritifs.',
       ),
       _OperationDefinition(
         title: 'Irrigation grossissement',
@@ -7390,7 +4369,7 @@ final _templates = <_PlanningTemplate>[
         modelIntervalStart: _date(2026, 5, 1),
         modelIntervalEnd: _date(2026, 5, 20),
         description:
-            'Eviter les alternances secheresse-exces d eau pendant le grossissement.',
+            'Éviter les alternances sécheresse-excès d’eau pendant le grossissement.',
       ),
       _OperationDefinition(
         title: 'Apport potassique de couverture',
@@ -7408,10 +4387,10 @@ final _templates = <_PlanningTemplate>[
         modelIntervalStart: _date(2026, 3, 15),
         modelIntervalEnd: _date(2026, 5, 31),
         description:
-            'Observer les symptômes, la météo favorable aux maladies et la presence de ravageurs.',
+            'Observer les symptômes, la météo favorable aux maladies et la présence de ravageurs.',
       ),
       _OperationDefinition(
-        title: 'Arret irrigation',
+        title: 'Arrêt irrigation',
         operationCode: 'POTATO_STOP_IRRIGATION',
         modelDate: _date(2026, 5, 31),
         description:
@@ -7424,7 +4403,7 @@ final _templates = <_PlanningTemplate>[
         modelIntervalStart: _date(2026, 6, 10),
         modelIntervalEnd: _date(2026, 6, 25),
         description:
-            'Récolter lorsque les tubercules sont formes et que la peau est suffisamment ferme.',
+            'Récolter lorsque les tubercules sont formés et que la peau est suffisamment ferme.',
       ),
       _OperationDefinition(
         title: 'Tri et stockage',
@@ -7433,12 +4412,12 @@ final _templates = <_PlanningTemplate>[
         modelIntervalStart: _date(2026, 6, 15),
         modelIntervalEnd: _date(2026, 6, 30),
         description:
-            'Trier, eliminer les tubercules abimes et stocker dans un local propre et aere.',
+            'Trier, éliminer les tubercules abîmés et stocker dans un local propre et aéré.',
       ),
     ],
   ),
   _PlanningTemplate(
-    cultureName: 'Betterave potagere',
+    cultureName: 'Betterave potagère',
     startLabel: 'Date de semis',
     modelStart: _date(2026, 4, 15),
     optimalWindow: '01/04/2026 - 30/06/2026',
@@ -7471,7 +4450,7 @@ final _templates = <_PlanningTemplate>[
         modelIntervalStart: _date(2026, 4, 1),
         modelIntervalEnd: _date(2026, 4, 14),
         description:
-            'Apporter la fumure de fond avant semis selon la fertilite du sol.',
+            'Apporter la fumure de fond avant semis selon la fertilité du sol.',
       ),
       _OperationDefinition(
         title: 'Trempage des glomérules',
@@ -7489,7 +4468,7 @@ final _templates = <_PlanningTemplate>[
         modelIntervalStart: _date(2026, 4, 1),
         modelIntervalEnd: _date(2026, 6, 30),
         description:
-            'Semer en lignes regulieres avec une profondeur adaptee et un bon rappuyage.',
+            'Semer en lignes régulières avec une profondeur adaptée et un bon rappuyage.',
       ),
       _OperationDefinition(
         title: 'Roulage après semis',
@@ -7501,7 +4480,7 @@ final _templates = <_PlanningTemplate>[
             'Rappuyer légèrement le sol après le semis pour améliorer le contact sol-semence.',
       ),
       _OperationDefinition(
-        title: 'Irrigation de levee',
+        title: 'Irrigation de levée',
         modelDate: _date(2026, 4, 15),
         modelEndDate: _date(2026, 4, 30),
         modelIntervalStart: _date(2026, 4, 15),
@@ -7510,7 +4489,7 @@ final _templates = <_PlanningTemplate>[
             'Maintenir le sol humide jusqu’à la levée sans provoquer de battance.',
       ),
       _OperationDefinition(
-        title: 'Levee',
+        title: 'Levée',
         modelDate: _date(2026, 4, 30),
         modelIntervalStart: _date(2026, 4, 25),
         modelIntervalEnd: _date(2026, 5, 5),
@@ -7518,22 +4497,22 @@ final _templates = <_PlanningTemplate>[
             'Vérifier la densité de levée et identifier les zones à surveiller.',
       ),
       _OperationDefinition(
-        title: 'Premier eclaircissage',
+        title: 'Premier éclaircissage',
         operationCode: 'BEET_FIRST_THINNING',
         modelDate: _date(2026, 5, 10),
         modelIntervalStart: _date(2026, 5, 5),
         modelIntervalEnd: _date(2026, 5, 15),
         description:
-            'Reduire la densite pour laisser assez d espace au grossissement des racines.',
+            'Réduire la densité pour laisser assez d’espace au grossissement des racines.',
       ),
       _OperationDefinition(
-        title: 'Deuxieme eclaircissage',
+        title: 'Deuxième éclaircissage',
         operationCode: 'BEET_SECOND_THINNING',
         modelDate: _date(2026, 5, 25),
         modelIntervalStart: _date(2026, 5, 20),
         modelIntervalEnd: _date(2026, 5, 30),
         description:
-            'Corriger la densite finale et supprimer les plants faibles.',
+            'Corriger la densité finale et supprimer les plants faibles.',
       ),
       _OperationDefinition(
         title: 'Apport de couverture',
@@ -7545,19 +4524,19 @@ final _templates = <_PlanningTemplate>[
             'Apporter une fertilisation de couverture en fonction de la vigueur de la culture.',
       ),
       _OperationDefinition(
-        title: 'Binage et desherbage',
+        title: 'Binage et désherbage',
         operationCode: 'BEET_HOEING_OR_HILLING',
         modelDate: _date(2026, 6, 1),
         modelIntervalStart: _date(2026, 5, 25),
         modelIntervalEnd: _date(2026, 6, 5),
         description:
-            'Limiter la concurrence des adventices et aerer la surface du sol.',
+            'Limiter la concurrence des adventices et aérer la surface du sol.',
       ),
       _OperationDefinition(
-        title: 'Debut grossissement racines',
+        title: 'Début grossissement racines',
         modelDate: _date(2026, 6, 15),
         description:
-            'Surveiller l alimentation hydrique et eviter les stress pendant la formation des racines.',
+            'Surveiller l’alimentation hydrique et éviter les stress pendant la formation des racines.',
       ),
       _OperationDefinition(
         title: 'Apport potassique',
@@ -7574,7 +4553,7 @@ final _templates = <_PlanningTemplate>[
         modelIntervalStart: _date(2026, 6, 25),
         modelIntervalEnd: _date(2026, 7, 10),
         description:
-            'Intervenir si le risque de carence en bore est identifie.',
+            'Intervenir si le risque de carence en bore est identifié.',
       ),
       _OperationDefinition(
         title: 'Grossissement actif',
@@ -7583,7 +4562,7 @@ final _templates = <_PlanningTemplate>[
         modelIntervalStart: _date(2026, 7, 1),
         modelIntervalEnd: _date(2026, 8, 15),
         description:
-            'Maintenir une irrigation reguliere et suivre le calibre des racines.',
+            'Maintenir une irrigation régulière et suivre le calibre des racines.',
       ),
       _OperationDefinition(
         title: 'Surveillance maladies',
@@ -7606,7 +4585,7 @@ final _templates = <_PlanningTemplate>[
         modelIntervalStart: _date(2026, 8, 20),
         modelIntervalEnd: _date(2026, 9, 5),
         description:
-            'Récolter les racines au calibre souhaite en limitant les blessures.',
+            'Récolter les racines au calibre souhaité en limitant les blessures.',
       ),
       _OperationDefinition(
         title: 'Tri et conservation',
@@ -7615,7 +4594,7 @@ final _templates = <_PlanningTemplate>[
         modelIntervalStart: _date(2026, 8, 28),
         modelIntervalEnd: _date(2026, 9, 5),
         description:
-            'Trier les racines, retirer les produits abimes et stocker dans de bonnes conditions.',
+            'Trier les racines, retirer les produits abîmés et stocker dans de bonnes conditions.',
       ),
     ],
   ),
@@ -7627,7 +4606,7 @@ final _templates = <_PlanningTemplate>[
     harvestLabel: '04/06/2027',
     setupWindows: [
       _SetupWindow(
-        label: 'Repiquage d automne',
+        label: 'Repiquage d’automne',
         startMonth: 10,
         startDay: 15,
         endMonth: 11,
@@ -7653,7 +4632,7 @@ final _templates = <_PlanningTemplate>[
         modelIntervalStart: _date(2026, 10, 15),
         modelIntervalEnd: _date(2026, 10, 30),
         description:
-            'Apporter les elements de base avant repiquage selon les besoins de la parcelle.',
+            'Apporter les éléments de base avant repiquage selon les besoins de la parcelle.',
       ),
       _OperationDefinition(
         title: 'Repiquage',
@@ -7662,7 +4641,7 @@ final _templates = <_PlanningTemplate>[
         modelIntervalStart: _date(2026, 10, 15),
         modelIntervalEnd: _date(2026, 11, 30),
         description:
-            'Repiquer les plants sains avec un espacement regulier et arroser apres plantation.',
+            'Repiquer les plants sains avec un espacement régulier et arroser après plantation.',
       ),
       _OperationDefinition(
         title: 'Irrigation reprise',
@@ -7672,7 +4651,7 @@ final _templates = <_PlanningTemplate>[
         modelIntervalStart: _date(2026, 11, 1),
         modelIntervalEnd: _date(2026, 11, 20),
         description:
-            'Assurer la reprise par des irrigations legeres et regulieres.',
+            'Assurer la reprise par des irrigations légères et régulières.',
       ),
       _OperationDefinition(
         title: 'Premier binage',
@@ -7680,7 +4659,7 @@ final _templates = <_PlanningTemplate>[
         modelIntervalStart: _date(2026, 11, 25),
         modelIntervalEnd: _date(2026, 12, 10),
         description:
-            'Desherber et aerer la surface du sol sans blesser les racines.',
+            'Désherber et aérer la surface du sol sans blesser les racines.',
       ),
       _OperationDefinition(
         title: 'Apport azote couverture',
@@ -7692,18 +4671,18 @@ final _templates = <_PlanningTemplate>[
             'Soutenir la croissance végétative avec un apport raisonné.',
       ),
       _OperationDefinition(
-        title: 'Deuxieme binage',
+        title: 'Deuxième binage',
         modelDate: _date(2027, 1, 10),
         modelIntervalStart: _date(2027, 1, 5),
         modelIntervalEnd: _date(2027, 1, 20),
         description:
-            'Maintenir la parcelle propre et limiter la competition des adventices.',
+            'Maintenir la parcelle propre et limiter la compétition des adventices.',
       ),
       _OperationDefinition(
-        title: 'Debut bulbaison',
+        title: 'Début bulbaison',
         modelDate: _date(2027, 3, 1),
         description:
-            'Phase sensible : suivre l eau, l azote et l etat sanitaire.',
+            'Phase sensible : suivre l’eau, l’azote et l’état sanitaire.',
       ),
       _OperationDefinition(
         title: 'Irrigation bulbaison',
@@ -7712,7 +4691,7 @@ final _templates = <_PlanningTemplate>[
         modelIntervalStart: _date(2027, 3, 1),
         modelIntervalEnd: _date(2027, 4, 25),
         description:
-            'Maintenir une humidite reguliere pour favoriser le grossissement des bulbes.',
+            'Maintenir une humidité régulière pour favoriser le grossissement des bulbes.',
       ),
       _OperationDefinition(
         title: 'Surveillance thrips et mildiou',
@@ -7721,14 +4700,14 @@ final _templates = <_PlanningTemplate>[
         modelIntervalStart: _date(2027, 3, 1),
         modelIntervalEnd: _date(2027, 5, 15),
         description:
-            'Observer les attaques de thrips, les tâches foliaires et les conditions favorables au mildiou.',
+            'Observer les attaques de thrips, les taches foliaires et les conditions favorables au mildiou.',
       ),
       _OperationDefinition(
-        title: 'Arret irrigation',
+        title: 'Arrêt irrigation',
         operationCode: 'ONION_STOP_IRRIGATION_BEFORE_HARVEST',
         modelDate: _date(2027, 5, 20),
         description:
-            'Reduire puis arreter l irrigation pour favoriser la maturation et le sechage.',
+            'Réduire puis arrêter l’irrigation pour favoriser la maturation et le séchage.',
       ),
       _OperationDefinition(
         title: 'Récolte',
@@ -7737,17 +4716,17 @@ final _templates = <_PlanningTemplate>[
         modelIntervalStart: _date(2027, 5, 25),
         modelIntervalEnd: _date(2027, 6, 15),
         description:
-            'Récolter lorsque les feuilles sont couchees et que les bulbes sont murs.',
+            'Récolter lorsque les feuilles sont couchées et que les bulbes sont mûrs.',
       ),
       _OperationDefinition(
-        title: 'Sechage et stockage',
+        title: 'Séchage et stockage',
         operationCode: 'ONION_CURING',
         modelDate: _date(2027, 6, 5),
         modelEndDate: _date(2027, 6, 20),
         modelIntervalStart: _date(2027, 6, 4),
         modelIntervalEnd: _date(2027, 6, 20),
         description:
-            'Secher les bulbes, trier et stocker dans un endroit sec et aere.',
+            'Sécher les bulbes, trier et stocker dans un endroit sec et aéré.',
       ),
       _OperationDefinition(
         title: 'Mise en conservation',
@@ -7791,7 +4770,7 @@ final _templates = <_PlanningTemplate>[
         modelDate: _date(2026, 2, 5),
         modelIntervalStart: _date(2026, 1, 25),
         modelIntervalEnd: _date(2026, 2, 14),
-        description: 'Apporter une fumure equilibree sans exces d azote.',
+        description: 'Apporter une fumure équilibrée sans excès d’azote.',
       ),
       _OperationDefinition(
         title: 'Humidification du sol avant semis',
@@ -7809,7 +4788,7 @@ final _templates = <_PlanningTemplate>[
         modelIntervalStart: _date(2026, 2, 1),
         modelIntervalEnd: _date(2026, 11, 30),
         description:
-            'Semer peu profond en lignes regulieres et maintenir le sol humide.',
+            'Semer peu profond en lignes régulières et maintenir le sol humide.',
       ),
       _OperationDefinition(
         title: 'Roulage après semis',
@@ -7821,42 +4800,42 @@ final _templates = <_PlanningTemplate>[
             'Rappuyer légèrement le sol après le semis pour améliorer le contact graine-terre.',
       ),
       _OperationDefinition(
-        title: 'Irrigation de levee',
+        title: 'Irrigation de levée',
         modelDate: _date(2026, 2, 15),
         modelEndDate: _date(2026, 3, 5),
         modelIntervalStart: _date(2026, 2, 15),
         modelIntervalEnd: _date(2026, 3, 5),
-        description: 'Assurer une humidite constante pendant la germination.',
+        description: 'Assurer une humidité constante pendant la germination.',
       ),
       _OperationDefinition(
-        title: 'Levee',
+        title: 'Levée',
         modelDate: _date(2026, 3, 5),
         modelIntervalStart: _date(2026, 3, 1),
         modelIntervalEnd: _date(2026, 3, 10),
         description:
-            'Vérifier la levee, la densite et l homogeneite des lignes.',
+            'Vérifier la levée, la densité et l’homogénéité des lignes.',
       ),
       _OperationDefinition(
-        title: 'Premier eclaircissage',
+        title: 'Premier éclaircissage',
         modelDate: _date(2026, 3, 20),
         modelIntervalStart: _date(2026, 3, 15),
         modelIntervalEnd: _date(2026, 3, 25),
-        description: 'Eclaircir pour limiter la concurrence entre les racines.',
+        description: 'Éclaircir pour limiter la concurrence entre les racines.',
       ),
       _OperationDefinition(
-        title: 'Desherbage',
+        title: 'Désherbage',
         modelDate: _date(2026, 3, 25),
         modelIntervalStart: _date(2026, 3, 15),
         modelIntervalEnd: _date(2026, 4, 10),
-        description: 'Maintenir la parcelle propre, surtout en debut de cycle.',
+        description: 'Maintenir la parcelle propre, surtout en début de cycle.',
       ),
       _OperationDefinition(
-        title: 'Deuxieme eclaircissage',
+        title: 'Deuxième éclaircissage',
         modelDate: _date(2026, 4, 5),
         modelIntervalStart: _date(2026, 3, 30),
         modelIntervalEnd: _date(2026, 4, 10),
         description:
-            'Ajuster la densite finale pour obtenir un calibre regulier.',
+            'Ajuster la densité finale pour obtenir un calibre régulier.',
       ),
       _OperationDefinition(
         title: 'Apport de couverture N + K',
@@ -7868,10 +4847,10 @@ final _templates = <_PlanningTemplate>[
             'Apport fertilisant pour accompagner le développement de la culture.',
       ),
       _OperationDefinition(
-        title: 'Debut grossissement racines',
+        title: 'Début grossissement racines',
         modelDate: _date(2026, 4, 15),
         description:
-            'Surveiller l humidite du sol et eviter les stress hydriques.',
+            'Surveiller l’humidité du sol et éviter les stress hydriques.',
       ),
       _OperationDefinition(
         title: 'Apport potassique',
@@ -7889,7 +4868,7 @@ final _templates = <_PlanningTemplate>[
         modelIntervalStart: _date(2026, 4, 15),
         modelIntervalEnd: _date(2026, 5, 10),
         description:
-            'Arroser regulierement pour un grossissement homogene des racines.',
+            'Arroser régulièrement pour un grossissement homogène des racines.',
       ),
       _OperationDefinition(
         title: 'Surveillance alternariose et mouche',
@@ -7898,7 +4877,7 @@ final _templates = <_PlanningTemplate>[
         modelIntervalStart: _date(2026, 4, 1),
         modelIntervalEnd: _date(2026, 5, 15),
         description:
-            'Observer le feuillage et les symptômes d attaque de mouche de la carotte.',
+            'Observer le feuillage et les symptômes d’attaque de mouche de la carotte.',
       ),
       _OperationDefinition(
         title: 'Contrôle du calibre',
@@ -7922,7 +4901,7 @@ final _templates = <_PlanningTemplate>[
         modelIntervalStart: _date(2026, 5, 16),
         modelIntervalEnd: _date(2026, 5, 25),
         description:
-            'Trier, laver si necessaire et conserver dans des conditions fraiches.',
+            'Trier, laver si nécessaire et conserver dans des conditions fraîches.',
       ),
     ],
   ),
@@ -7964,34 +4943,6 @@ String _j0LabelForCulture(String? culture) {
   }
   return 'Date de départ';
 }
-
-InputDecoration _fieldDecoration({String? hintText}) {
-  return InputDecoration(
-    hintText: hintText,
-    hintStyle: const TextStyle(
-      color: AppColors.muted,
-      fontSize: 13,
-      fontWeight: FontWeight.w600,
-    ),
-    filled: true,
-    fillColor: AppColors.fieldFill,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 13),
-    enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(8),
-      borderSide: const BorderSide(color: AppColors.fieldBorder),
-    ),
-    focusedBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(8),
-      borderSide: const BorderSide(color: AppColors.primary, width: 1.4),
-    ),
-  );
-}
-
-const _labelStyle = TextStyle(
-  color: AppColors.primaryDark,
-  fontSize: 13,
-  fontWeight: FontWeight.w800,
-);
 
 int _sortOperation(_PlanningOperation a, _PlanningOperation b) {
   return a.startDate.compareTo(b.startDate);
@@ -8140,13 +5091,13 @@ List<String> _rotationAlerts(_PlanningParcel parcel) {
 
   if (culture.contains('carotte') && previous.contains('carotte')) {
     return const [
-      'Alerte rotation : la carotte ne devrait pas revenir trop rapidement sur la meme parcelle.',
+      'Alerte rotation : la carotte ne devrait pas revenir trop rapidement sur la même parcelle.',
     ];
   }
 
   if (culture.contains('carotte') && previous.contains('luzerne')) {
     return const [
-      'Alerte agronomique : risque de cavites racinaires pour la carotte apres luzerne.',
+      'Alerte agronomique : risque de cavités racinaires pour la carotte après luzerne.',
     ];
   }
 
@@ -8194,6 +5145,49 @@ String _categoryForOperation(String title) {
     return 'Entretien cultural';
   }
   return 'Opération culturale';
+}
+
+/// Nom d'une catégorie enregistrée sous forme de code : « semis_plantation ».
+String _categoryLabel(String category) {
+  final label = switch (_normalize(category)) {
+    'preparation sol' || 'preparation du sol' => 'Préparation du sol',
+    'semis plantation' => 'Semis et plantation',
+    'traitement phyto' => 'Traitement phytosanitaire',
+    'recolte' => 'Récolte',
+    _ => category.replaceAll('_', ' ').trim(),
+  };
+  return label.isEmpty
+      ? 'Non précisée'
+      : '${label[0].toUpperCase()}${label.substring(1)}';
+}
+
+/// Choix du formulaire qui correspond à une catégorie enregistrée.
+String _manualCategoryOf(String category) {
+  final names = {_normalize(category), _normalize(_categoryLabel(category))};
+  return _manualOperationCategories.firstWhere(
+    (choice) => names.contains(_normalize(choice)),
+    orElse: () => 'Autre',
+  );
+}
+
+PlannedTask _plannedTask(_PlanningOperation operation) {
+  final window = _operationExecutionWindow(operation);
+  final hasWindow = window != null && !window.isSingleDay;
+  return PlannedTask(
+    id: operation.id,
+    title: operation.title,
+    category: _categoryLabel(operation.category),
+    icon: _iconForOperationAdvisory(
+      advisoryForOperationCode(operation.operationCode),
+    ),
+    date: operation.startDate,
+    windowStart: hasWindow ? window.startDate : null,
+    windowEnd: hasWindow ? window.endDate : null,
+    isDone: operation.isExecuted,
+    description: operation.description,
+    doneOn: operation.executionDate,
+    isOutsideWindow: operation.isOutsideRecommendedWindow,
+  );
 }
 
 IconData _iconForCategory(String category) {
@@ -8255,32 +5249,32 @@ List<_StageDefinition> _defaultStagesForCulture(String culture) {
   if (normalized.contains('pomme de terre')) {
     return [
       _StageDefinition(
-        name: 'Installation / levee',
+        name: 'Installation / levée',
         modelStart: _date(2026, 2, 15),
         modelEnd: _date(2026, 3, 10),
         description:
-            'Mise en place de la culture et emergence progressive des parties aeriennes.',
+            'Mise en place de la culture et émergence progressive des parties aériennes.',
         precision: 'assez fiable',
       ),
       _StageDefinition(
         name: 'Croissance végétative',
         modelStart: _date(2026, 3, 11),
         modelEnd: _date(2026, 4, 10),
-        description: 'Developpement du feuillage et de l appareil vegetatif.',
+        description: 'Développement du feuillage et de l’appareil végétatif.',
         precision: 'indicatif',
       ),
       _StageDefinition(
-        name: 'Tuberisation',
+        name: 'Tubérisation',
         modelStart: _date(2026, 4, 11),
         modelEnd: _date(2026, 4, 20),
-        description: 'Debut de formation des tubercules.',
+        description: 'Début de formation des tubercules.',
         precision: 'assez fiable',
       ),
       _StageDefinition(
         name: 'Grossissement des tubercules',
         modelStart: _date(2026, 4, 21),
         modelEnd: _date(2026, 5, 31),
-        description: 'Accumulation de matiere dans les tubercules.',
+        description: 'Accumulation de matière dans les tubercules.',
         precision: 'indicatif',
       ),
       _StageDefinition(
@@ -8295,10 +5289,10 @@ List<_StageDefinition> _defaultStagesForCulture(String culture) {
   if (normalized.contains('oignon')) {
     return [
       _StageDefinition(
-        name: 'Reprise apres repiquage',
+        name: 'Reprise après repiquage',
         modelStart: _date(2026, 11, 1),
         modelEnd: _date(2026, 11, 20),
-        description: 'Les plants se reinstallent au champ.',
+        description: 'Les plants se réinstallent au champ.',
         precision: 'assez fiable',
       ),
       _StageDefinition(
@@ -8336,21 +5330,21 @@ List<_StageDefinition> _defaultStagesForCulture(String culture) {
   if (normalized.contains('carotte')) {
     return [
       _StageDefinition(
-        name: 'Germination / levee',
+        name: 'Germination / levée',
         modelStart: _date(2026, 2, 15),
         modelEnd: _date(2026, 3, 10),
         description: 'Sortie progressive des plantules.',
         precision: 'dépend fortement de la variété / météo',
       ),
       _StageDefinition(
-        name: 'Developpement foliaire jeune',
+        name: 'Développement foliaire jeune',
         modelStart: _date(2026, 3, 11),
         modelEnd: _date(2026, 4, 5),
-        description: 'Mise en place des premieres vraies feuilles.',
+        description: 'Mise en place des premières vraies feuilles.',
         precision: 'indicatif',
       ),
       _StageDefinition(
-        name: 'Debut grossissement des racines',
+        name: 'Début grossissement des racines',
         modelStart: _date(2026, 4, 6),
         modelEnd: _date(2026, 4, 25),
         description: 'La racine commence à prendre un volume commercial.',
@@ -8378,7 +5372,7 @@ List<_StageDefinition> _defaultStagesForCulture(String culture) {
         name: 'Stade 2-3 feuilles',
         modelStart: _date(2026, 5, 1),
         modelEnd: _date(2026, 5, 14),
-        description: 'Stade associe au premier eclaircissage.',
+        description: 'Stade associé au premier éclaircissage.',
         precision: 'à confirmer au champ',
       ),
       _StageDefinition(
@@ -8400,7 +5394,7 @@ List<_StageDefinition> _defaultStagesForCulture(String culture) {
         name: 'Maturité commerciale',
         modelStart: _date(2026, 8, 16),
         modelEnd: _date(2026, 8, 28),
-        description: 'Récolte possible selon le calibre recherche.',
+        description: 'Récolte possible selon le calibre recherché.',
         precision: 'indicatif',
       ),
     ];
@@ -8408,7 +5402,8 @@ List<_StageDefinition> _defaultStagesForCulture(String culture) {
   return const [];
 }
 
-_DateSuitability? _dateSuitability(
+/// Dit si la date de départ convient à la culture.
+AgriNotice? _dateSuitability(
   _PlanningTemplate? template,
   DateTime startDate, {
   String? option,
@@ -8419,33 +5414,21 @@ _DateSuitability? _dateSuitability(
     startDate: startDate,
     option: option,
   );
-
   if (!validation.isValid) {
-    return _DateSuitability(
-      message: validation.suggestedDate == null
+    final suggested = validation.suggestedDate;
+    return AgriNotice(
+      suggested == null
           ? validation.message
-          : '${validation.message}\nDate conseillée : ${_formatDate(validation.suggestedDate!)}.',
-      color: AppColors.error,
-      icon: Icons.warning_amber_outlined,
+          : '${validation.message}\nDate conseillée : ${longDate(suggested)}.',
+      tone: AgriNoticeTone.warning,
     );
   }
-
-  _ConcreteSetupWindow? selectedWindow;
-  for (final window in validation.windows) {
-    if (window.contains(startDate)) {
-      selectedWindow = window;
-      break;
-    }
-  }
-  final window =
-      selectedWindow?.displayLabel ??
-      _optimalWindowForStart(template, startDate);
-
-  return _DateSuitability(
-    message:
-        'Date compatible pour cette culture. Période conseillée : $window.',
-    color: AppColors.primary,
-    icon: Icons.check_circle_outline,
+  final window = validation.windows
+      .where((window) => window.contains(startDate))
+      .firstOrNull;
+  return AgriNotice(
+    'Bonne période pour cette culture : ${window?.displayLabel ?? _optimalWindowForStart(template, startDate)}.',
+    tone: AgriNoticeTone.success,
   );
 }
 
@@ -8745,7 +5728,7 @@ String _preStartOperationSnackMessage(
   if (!summary.hasPastOperations) {
     return '$base Elles seront visibles dans le calendrier.';
   }
-  return '$base Attention : ${summary.pastCount} tâche(s) sont déjà avant aujourd’hui.';
+  return '$base Attention, avant aujourd’hui : ${countLabel(summary.pastCount, 'tâche')}.';
 }
 
 DateTime _suggestedStartDate(_PlanningTemplate template) {
@@ -8833,30 +5816,6 @@ bool _isPlannedOperationLate(_PlanningOperation operation) {
   return DateUtils.dateOnly(operation.startDate).isBefore(_todayDate());
 }
 
-String _operationListStatusLabel(_PlanningOperation operation) {
-  if (operation.isExecuted) return 'Réalisée';
-  if (_isPlannedOperationLate(operation)) return 'En retard';
-  final rawStatus = operation.temporalStatus?.trim();
-  if (rawStatus != null && rawStatus.isNotEmpty) return rawStatus;
-  final window = _operationExecutionWindow(operation);
-  if (window == null) return 'À venir';
-  final today = _todayDate();
-  if (DateUtils.isSameDay(today, operation.startDate)) {
-    return 'Aujourd’hui';
-  }
-  if (window.contains(today)) return 'Peut être réalisée';
-  if (today.isBefore(window.startDate)) return 'À venir';
-  return 'Hors période';
-}
-
-String _operationWindowLine(_PlanningOperation operation) {
-  final window = _operationExecutionWindow(operation);
-  if (window == null || window.isSingleDay) {
-    return 'Date prévue : ${operation.dateLabel}';
-  }
-  return 'Fenêtre prévue : ${window.label}';
-}
-
 _OperationDateWindow? _parseOperationWindow(String value) {
   final text = value.trim();
   if (text.isEmpty) return null;
@@ -8880,12 +5839,12 @@ String _operationWindowStatusLabel(_OperationDateWindow window) {
     return 'Date conseillée : ${window.label}';
   }
   if (DateUtils.isSameDay(today, window.startDate)) {
-    return "Fenêtre optimale ouverte aujourd’hui, jusqu’au ${_formatDate(window.endDate)}";
+    return 'Période conseillée ouverte aujourd’hui, jusqu’au ${longDate(window.endDate)}';
   }
   if (DateUtils.isSameDay(today, window.endDate)) {
-    return "Dernier jour conseillé de l’intervalle optimal";
+    return 'Dernier jour de la période conseillée';
   }
-  return "Fenêtre optimale ouverte jusqu’au ${_formatDate(window.endDate)}";
+  return 'Période conseillée ouverte jusqu’au ${longDate(window.endDate)}';
 }
 
 bool _isActionableOperationTitle(String title) {
@@ -8921,8 +5880,10 @@ String _formatDate(DateTime date) {
 
 String _executionDelayLabel(int days) {
   if (days == 0) return 'Réalisée à la date planifiée';
-  if (days > 0) return 'Réalisée $days jour(s) après la date planifiée';
-  return 'Réalisée ${days.abs()} jour(s) avant la date planifiée';
+  if (days > 0) {
+    return 'Réalisée ${countLabel(days, 'jour')} après la date planifiée';
+  }
+  return 'Réalisée ${countLabel(days.abs(), 'jour')} avant la date planifiée';
 }
 
 String _apiDate(DateTime date) {
@@ -8945,24 +5906,6 @@ DateTime _parseDate(dynamic value) {
     if (parsed != null) return parsed;
   }
   return DateTime.now();
-}
-
-String _monthName(int month) {
-  const months = [
-    'Janvier',
-    'Février',
-    'Mars',
-    'Avril',
-    'Mai',
-    'Juin',
-    'Juillet',
-    'Août',
-    'Septembre',
-    'Octobre',
-    'Novembre',
-    'Décembre',
-  ];
-  return months[month - 1];
 }
 
 String _normalize(String value) {
@@ -9023,7 +5966,7 @@ List<String> _stringList(dynamic value) {
 
 Color _colorForOperation(String title) {
   final normalized = _normalize(title);
-  if (normalized.contains('irrigation')) return const Color(0xFF4270E8);
+  if (normalized.contains('irrigation')) return AppColors.info;
   if (normalized.contains('recolte') ||
       normalized.contains('stockage') ||
       normalized.contains('conservation')) {

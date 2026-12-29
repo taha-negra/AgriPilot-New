@@ -18,8 +18,8 @@ class WeatherGroupTitle extends StatelessWidget {
         '${formatDayName(date)}  ${formatShortDate(date)}',
         style: const TextStyle(
           color: AppColors.text,
-          fontSize: 16,
-          fontWeight: FontWeight.w900,
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );

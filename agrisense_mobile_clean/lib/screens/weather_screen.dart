@@ -1,8 +1,15 @@
+import 'dart:async';
+
 import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../theme/app_spacing.dart';
+import '../theme/app_text_styles.dart';
+import '../widgets/agri_figures.dart';
+import '../widgets/agri_page_body.dart';
+import '../widgets/agri_skeleton.dart';
 import '../models/app_user.dart';
 import '../models/weather_alert.dart';
 
@@ -15,8 +22,12 @@ import '../widgets/weather/empty_weather_text.dart';
 import '../widgets/weather/weather_error.dart';
 import '../widgets/weather/weather_format.dart';
 import '../widgets/weather/weather_group_title.dart';
-import '../widgets/profile_icon_button.dart';
-import 'profile_screen.dart';
+import '../theme/app_fonts.dart';
+import '../utils/format_helpers.dart';
+import '../widgets/agri_app_bar.dart';
+import '../widgets/agri_panel.dart';
+import '../widgets/live_server_data.dart';
+import '../widgets/agri_fade.dart';
 
 class WeatherScreen extends StatefulWidget {
   const WeatherScreen({
@@ -32,7 +43,7 @@ class WeatherScreen extends StatefulWidget {
   State<WeatherScreen> createState() => _WeatherScreenState();
 }
 
-class _WeatherScreenState extends State<WeatherScreen> {
+class _WeatherScreenState extends State<WeatherScreen> with LiveServerData {
   final _api = HomeApi();
 
   bool _isLoading = true;
@@ -43,6 +54,12 @@ class _WeatherScreenState extends State<WeatherScreen> {
   late AppUser _currentUser;
 
   @override
+  List<String> get serverData => const ['/meteo/exploitation/'];
+
+  @override
+  Future<void> reloadQuietly() => _loadWeather();
+
+  @override
   void initState() {
     super.initState();
     _currentUser = widget.user;
@@ -51,19 +68,22 @@ class _WeatherScreenState extends State<WeatherScreen> {
 
   Future<void> _loadWeather() async {
     setState(() {
-      _isLoading = true;
+      _isLoading = _current == null && _forecasts.isEmpty;
       _error = null;
     });
 
     try {
-      var latest = await _api.latestWeather(widget.exploitation.id);
-      latest ??= await _api.importWeather(widget.exploitation.id);
-      var forecastRows = await _api.forecasts(widget.exploitation.id);
-      if (forecastRows.isEmpty) {
-        await _api.importWeather(widget.exploitation.id);
-        forecastRows = await _api.forecasts(widget.exploitation.id);
+      final farmId = widget.exploitation.id;
+      var (latest, forecastRows, alerts) = await (
+        _api.latestWeather(farmId),
+        _api.forecasts(farmId),
+        _loadAlertsSafely(),
+      ).wait;
+      if (latest == null || forecastRows.isEmpty) {
+        latest = await _api.importWeather(farmId) ?? latest;
+        forecastRows = await _api.forecasts(farmId);
+        alerts = await _loadAlertsSafely();
       }
-      final alerts = await _loadAlertsSafely();
 
       if (!mounted) return;
       setState(() {
@@ -72,16 +92,16 @@ class _WeatherScreenState extends State<WeatherScreen> {
         _alerts = alerts;
         _isLoading = false;
       });
-    } on HomeApiException catch (error) {
+    } catch (error) {
       if (!mounted) return;
+      // Les lectures parties ensemble réunissent leurs erreurs.
+      final cause = error is ParallelWaitError
+          ? (error.errors as (AsyncError?, AsyncError?, AsyncError?)).$1?.error
+          : error;
       setState(() {
-        _error = error.message;
-        _isLoading = false;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _error = 'Impossible de charger la météo';
+        _error = cause is HomeApiException
+            ? cause.message
+            : 'Impossible de charger la météo';
         _isLoading = false;
       });
     }
@@ -103,13 +123,11 @@ class _WeatherScreenState extends State<WeatherScreen> {
   }
 
   List<_DayForecast> get _dailyForecasts {
+    final today = DateUtils.dateOnly(DateTime.now());
     final grouped = <DateTime, List<_HourlyWeather>>{};
     for (final row in _forecasts) {
-      final key = DateTime(
-        row.dateTime.year,
-        row.dateTime.month,
-        row.dateTime.day,
-      );
+      final key = DateUtils.dateOnly(row.dateTime);
+      if (key.isBefore(today)) continue;
       grouped.putIfAbsent(key, () => []).add(row);
     }
 
@@ -200,112 +218,37 @@ class _WeatherScreenState extends State<WeatherScreen> {
     );
   }
 
-  Future<void> _openProfile() async {
-    final updatedUser = await Navigator.of(context).push<AppUser>(
-      MaterialPageRoute(builder: (_) => ProfileScreen(user: _currentUser)),
-    );
-    if (updatedUser == null || !mounted) return;
-    setState(() => _currentUser = updatedUser);
-  }
-
   @override
   Widget build(BuildContext context) {
     final todayRows = _todayRows;
     final dailyForecasts = _dailyForecasts;
     final details = _details;
-    final canPop = Navigator.of(context).canPop();
 
     return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 430),
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 8, 16, 2),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 48,
-                        child: canPop
-                            ? IconButton(
-                                tooltip: 'Retour',
-                                onPressed: () =>
-                                    Navigator.of(context).maybePop(),
-                                icon: const Icon(
-                                  Icons.arrow_back,
-                                  color: AppColors.primaryDark,
-                                ),
-                              )
-                            : const SizedBox.shrink(),
-                      ),
-                      const Expanded(
-                        child: Text(
-                          'Météo',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: AppColors.text,
-                            fontSize: 24,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ),
-                      SizedBox(
-                        width: 92,
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            IconButton(
-                              tooltip: 'Actualiser',
-                              onPressed: _loadWeather,
-                              icon: const Icon(
-                                Icons.refresh,
-                                color: AppColors.primaryDark,
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: 'Profil',
-                              onPressed: _openProfile,
-                              icon: const Icon(
-                                Icons.account_circle_outlined,
-                                color: AppColors.primaryDark,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
+      body: AgriPageBody(
+        child: Column(
+          children: [
+            AgriAppBar(
+              title: 'Météo',
+              actions: [
+                IconButton(
+                  tooltip: 'Actualiser',
+                  onPressed: _loadWeather,
+                  icon: const Icon(Icons.refresh),
                 ),
-                Expanded(
-                  child: RefreshIndicator(
-                    onRefresh: _loadWeather,
-                    child: ListView(
-                      padding: const EdgeInsets.fromLTRB(24, 10, 24, 18),
+              ],
+            ),
+            Expanded(
+              child: AgriRefresh(
+                onRefresh: _loadWeather,
+                child: ListView(
+                  padding: AppSpacing.page,
+                  children: [
+                    AgriFade.list(
+                      step: _isLoading,
                       children: [
                         if (_isLoading)
-                          const SizedBox(
-                            height: 520,
-                            child: Center(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  CircularProgressIndicator(),
-                                  SizedBox(height: 14),
-                                  Text(
-                                    'Chargement...',
-                                    style: TextStyle(
-                                      color: AppColors.muted,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          )
+                          const _WeatherLoading()
                         else if (_error != null)
                           WeatherError(message: _error!, onRetry: _loadWeather)
                         else ...[
@@ -314,36 +257,32 @@ class _WeatherScreenState extends State<WeatherScreen> {
                             const SizedBox(height: 14),
                           ],
                           _WeatherAlertsCard(alerts: _alerts),
-                          const SizedBox(height: 18),
+                          const SizedBox(height: 14),
                           _TodayForecastCard(
                             date: _current?.measuredAt ?? DateTime.now(),
                             rows: todayRows,
                             onTap: _openTodayList,
                           ),
-                          const SizedBox(height: 18),
+                          const SizedBox(height: 14),
                           _ForecastDaysCard(
                             days: dailyForecasts,
                             onTap: _openForecastList,
                           ),
-                          const SizedBox(height: 18),
+                          const SizedBox(height: 14),
                           const Text(
-                            'Détails',
-                            style: TextStyle(
-                              color: AppColors.primaryDark,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                            ),
+                            'Mesures du jour',
+                            style: AppTextStyles.headlineSmall,
                           ),
                           const SizedBox(height: 12),
                           _DetailsGrid(details: details),
                         ],
                       ],
                     ),
-                  ),
+                  ],
                 ),
-              ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -372,6 +311,7 @@ class _TodayForecastCard extends StatelessWidget {
         ? upcomingRows
         : rows.take(8).toList();
     final highlightedHour = now.hour;
+    final scaler = MediaQuery.textScalerOf(context);
 
     return _WeatherPanel(
       onTap: onTap,
@@ -384,9 +324,10 @@ class _TodayForecastCard extends StatelessWidget {
                 child: Text(
                   "Aujourd’hui",
                   style: TextStyle(
+                    fontFamily: AppFonts.family,
                     color: AppColors.text,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w900,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
@@ -394,8 +335,8 @@ class _TodayForecastCard extends StatelessWidget {
                 formatShortDate(date),
                 style: const TextStyle(
                   color: AppColors.text,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w900,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],
@@ -405,16 +346,32 @@ class _TodayForecastCard extends StatelessWidget {
             const EmptyWeatherText(text: 'Aucune prévision horaire disponible')
           else
             SizedBox(
-              height: 112,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: visibleRows.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (context, index) {
-                  final row = visibleRows[index];
-                  return _HourTile(
-                    row: row,
-                    highlighted: row.dateTime.hour == highlightedHour,
+              // Les textes agrandis gardent leur place.
+              height: 68 + math.max(60.0, scaler.scale(60)),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  const gap = 8.0;
+                  final count = visibleRows.length;
+                  // Les heures remplissent la ligne, ou défilent si elle est
+                  // trop courte.
+                  final width = math.max(
+                    math.max(76.0, scaler.scale(76)),
+                    (constraints.maxWidth - gap * (count - 1)) / count,
+                  );
+                  return ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: count,
+                    separatorBuilder: (_, _) => const SizedBox(width: gap),
+                    itemBuilder: (context, index) {
+                      final row = visibleRows[index];
+                      return SizedBox(
+                        width: width,
+                        child: _HourTile(
+                          row: row,
+                          highlighted: row.dateTime.hour == highlightedHour,
+                        ),
+                      );
+                    },
                   );
                 },
               ),
@@ -432,32 +389,16 @@ class _CurrentSituationBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final locationName = current.locationName ?? 'Localisation non disponible';
     final temperature = current.temperature;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: AppColors.border),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
         children: [
-          AgriWeatherIcon(
-            code: current.code,
-            dateTime: current.measuredAt,
-            isDay: current.isDay,
-            size: 46,
+          Text(
+            temperature == null ? '--°' : '${temperature.round()}°',
+            style: AppTextStyles.figure.copyWith(fontSize: 48, height: 1),
           ),
-          const SizedBox(width: 11),
+          const SizedBox(width: 16),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -468,34 +409,20 @@ class _CurrentSituationBanner extends StatelessWidget {
                     dateTime: current.measuredAt,
                     isDay: current.isDay,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.primaryDark,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w900,
-                  ),
+                  style: AppTextStyles.headlineSmall,
                 ),
                 Text(
-                  locationName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.muted,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
+                  current.locationName ?? 'Localisation non disponible',
+                  style: AppTextStyles.bodyMedium,
                 ),
               ],
             ),
           ),
-          Text(
-            temperature == null ? '--°' : '${temperature.round()}°',
-            style: const TextStyle(
-              color: AppColors.primaryDark,
-              fontSize: 24,
-              fontWeight: FontWeight.w900,
-            ),
+          AgriWeatherIcon(
+            code: current.code,
+            dateTime: current.measuredAt,
+            isDay: current.isDay,
+            size: 68,
           ),
         ],
       ),
@@ -520,13 +447,13 @@ class _WeatherAlertsCard extends StatelessWidget {
                 child: Text(
                   'Alertes agricoles',
                   style: TextStyle(
+                    fontFamily: AppFonts.family,
                     color: AppColors.text,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w900,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
-              Icon(Icons.warning_amber_rounded, color: AppColors.primaryDark),
             ],
           ),
           const SizedBox(height: 10),
@@ -535,7 +462,7 @@ class _WeatherAlertsCard extends StatelessWidget {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: AppColors.successLight,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(6),
                 border: Border.all(
                   color: AppColors.success.withValues(alpha: 0.22),
                 ),
@@ -549,8 +476,8 @@ class _WeatherAlertsCard extends StatelessWidget {
                       'Aucune alerte météo agricole majeure pour le moment.',
                       style: TextStyle(
                         color: AppColors.primaryDark,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w800,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ),
@@ -576,25 +503,21 @@ class _WeatherAlertTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = _alertColor(alert);
+    final background = alert.isDanger
+        ? AppColors.errorLight
+        : alert.isWarning
+        ? AppColors.warningLight
+        : AppColors.infoLight;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.28)),
+        color: background,
+        borderRadius: BorderRadius.circular(6),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(_alertIcon(alert), color: color, size: 20),
-          ),
+          Icon(_alertIcon(alert), color: color, size: 24),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -607,7 +530,7 @@ class _WeatherAlertTile extends StatelessWidget {
                   style: const TextStyle(
                     color: AppColors.text,
                     fontSize: 14,
-                    fontWeight: FontWeight.w900,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
                 if (alert.description.isNotEmpty) ...[
@@ -618,8 +541,8 @@ class _WeatherAlertTile extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       color: AppColors.muted,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w400,
                       height: 1.25,
                     ),
                   ),
@@ -632,8 +555,8 @@ class _WeatherAlertTile extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       color: AppColors.primaryDark,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
                       height: 1.25,
                     ),
                   ),
@@ -668,13 +591,14 @@ class _ForecastDaysCard extends StatelessWidget {
                 child: Text(
                   'Prévisions',
                   style: TextStyle(
+                    fontFamily: AppFonts.family,
                     color: AppColors.text,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w900,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
-              Icon(Icons.calendar_month_outlined, color: AppColors.primaryDark),
+              Icon(Icons.chevron_right, color: AppColors.muted, size: 22),
             ],
           ),
           const SizedBox(height: 10),
@@ -693,14 +617,37 @@ class _DetailsGrid extends StatelessWidget {
 
   final _TodayDetails details;
 
+  /// Les mêmes mesures, par paires qui se répondent.
+  Widget _onPhone() {
+    final figures = [
+      if (details.maxTemperature case final value?)
+        AgriFigure(label: 'Maximum', value: '${value.round()} °C'),
+      if (details.minTemperature case final value?)
+        AgriFigure(label: 'Minimum', value: '${value.round()} °C'),
+      if (details.windSpeed case final value?)
+        AgriFigure(label: 'Vent', value: '${value.round()} km/h'),
+      if (details.precipitation case final value?)
+        AgriFigure(label: 'Pluie', value: '${formatNumber(value)} mm'),
+      if (details.pressure case final value?)
+        AgriFigure(label: 'Pression', value: '${value.round()} hPa'),
+      if (details.humidity case final value?)
+        AgriFigure(label: 'Humidité', value: '${value.round()} %'),
+    ];
+    if (figures.isEmpty) {
+      return const EmptyWeatherText(text: 'Détails météo indisponibles');
+    }
+    return AgriFigures(figures);
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (AppSpacing.isPhone(context)) return _onPhone();
     final items = [
       if (details.maxTemperature != null)
         _DetailItem(
           icon: Icons.device_thermostat_outlined,
           value: '${details.maxTemperature!.round()}°C',
-          label: 'Temp. max',
+          label: 'Maximum',
         ),
       if (details.windSpeed != null)
         _DetailItem(
@@ -712,13 +659,14 @@ class _DetailsGrid extends StatelessWidget {
         _DetailItem(
           icon: Icons.device_thermostat,
           value: '${details.minTemperature!.round()}°C',
-          label: 'Temp. min',
+          label: 'Minimum',
         ),
       if (details.precipitation != null)
         _DetailItem(
           icon: Icons.cloudy_snowing,
-          value: '${details.precipitation!.toStringAsFixed(1)} mm',
-          label: 'Précipitation',
+          value:
+              '${details.precipitation!.toStringAsFixed(1).replaceAll('.', ',')} mm',
+          label: 'Pluie',
         ),
       if (details.pressure != null)
         _DetailItem(
@@ -729,7 +677,7 @@ class _DetailsGrid extends StatelessWidget {
       if (details.humidity != null)
         _DetailItem(
           icon: Icons.water_drop_outlined,
-          value: '${details.humidity!.toStringAsFixed(0)}%',
+          value: '${details.humidity!.toStringAsFixed(0)} %',
           label: 'Humidité',
         ),
     ];
@@ -776,82 +724,38 @@ class _WeatherRowsScreen extends StatelessWidget {
     }
 
     return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 430),
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 8, 16, 4),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        onPressed: Navigator.of(context).maybePop,
-                        icon: const Icon(
-                          Icons.arrow_back,
+      body: AgriPageBody(
+        child: Column(
+          children: [
+            AgriAppBar(title: title, subtitle: subtitle),
+            Expanded(
+              child: sortedRows.isEmpty
+                  ? const Center(
+                      child: Text(
+                        'Aucune donnée disponible',
+                        style: TextStyle(
                           color: AppColors.primaryDark,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                      Expanded(
-                        child: Column(
-                          children: [
-                            Text(
-                              title,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: AppColors.text,
-                                fontSize: 22,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                            Text(
-                              subtitle,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: AppColors.muted,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      SizedBox(width: 48, child: ProfileIconButton(user: user)),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: sortedRows.isEmpty
-                      ? const Center(
-                          child: Text(
-                            'Aucune donnée disponible',
-                            style: TextStyle(
-                              color: AppColors.primaryDark,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        )
-                      : ListView(
-                          padding: const EdgeInsets.fromLTRB(18, 8, 18, 20),
-                          children: [
-                            if (grouped)
-                              for (final entry in groups.entries) ...[
-                                WeatherGroupTitle(date: entry.key),
-                                for (final row in entry.value)
-                                  _ForecastHourRow(row: row),
-                                const SizedBox(height: 8),
-                              ]
-                            else
-                              for (final row in sortedRows)
+                    )
+                  : ListView(
+                      padding: AppSpacing.page,
+                      children: [
+                        for (final entry in groups.entries) ...[
+                          if (grouped) WeatherGroupTitle(date: entry.key),
+                          AgriPanel(
+                            children: [
+                              for (final row in entry.value)
                                 _ForecastHourRow(row: row),
-                          ],
-                        ),
-                ),
-              ],
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                        ],
+                      ],
+                    ),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -869,91 +773,48 @@ class _ForecastDaysScreen extends StatelessWidget {
     final visibleDays = days.skip(1).toList();
 
     return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 430),
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 8, 16, 4),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        onPressed: Navigator.of(context).maybePop,
-                        icon: const Icon(
-                          Icons.arrow_back,
+      body: AgriPageBody(
+        child: Column(
+          children: [
+            AgriAppBar(title: 'Prévisions'),
+            Expanded(
+              child: visibleDays.isEmpty
+                  ? const Center(
+                      child: Text(
+                        'Aucune prévision disponible',
+                        style: TextStyle(
                           color: AppColors.primaryDark,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                      const Expanded(
-                        child: Column(
+                    )
+                  : ListView(
+                      padding: AppSpacing.page,
+                      children: [
+                        AgriPanel(
+                          dividerIndent: 76,
                           children: [
-                            Text(
-                              'Previsions',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: AppColors.text,
-                                fontSize: 22,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                            Text(
-                              'Choisir une journée',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: AppColors.muted,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      SizedBox(width: 48, child: ProfileIconButton(user: user)),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: visibleDays.isEmpty
-                      ? const Center(
-                          child: Text(
-                            'Aucune prévision disponible',
-                            style: TextStyle(
-                              color: AppColors.primaryDark,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        )
-                      : ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(18, 8, 18, 20),
-                          itemCount: visibleDays.length,
-                          itemBuilder: (context, index) {
-                            final day = visibleDays[index];
-                            return _ForecastDayButton(
-                              day: day,
-                              onTap: () {
-                                Navigator.of(context).push(
+                            for (final day in visibleDays)
+                              _ForecastDayButton(
+                                day: day,
+                                onTap: () => Navigator.of(context).push(
                                   MaterialPageRoute(
                                     builder: (_) => _WeatherRowsScreen(
-                                      title:
-                                          '${formatDayName(day.date)} ${formatShortDate(day.date)}',
+                                      title: dayLabel(day.date),
                                       subtitle: 'Prévisions heure par heure',
                                       rows: day.rows,
                                       grouped: false,
                                       user: user,
                                     ),
                                   ),
-                                );
-                              },
-                            );
-                          },
+                                ),
+                              ),
+                          ],
                         ),
-                ),
-              ],
+                      ],
+                    ),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -969,15 +830,16 @@ class _WeatherPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppColors.surface,
-      elevation: 5,
-      shadowColor: AppColors.primaryDark.withValues(alpha: 0.14),
-      borderRadius: BorderRadius.circular(14),
+      color: AppColors.white,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+        side: const BorderSide(color: AppColors.border),
+      ),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(13, 13, 13, 14),
+          padding: const EdgeInsets.fromLTRB(16, 15, 16, 16),
           child: child,
         ),
       ),
@@ -994,11 +856,10 @@ class _HourTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 76,
       padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
       decoration: BoxDecoration(
         color: highlighted ? AppColors.primaryLight : Colors.transparent,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(6),
         border: Border.all(
           color: highlighted ? AppColors.primaryMedium : Colors.transparent,
         ),
@@ -1010,8 +871,8 @@ class _HourTile extends StatelessWidget {
             row.temperature == null ? '--°C' : '${row.temperature!.round()}°C',
             style: const TextStyle(
               color: AppColors.muted,
-              fontSize: 13,
-              fontWeight: FontWeight.w800,
+              fontSize: 14,
+              fontWeight: FontWeight.w400,
             ),
           ),
           AgriWeatherIcon(
@@ -1027,22 +888,22 @@ class _HourTile extends StatelessWidget {
               dateTime: row.dateTime,
               isDay: row.isDay,
             ),
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: const TextStyle(
               color: AppColors.primaryDark,
-              fontSize: 8.5,
-              fontWeight: FontWeight.w800,
-              height: 1,
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              height: 1.15,
             ),
           ),
           Text(
             _hourLabel(row.dateTime),
             style: const TextStyle(
               color: AppColors.muted,
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
+              fontSize: 13,
+              fontWeight: FontWeight.w400,
             ),
           ),
         ],
@@ -1070,8 +931,8 @@ class _DayForecastRow extends StatelessWidget {
                   formatDayName(day.date),
                   style: const TextStyle(
                     color: AppColors.primaryDark,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w900,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
                 Text(
@@ -1080,8 +941,8 @@ class _DayForecastRow extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: AppColors.muted,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w400,
                   ),
                 ),
               ],
@@ -1093,8 +954,8 @@ class _DayForecastRow extends StatelessWidget {
             formatTemperatureRange(day.maxTemperature, day.minTemperature),
             style: const TextStyle(
               color: AppColors.muted,
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
+              fontSize: 13,
+              fontWeight: FontWeight.w400,
             ),
           ),
         ],
@@ -1111,84 +972,53 @@ class _ForecastDayButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Material(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
-        elevation: 2,
-        shadowColor: Colors.black.withValues(alpha: 0.06),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFE5ECEA)),
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+        child: Row(
+          children: [
+            AgriWeatherIcon(code: day.code, size: 46, compact: true),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(dayLabel(day.date), style: AppTextStyles.titleMedium),
+                  Text(
+                    _weatherSituation(day.code),
+                    style: AppTextStyles.bodySmall,
+                  ),
+                ],
+              ),
             ),
-            child: Row(
-              children: [
-                AgriWeatherIcon(code: day.code, size: 42, compact: true),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        formatDayName(day.date),
-                        style: const TextStyle(
-                          color: AppColors.primaryDark,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      Text(
-                        formatShortDate(day.date),
-                        style: const TextStyle(
-                          color: AppColors.muted,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Text(
-                        _weatherSituation(day.code),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: AppColors.muted,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Text(
-                  formatTemperatureRange(
-                    day.maxTemperature,
-                    day.minTemperature,
-                  ),
-                  style: const TextStyle(
-                    color: AppColors.primaryDark,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                const Icon(
-                  Icons.chevron_right,
-                  color: AppColors.primary,
-                  size: 24,
-                ),
-              ],
+            const SizedBox(width: 12),
+            Text(
+              _degrees(day.maxTemperature),
+              style: AppTextStyles.figure.copyWith(fontSize: 18),
             ),
-          ),
+            SizedBox(
+              width: 38,
+              child: Text(
+                _degrees(day.minTemperature),
+                textAlign: TextAlign.end,
+                style: AppTextStyles.figure.copyWith(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w400,
+                  color: AppColors.muted,
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            const Icon(Icons.chevron_right, color: AppColors.muted, size: 22),
+          ],
         ),
       ),
     );
   }
 }
+
+String _degrees(num? value) => value == null ? '–' : '${value.round()}°';
 
 class _DetailItem extends StatelessWidget {
   const _DetailItem({
@@ -1205,7 +1035,7 @@ class _DetailItem extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, color: const Color(0xFF4A8FE7), size: 30),
+        Icon(icon, color: AppColors.info, size: 30),
         const SizedBox(width: 10),
         Expanded(
           child: Column(
@@ -1216,17 +1046,17 @@ class _DetailItem extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: AppColors.primaryDark,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w900,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
               Text(
                 label,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  color: Color(0xFFB6BBC4),
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
+                  color: AppColors.muted,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w400,
                 ),
               ),
             ],
@@ -1237,6 +1067,9 @@ class _DetailItem extends StatelessWidget {
   }
 }
 
+// _GroupTitle, _WeatherError, _EmptyWeatherText extraits dans lib/widgets/weather/
+// dans le cadre du Tier 2 (modularisation des ecrans Flutter).
+
 class _ForecastHourRow extends StatelessWidget {
   const _ForecastHourRow({required this.row});
 
@@ -1244,28 +1077,27 @@ class _ForecastHourRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final parts = <String>[
-      _weatherSituation(row.code, dateTime: row.dateTime, isDay: row.isDay),
-      if (row.temperature != null) '${row.temperature!.toStringAsFixed(0)}°C',
-      if (row.humidity != null) '${row.humidity!.toStringAsFixed(0)}% hum.',
-      if (row.windSpeed != null) '${row.windSpeed!.toStringAsFixed(0)} km/h',
-      if (row.precipitationProbability != null)
-        '${row.precipitationProbability!.toStringAsFixed(0)}% pluie',
-      if (row.precipitation != null)
-        '${row.precipitation!.toStringAsFixed(1)} mm',
-      if (row.pressure != null) '${row.pressure!.toStringAsFixed(0)} hPa',
-    ];
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 9),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
-      ),
+    final rainChance = row.precipitationProbability;
+    final details = [
+      if (row.windSpeed != null)
+        'vent\u00a0${row.windSpeed!.round()}\u00a0km/h',
+      if (row.precipitation != null && row.precipitation! > 0)
+        'pluie\u00a0${formatNumber(row.precipitation)}\u00a0mm'
+      else if (rainChance != null && rainChance.round() > 0)
+        'risque de pluie\u00a0${rainChance.round()}\u00a0%',
+      if (row.humidity != null) 'humidité\u00a0${row.humidity!.round()}\u00a0%',
+    ].join(', ');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
       child: Row(
         children: [
+          SizedBox(
+            width: 46,
+            child: Text(
+              _hourLabel(row.dateTime),
+              style: AppTextStyles.titleSmall,
+            ),
+          ),
           AgriWeatherIcon(
             code: row.code,
             dateTime: row.dateTime,
@@ -1273,44 +1105,37 @@ class _ForecastHourRow extends StatelessWidget {
             size: 40,
             compact: true,
           ),
-          const SizedBox(width: 12),
-          SizedBox(
-            width: 50,
-            child: Text(
-              _hourLabel(row.dateTime),
-              style: const TextStyle(
-                color: AppColors.primaryDark,
-                fontSize: 14,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ),
+          const SizedBox(width: 14),
           Expanded(
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 3,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (final part in parts)
+                Text(
+                  _weatherSituation(
+                    row.code,
+                    dateTime: row.dateTime,
+                    isDay: row.isDay,
+                  ),
+                  style: AppTextStyles.titleSmall,
+                ),
+                if (details.isNotEmpty)
                   Text(
-                    part,
-                    style: const TextStyle(
-                      color: AppColors.muted,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      height: 1.2,
-                    ),
+                    '${details[0].toUpperCase()}${details.substring(1)}',
+                    style: AppTextStyles.bodySmall,
                   ),
               ],
             ),
+          ),
+          const SizedBox(width: 12),
+          Text(
+            _degrees(row.temperature),
+            style: AppTextStyles.figure.copyWith(fontSize: 18),
           ),
         ],
       ),
     );
   }
 }
-
-// _GroupTitle, _WeatherError, _EmptyWeatherText extraits dans lib/widgets/weather/
-// dans le cadre du Tier 2 (modularisation des ecrans Flutter).
 
 class _CurrentWeather {
   const _CurrentWeather({
@@ -1494,8 +1319,7 @@ bool? _daylightValue(dynamic value) {
 bool _sameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
 
-String _hourLabel(DateTime date) =>
-    '${date.hour.toString().padLeft(2, '0')}.00';
+String _hourLabel(DateTime date) => '${date.hour} h';
 
 // formatShortDate, formatDayName, formatTemperatureRange
 // sont maintenant dans lib/widgets/weather/weather_format.dart.
@@ -1522,4 +1346,23 @@ Map<String, dynamic> _payloadMap(dynamic raw) {
     }
   }
   return <String, dynamic>{};
+}
+
+class _WeatherLoading extends StatelessWidget {
+  const _WeatherLoading();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(height: 16),
+        AgriSkeleton(height: 150),
+        SizedBox(height: 16),
+        AgriSkeleton(height: 170),
+        SizedBox(height: 16),
+        AgriListSkeleton(rows: 5),
+      ],
+    );
+  }
 }

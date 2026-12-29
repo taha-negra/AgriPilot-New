@@ -2,10 +2,11 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'api_client.dart';
 import 'auth_api.dart';
 
 class OperationApi {
-  OperationApi({http.Client? client}) : _client = client ?? http.Client();
+  OperationApi({http.Client? client}) : _client = client ?? ApiClient();
 
   final http.Client _client;
 
@@ -17,7 +18,7 @@ class OperationApi {
       '${AuthApi.baseUrl}/operations/parcelle/$parcelId',
     ).replace(queryParameters: origine != null ? {'origine': origine} : null);
     final response = await _client.get(uri);
-    return _handleList(response, 'Chargement des operations impossible');
+    return _handleList(response, 'Chargement des opérations impossible');
   }
 
   Future<List<Map<String, dynamic>>> findRealizedByExploitation(
@@ -44,7 +45,7 @@ class OperationApi {
     );
     return _handleList(
       response,
-      "Chargement de l'historique des operations impossible",
+      "Chargement de l'historique des opérations impossible",
     );
   }
 
@@ -71,6 +72,8 @@ class OperationApi {
     List<Map<String, dynamic>> intrantLines = const <Map<String, dynamic>>[],
     List<Map<String, dynamic>> equipmentLines = const <Map<String, dynamic>>[],
     int? plannedOperationId,
+    int? permanentWorkers,
+    double? permanentHours,
   }) async {
     final title = _operationTitle(category, detailedType);
     final response = await _client.post(
@@ -94,6 +97,8 @@ class OperationApi {
         'nombre_jours': multiDay ? numberOfDays : null,
         'surface_concernee': affectedArea,
         'remarques': _blankToNull(remarks),
+        'nombre_personnes_permanentes': permanentWorkers,
+        'heures_reelles_main_oeuvre_permanente': permanentHours,
         'details_techniques': technicalDetails,
         'main_oeuvre_lignes': laborLines,
         'equipements_lignes': equipmentLines,
@@ -104,6 +109,7 @@ class OperationApi {
     return _handleObject(response, "Enregistrement de l’opération impossible");
   }
 
+  /// Une liste de coûts absente reste telle que le serveur la connaît.
   Future<Map<String, dynamic>> updateRealizedOperation({
     required int operationId,
     required int parcelId,
@@ -117,11 +123,13 @@ class OperationApi {
     required double affectedArea,
     required String? remarks,
     required Map<String, dynamic> technicalDetails,
-    List<Map<String, dynamic>> laborLines = const <Map<String, dynamic>>[],
-    List<Map<String, dynamic>> intrantLines = const <Map<String, dynamic>>[],
-    List<Map<String, dynamic>> equipmentLines = const <Map<String, dynamic>>[],
+    List<Map<String, dynamic>>? laborLines,
+    List<Map<String, dynamic>>? intrantLines,
+    List<Map<String, dynamic>>? equipmentLines,
     String origin = 'realisation',
     int? plannedOperationId,
+    int? permanentWorkers,
+    double? permanentHours,
   }) async {
     final title = _operationTitle(category, detailedType);
     final response = await _client.put(
@@ -142,10 +150,12 @@ class OperationApi {
         'nombre_jours': multiDay ? numberOfDays : null,
         'surface_concernee': affectedArea,
         'remarques': _blankToNull(remarks),
+        'nombre_personnes_permanentes': permanentWorkers,
+        'heures_reelles_main_oeuvre_permanente': permanentHours,
         'details_techniques': technicalDetails,
-        'main_oeuvre_lignes': laborLines,
-        'equipements_lignes': equipmentLines,
-        'intrants': intrantLines,
+        'main_oeuvre_lignes': ?laborLines,
+        'equipements_lignes': ?equipmentLines,
+        'intrants': ?intrantLines,
       }),
     );
 

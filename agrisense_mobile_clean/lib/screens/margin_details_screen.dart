@@ -7,7 +7,19 @@ import '../theme/app_colors.dart';
 import '../utils/format_helpers.dart';
 import '../widgets/agri_app_bar.dart';
 import '../widgets/empty_state.dart';
-import '../widgets/profile_icon_button.dart';
+import '../widgets/agri_page_body.dart';
+import '../theme/app_text_styles.dart';
+import '../utils/french_text.dart';
+import '../widgets/agri_panel.dart';
+import '../widgets/detail/detail_info_row.dart';
+import '../widgets/parcel_plan/parcel_thumbnail.dart';
+import '../theme/app_spacing.dart';
+import '../widgets/agri_error_state.dart';
+import '../widgets/agri_skeleton.dart';
+import '../widgets/live_server_data.dart';
+import '../widgets/agri_status_badge.dart';
+import '../models/crop_catalog.dart';
+import '../widgets/agri_fade.dart';
 
 class MarginDetailsScreen extends StatefulWidget {
   const MarginDetailsScreen({
@@ -25,18 +37,23 @@ class MarginDetailsScreen extends StatefulWidget {
   State<MarginDetailsScreen> createState() => _MarginDetailsScreenState();
 }
 
-class _MarginDetailsScreenState extends State<MarginDetailsScreen> {
+class _MarginDetailsScreenState extends State<MarginDetailsScreen>
+    with LiveServerData {
   final _api = EconomicMarginApi();
 
-  late AppUser _currentUser;
   bool _isLoading = true;
   String? _error;
   EconomicMarginDetails? _details;
 
   @override
+  List<String> get serverData => const ['/gestion-economique/parcelles/'];
+
+  @override
+  Future<void> reloadQuietly() => _loadDetails();
+
+  @override
   void initState() {
     super.initState();
-    _currentUser = widget.user;
     _loadDetails();
   }
 
@@ -46,12 +63,12 @@ class _MarginDetailsScreenState extends State<MarginDetailsScreen> {
       setState(() {
         _isLoading = false;
         _error =
-            'Cette parcelle doit etre enregistree pour afficher le detail.';
+            'Cette parcelle doit être enregistrée pour afficher le détail.';
       });
       return;
     }
     setState(() {
-      _isLoading = true;
+      _isLoading = _details == null;
       _error = null;
     });
     try {
@@ -73,7 +90,7 @@ class _MarginDetailsScreenState extends State<MarginDetailsScreen> {
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _error = 'Chargement du detail de marge impossible.';
+        _error = 'Chargement du détail de marge impossible.';
         _isLoading = false;
       });
     }
@@ -83,48 +100,44 @@ class _MarginDetailsScreenState extends State<MarginDetailsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.scaffoldBackground,
-      body: SafeArea(
+      body: AgriPageBody(
         child: Column(
           children: [
-            AgriAppBar(
-              title: 'Détails marge',
-              showBack: true,
-              onBack: () => Navigator.of(context).maybePop(),
-              trailing: ProfileIconButton(
-                user: _currentUser,
-                onUserChanged: (user) => setState(() => _currentUser = user),
-              ),
-            ),
+            AgriAppBar(title: 'Détail de la marge'),
             Expanded(
-              child: RefreshIndicator(
-                color: AppColors.primary,
+              child: AgriRefresh(
                 onRefresh: _loadDetails,
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+                  padding: AppSpacing.page,
                   children: [
-                    if (_isLoading)
-                      const Padding(
-                        padding: EdgeInsets.all(36),
-                        child: Center(child: CircularProgressIndicator()),
-                      )
-                    else if (_error != null)
-                      _MessageCard(message: _error!)
-                    else if (_details == null)
-                      const EmptyState(
-                        icon: Icons.analytics_outlined,
-                        title: 'Aucune donnee economique',
-                        subtitle:
-                            'Aucune donnee economique disponible pour cette parcelle.',
-                      )
-                    else ...[
-                      _SummaryCard(details: _details!),
-                      const SizedBox(height: 12),
-                      _ChargeSummaryCard(summary: _details!.chargeSummary),
-                      const SizedBox(height: 12),
-                      _SalesSection(sales: _details!.sales),
-                      const SizedBox(height: 12),
-                      _CostsSection(costs: _details!.costs),
-                    ],
+                    AgriFade.list(
+                      step: _isLoading,
+                      children: [
+                        if (_isLoading)
+                          const AgriListSkeleton()
+                        else if (_error != null)
+                          AgriErrorState(
+                            message: _error!,
+                            onRetry: _loadDetails,
+                          )
+                        else if (_details == null)
+                          const EmptyState(
+                            icon: Icons.analytics_outlined,
+                            title: 'Aucune donnée économique',
+                            subtitle:
+                                'Aucune donnée économique disponible pour cette parcelle.',
+                          )
+                        else ...[
+                          _Summary(details: _details!),
+                          const SizedBox(height: 14),
+                          _Charges(details: _details!),
+                          const SizedBox(height: 14),
+                          _Sales(sales: _details!.sales),
+                          const SizedBox(height: 14),
+                          _Costs(costs: _details!.costs),
+                        ],
+                      ],
+                    ),
                   ],
                 ),
               ),
@@ -136,489 +149,265 @@ class _MarginDetailsScreenState extends State<MarginDetailsScreen> {
   }
 }
 
-class _SummaryCard extends StatelessWidget {
-  const _SummaryCard({required this.details});
+class _Summary extends StatelessWidget {
+  const _Summary({required this.details});
 
   final EconomicMarginDetails details;
 
   @override
   Widget build(BuildContext context) {
-    final complete = details.completeMargin;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: _cardDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(
-                  color: AppColors.primaryLight,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Icon(
-                  Icons.analytics_outlined,
-                  color: AppColors.primaryDark,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      details.parcelName,
-                      style: const TextStyle(
-                        color: AppColors.primaryDark,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      [
-                        if (details.culture != null) details.culture,
-                        if (details.variety != null) details.variety,
-                        'Campagne ${details.year ?? '-'}',
-                      ].join(' - '),
-                      style: const TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              _StatusPill(status: details.status),
-            ],
-          ),
-          const SizedBox(height: 14),
-          _MetricRow(label: 'Surface', value: formatHectares(details.surface)),
-          _MetricRow(
-            label: 'Recettes totales',
-            value: formatCurrencyMad(details.revenue),
-          ),
-          _MetricRow(
-            label: 'Charges directes',
-            value: formatCurrencyMad(details.directCosts),
-          ),
-          _MetricRow(
-            label: 'Marge brute',
-            value: formatCurrencyMad(details.grossMargin),
-            valueColor: details.grossMargin >= 0
-                ? AppColors.primaryDark
-                : AppColors.error,
-          ),
-          _MetricRow(
-            label: 'Marge complete',
-            value: complete == null
-                ? 'Non disponible'
-                : formatCurrencyMad(complete),
-            valueColor: complete == null
-                ? AppColors.muted
-                : (complete >= 0 ? AppColors.primaryDark : AppColors.error),
-          ),
-          if (complete == null) ...[
-            const SizedBox(height: 8),
-            const Text(
-              "La marge complete n'est pas disponible car les coûts fixes ne sont pas encore calcules.",
-              style: TextStyle(
-                color: AppColors.warning,
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-                height: 1.35,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _ChargeSummaryCard extends StatelessWidget {
-  const _ChargeSummaryCard({required this.summary});
-
-  final EconomicMarginChargeSummary summary;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: _cardDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Synthese des charges',
-            style: TextStyle(
-              color: AppColors.text,
-              fontSize: 16,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 10),
-          _MetricRow(
-            label: 'Intrants',
-            value: formatCurrencyMad(summary.intrants),
-          ),
-          _MetricRow(
-            label: 'Equipements',
-            value: formatCurrencyMad(summary.equipment),
-          ),
-          _MetricRow(
-            label: 'Carburant',
-            value: formatCurrencyMad(summary.fuel),
-          ),
-          _MetricRow(
-            label: "Main-d'oeuvre occasionnelle",
-            value: formatCurrencyMad(summary.occasionalLabor),
-          ),
-          _MetricRow(
-            label: "Main-d'oeuvre permanente imputee",
-            value: summary.permanentLabor == null
-                ? 'Non disponible'
-                : formatCurrencyMad(summary.permanentLabor),
-          ),
-          _MetricRow(label: 'Autres', value: formatCurrencyMad(summary.others)),
-        ],
-      ),
-    );
-  }
-}
-
-class _SalesSection extends StatelessWidget {
-  const _SalesSection({required this.sales});
-
-  final List<EconomicMarginSaleDetail> sales;
-
-  @override
-  Widget build(BuildContext context) {
-    return _SectionCard(
-      title: 'Ventes',
-      emptyIcon: Icons.point_of_sale_outlined,
-      emptyTitle: 'Aucune vente',
-      emptySubtitle: 'Aucune vente enregistree pour cette parcelle.',
-      isEmpty: sales.isEmpty,
+    final net = details.completeMargin;
+    final isFinal = details.status.toUpperCase().startsWith('FINAL');
+    Color? lossColor(double value) => value < 0 ? AppColors.error : null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final sale in sales) ...[
-          _LineCard(
-            icon: Icons.point_of_sale_outlined,
-            title: sale.product,
-            date: sale.date,
-            amount: sale.totalAmount,
-            lines: [
-              '${formatNumber(sale.quantity, decimals: 2)} ${sale.unit}',
-              '${formatCurrencyMad(sale.unitPrice, decimals: 4)} / ${sale.unit}',
-              if (sale.coutRevientUnitaire != null)
-                'Cout revient : ${formatCurrencyMad(sale.coutRevientUnitaire, decimals: 4)} / ${sale.unit}',
-              if (sale.chargesVenteUnitaire != null &&
-                  sale.chargesVenteUnitaire! > 0)
-                'Charges unit. : ${formatCurrencyMad(sale.chargesVenteUnitaire, decimals: 4)} / ${sale.unit}',
-              if (sale.margeNetteUnitaire != null)
-                'Marge nette unit. : ${formatCurrencyMad(sale.margeNetteUnitaire, decimals: 4)} / ${sale.unit}',
-              if (sale.client != null) 'Client : ${sale.client}',
-              if ((sale.chargesVente ?? 0) > 0)
-                'Charges : ${formatCurrencyMad(sale.chargesVente)}',
-              if ((sale.montantNet ?? 0) > 0)
-                'Net : ${formatCurrencyMad(sale.montantNet)}',
-            ],
+        DetailHeader(
+          leading: ParcelThumbnail(
+            parcelId: details.parcelId,
+            parcelName: details.parcelName,
+            size: 40,
           ),
-          if (sale != sales.last) const SizedBox(height: 10),
-        ],
+          title: details.parcelName,
+          subtitle: [
+            for (final name in [?details.culture, ?details.variety])
+              CropCatalog.labelOf(name),
+            if (details.year != null) 'campagne ${details.year}',
+          ].join(', '),
+          trailing: AgriStatusBadge(
+            label: isFinal ? 'Final' : 'Provisoire',
+            tone: isFinal ? AgriBadgeTone.success : AgriBadgeTone.neutral,
+          ),
+        ),
+        const SizedBox(height: 16),
+        AgriPanel(
+          children: [
+            AgriValueRow('Surface', formatHectares(details.surface)),
+            AgriValueRow('Recettes', formatMoney(details.revenue)),
+            AgriValueRow(
+              'Marge brute',
+              formatMoney(details.grossMargin),
+              valueColor: lossColor(details.grossMargin),
+            ),
+            if (net != null)
+              AgriValueRow(
+                'Marge nette',
+                formatMoney(net),
+                valueColor: lossColor(net),
+                strong: true,
+              )
+            else
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text(
+                  'La marge nette apparaîtra quand la main-d’œuvre permanente sera répartie sur cette campagne.',
+                  style: AppTextStyles.bodyMedium,
+                ),
+              ),
+          ],
+        ),
       ],
     );
   }
 }
 
-class _CostsSection extends StatelessWidget {
-  const _CostsSection({required this.costs});
+/// Tout ce qui est retiré des recettes, avec le total.
+class _Charges extends StatelessWidget {
+  const _Charges({required this.details});
+
+  final EconomicMarginDetails details;
+
+  @override
+  Widget build(BuildContext context) {
+    final summary = details.chargeSummary;
+    final salesCharges = details.sales.fold<double>(
+      0,
+      (sum, sale) => sum + (sale.chargesVente ?? 0),
+    );
+    final permanent = summary.permanentLabor;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const AgriPanelTitle('Charges'),
+        AgriPanel(
+          children: [
+            AgriValueRow('Intrants', formatMoney(summary.intrants)),
+            AgriValueRow('Équipements', formatMoney(summary.equipment)),
+            AgriValueRow('Carburant', formatMoney(summary.fuel)),
+            AgriValueRow(
+              'Main-d’œuvre occasionnelle',
+              formatMoney(summary.occasionalLabor),
+            ),
+            if (summary.others != 0)
+              AgriValueRow('Autres', formatMoney(summary.others)),
+            AgriValueRow('Charges de vente', formatMoney(salesCharges)),
+            AgriValueRow(
+              'Main-d’œuvre permanente',
+              permanent == null ? 'Non disponible' : formatMoney(permanent),
+            ),
+            AgriValueRow(
+              'Total',
+              formatMoney(
+                details.directCosts + salesCharges + (permanent ?? 0),
+              ),
+              strong: true,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _Sales extends StatelessWidget {
+  const _Sales({required this.sales});
+
+  final List<EconomicMarginSaleDetail> sales;
+
+  /// Sur téléphone, le net passe à la ligne au lieu d'être coupé.
+  static List<String> _fees(EconomicMarginSaleDetail sale, bool phone) {
+    final fees = sale.chargesVente ?? 0;
+    if (fees <= 0) return const [];
+    final paid = formatMoney(fees);
+    final net = formatMoney(sale.montantNet ?? sale.totalAmount - fees);
+    return phone
+        ? ['Frais de vente $paid', 'Montant net $net']
+        : ['Frais de vente $paid, soit $net net'];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final phone = AppSpacing.isPhone(context);
+    return _Section(
+      title: 'Ventes',
+      detail: countLabel(sales.length, 'vente'),
+      emptyMessage: 'Aucune vente enregistrée pour cette parcelle.',
+      rows: [
+        for (final sale in sales)
+          _LineRow(
+            title: sale.product,
+            amount: sale.totalAmount,
+            lines: [
+              '${formatQuantity(sale.quantity)} ${sale.unit} à ${formatMoney(sale.unitPrice)}/${sale.unit}',
+              [formatDateFr(sale.date), ?sale.client].join(', '),
+              ..._fees(sale, phone),
+              if (sale.margeNetteUnitaire != null)
+                'Marge nette ${formatMoney(sale.margeNetteUnitaire)}/${sale.unit}',
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+class _Costs extends StatelessWidget {
+  const _Costs({required this.costs});
 
   final List<EconomicMarginCostDetail> costs;
 
   @override
   Widget build(BuildContext context) {
-    return _SectionCard(
+    return _Section(
       title: 'Coûts des opérations',
-      emptyIcon: Icons.agriculture_outlined,
-      emptyTitle: 'Aucun coût',
-      emptySubtitle: 'Aucun coût enregistre pour cette parcelle.',
-      isEmpty: costs.isEmpty,
-      children: [
-        for (final cost in costs) ...[
-          _LineCard(
-            icon: Icons.agriculture_outlined,
-            title: cost.operation,
-            date: cost.date,
+      detail: countLabel(costs.length, 'opération'),
+      emptyMessage: 'Aucun coût enregistré pour cette parcelle.',
+      rows: [
+        for (final cost in costs)
+          _LineRow(
+            title: withAccents(cost.operation),
             amount: cost.totalCost,
-            lines: [
-              'Intrants : ${formatCurrencyMad(cost.inputCost)}',
-              'Equipements : ${formatCurrencyMad(cost.equipmentCost)}',
-              'Carburant : ${formatCurrencyMad(cost.fuelCost)}',
-              "Main-d'oeuvre : ${formatCurrencyMad(cost.laborCost)}",
-              'Autres : ${formatCurrencyMad(cost.otherCost)}',
-            ],
+            lines: [formatDateFr(cost.date), ?_breakdown(cost)],
           ),
-          if (cost != costs.last) const SizedBox(height: 10),
-        ],
+      ],
+    );
+  }
+
+  /// Postes de dépense de l'opération, sans ceux qui sont à zéro.
+  static String? _breakdown(EconomicMarginCostDetail cost) {
+    final parts = [
+      for (final (label, amount) in [
+        ('intrants', cost.inputCost),
+        ('équipements', cost.equipmentCost),
+        ('carburant', cost.fuelCost),
+        ('main-d’œuvre', cost.laborCost),
+        ('autres', cost.otherCost),
+      ])
+        if (amount != 0) '$label ${formatNumber(amount, decimals: 0)}',
+    ].join(', ');
+    if (parts.isEmpty) return null;
+    return '${parts[0].toUpperCase()}${parts.substring(1)} $moneySymbol';
+  }
+}
+
+class _Section extends StatelessWidget {
+  const _Section({
+    required this.title,
+    required this.detail,
+    required this.emptyMessage,
+    required this.rows,
+  });
+
+  final String title;
+  final String detail;
+  final String emptyMessage;
+  final List<Widget> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AgriPanelTitle(title, detail: rows.isEmpty ? null : detail),
+        AgriPanel(
+          children: rows.isEmpty
+              ? [
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(emptyMessage, style: AppTextStyles.bodyMedium),
+                  ),
+                ]
+              : rows,
+        ),
       ],
     );
   }
 }
 
-class _SectionCard extends StatelessWidget {
-  const _SectionCard({
+class _LineRow extends StatelessWidget {
+  const _LineRow({
     required this.title,
-    required this.emptyIcon,
-    required this.emptyTitle,
-    required this.emptySubtitle,
-    required this.isEmpty,
-    required this.children,
-  });
-
-  final String title;
-  final IconData emptyIcon;
-  final String emptyTitle;
-  final String emptySubtitle;
-  final bool isEmpty;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: _cardDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(
-              color: AppColors.text,
-              fontSize: 16,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 12),
-          if (isEmpty)
-            EmptyState(
-              icon: emptyIcon,
-              title: emptyTitle,
-              subtitle: emptySubtitle,
-            )
-          else
-            ...children,
-        ],
-      ),
-    );
-  }
-}
-
-class _LineCard extends StatelessWidget {
-  const _LineCard({
-    required this.icon,
-    required this.title,
-    required this.date,
     required this.amount,
     required this.lines,
   });
 
-  final IconData icon;
   final String title;
-  final String? date;
   final double amount;
   final List<String> lines;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(13),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FCFA),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE1E9E4)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: AppColors.primary),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: AppColors.text,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      formatDateFr(date),
-                      style: const TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  formatCurrencyMad(amount),
-                  style: const TextStyle(
-                    color: AppColors.primaryDark,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                for (final line in lines)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 2),
-                    child: Text(
-                      line,
-                      style: const TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _StatusPill extends StatelessWidget {
-  const _StatusPill({required this.status});
-
-  final String status;
-
-  @override
-  Widget build(BuildContext context) {
-    final isFinal = status.toUpperCase() == 'FINAL';
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: isFinal ? AppColors.primaryLight : const Color(0xFFFFF5D8),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        isFinal ? 'Final' : 'Provisoire',
-        style: TextStyle(
-          color: isFinal ? AppColors.primaryDark : AppColors.warning,
-          fontSize: 11,
-          fontWeight: FontWeight.w900,
-        ),
-      ),
-    );
-  }
-}
-
-class _MetricRow extends StatelessWidget {
-  const _MetricRow({
-    required this.label,
-    required this.value,
-    this.valueColor = AppColors.text,
-  });
-
-  final String label;
-  final String value;
-  final Color valueColor;
-
-  @override
-  Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: Text(
-              label,
-              style: const TextStyle(
-                color: AppColors.muted,
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: Text(title, style: AppTextStyles.titleSmall)),
+              const SizedBox(width: 12),
+              Text(
+                amount == 0 ? 'Sans coût' : formatMoney(amount),
+                style: amount == 0
+                    ? AppTextStyles.bodySmall
+                    : AppTextStyles.figure.copyWith(fontSize: 15),
               ),
-            ),
+            ],
           ),
-          const SizedBox(width: 10),
-          Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: TextStyle(
-                color: valueColor,
-                fontSize: 13,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ),
+          const SizedBox(height: 2),
+          for (final line in lines) Text(line, style: AppTextStyles.bodySmall),
         ],
       ),
     );
   }
-}
-
-class _MessageCard extends StatelessWidget {
-  const _MessageCard({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: _cardDecoration(),
-      child: Row(
-        children: [
-          const Icon(Icons.warning_amber_rounded, color: AppColors.warning),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              message,
-              style: const TextStyle(
-                color: AppColors.text,
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-BoxDecoration _cardDecoration() {
-  return BoxDecoration(
-    color: Colors.white,
-    borderRadius: BorderRadius.circular(16),
-    border: Border.all(color: AppColors.border),
-    boxShadow: [
-      BoxShadow(
-        color: Colors.black.withValues(alpha: 0.04),
-        blurRadius: 12,
-        offset: const Offset(0, 6),
-      ),
-    ],
-  );
 }

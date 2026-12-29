@@ -1,80 +1,78 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 import '../models/app_user.dart';
 import '../services/equipement_api.dart';
 import '../theme/app_colors.dart';
 import '../utils/material_visual.dart';
 import '../widgets/detail/detail_info_row.dart';
-import '../widgets/profile_icon_button.dart';
+import '../utils/format_helpers.dart';
+import '../widgets/agri_app_bar.dart';
+import '../widgets/agri_page_body.dart';
+import '../widgets/agri_panel.dart';
+import '../theme/app_spacing.dart';
 
 /// Vue detail d'un equipement permanent.
 /// Affiche les informations cles + le cout horaire calcule par le backend
 /// (amortissement + entretien) selon les references scientifiques ASABE / INRA.
-class EquipmentDetailScreen extends StatelessWidget {
+class EquipmentDetailScreen extends StatefulWidget {
   const EquipmentDetailScreen({
     super.key,
     required this.user,
     required this.equipment,
+    required this.onEdit,
   });
 
   final AppUser user;
   final EquipmentItem equipment;
 
+  /// Ouvre le formulaire, puis rend la fiche à jour.
+  final Future<EquipmentItem?> Function(EquipmentItem) onEdit;
+
+  @override
+  State<EquipmentDetailScreen> createState() => _EquipmentDetailScreenState();
+}
+
+class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
+  late EquipmentItem equipment = widget.equipment;
+
+  Future<void> _edit() async {
+    final updated = await widget.onEdit(equipment);
+    if (updated == null || !mounted) return;
+    setState(() => equipment = updated);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
+      backgroundColor: AppColors.scaffoldBackground,
+      body: AgriPageBody.form(
         child: Column(
           children: [
-            _Header(user: user, onBack: () => Navigator.of(context).maybePop()),
+            AgriAppBar(
+              title: 'Équipement',
+              primaryAction: AgriPageAction(
+                label: 'Modifier',
+                icon: Icons.edit_outlined,
+                onPressed: _edit,
+              ),
+            ),
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                padding: AppSpacing.page,
                 child: Column(
                   children: [
-                    _Avatar(
-                      visual: resolveMaterialVisual(
-                        referenceName: equipment.referenceName,
-                        family: equipment.family,
+                    DetailHeader(
+                      leading: _Avatar(
+                        visual: resolveMaterialVisual(
+                          referenceName: equipment.referenceName,
+                          family: equipment.family,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      equipment.internalName,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: AppColors.text,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'ID:${equipment.id.toString().padLeft(6, '0')}',
-                      style: const TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
+                      title: equipment.internalName,
+                      subtitle: equipment.referenceName,
                     ),
                     const SizedBox(height: 20),
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: const Color(0xFFE1ECE8)),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.04),
-                            blurRadius: 12,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: Column(children: _buildRows()),
-                    ),
+                    AgriPanel(dividerIndent: 50, children: _buildRows()),
                   ],
                 ),
               ),
@@ -91,7 +89,7 @@ class EquipmentDetailScreen extends StatelessWidget {
     rows.add(
       DetailInfoRow(
         icon: Icons.calendar_today_outlined,
-        label: "Date d'acquisition",
+        label: 'Année d’achat',
         value: equipment.acquisitionYear != null
             ? equipment.acquisitionYear.toString()
             : 'Non renseignée',
@@ -117,9 +115,9 @@ class EquipmentDetailScreen extends StatelessWidget {
     if (equipment.purchasePrice > 0) {
       rows.add(
         DetailInfoRow(
-          icon: Icons.attach_money,
-          label: "Prix d'achat",
-          value: '${_fmt(equipment.purchasePrice)} MAD',
+          icon: Icons.sell_outlined,
+          label: 'Prix d’achat',
+          value: formatMoney(equipment.purchasePrice, decimals: 0),
         ),
       );
     }
@@ -128,7 +126,7 @@ class EquipmentDetailScreen extends StatelessWidget {
       DetailInfoRow(
         icon: Icons.timelapse_outlined,
         label: 'Heures par an',
-        value: '${_fmt(equipment.annualHours)} h',
+        value: '${formatQuantity(equipment.annualHours)} h',
       ),
     );
 
@@ -136,15 +134,16 @@ class EquipmentDetailScreen extends StatelessWidget {
       DetailInfoRow(
         icon: Icons.schedule_outlined,
         label: 'Durée de vie retenue',
-        value: '${_fmt(equipment.lifeYears)} ans',
+        value: '${formatQuantity(equipment.lifeYears)} ans',
       ),
     );
 
     rows.add(
       DetailInfoRow(
         icon: Icons.payments_outlined,
-        label: "Coût d'utilisation",
-        value: '${_fmt(equipment.hourlyCostWithoutFuel)} MAD/h',
+        label: 'Coût d’utilisation',
+        value:
+            '${formatNumber(equipment.hourlyCostWithoutFuel, decimals: 2)} $moneySymbol/h',
       ),
     );
 
@@ -152,7 +151,8 @@ class EquipmentDetailScreen extends StatelessWidget {
       DetailInfoRow(
         icon: Icons.trending_down_outlined,
         label: 'Amortissement',
-        value: '${_fmt(equipment.hourlyDepreciation)} MAD/h',
+        value:
+            '${formatNumber(equipment.hourlyDepreciation, decimals: 2)} $moneySymbol/h',
       ),
     );
 
@@ -160,7 +160,8 @@ class EquipmentDetailScreen extends StatelessWidget {
       DetailInfoRow(
         icon: Icons.build_outlined,
         label: 'Entretien',
-        value: '${_fmt(equipment.hourlyMaintenance)} MAD/h',
+        value:
+            '${formatNumber(equipment.hourlyMaintenance, decimals: 2)} $moneySymbol/h',
       ),
     );
 
@@ -169,7 +170,7 @@ class EquipmentDetailScreen extends StatelessWidget {
         DetailInfoRow(
           icon: Icons.local_gas_station_outlined,
           label: 'Carburant',
-          value: equipment.fuelType ?? 'Non renseigné',
+          value: equipment.fuelLabel ?? 'Non renseigné',
         ),
       );
       if (equipment.consumptionLH != null && equipment.consumptionLH! > 0) {
@@ -177,7 +178,7 @@ class EquipmentDetailScreen extends StatelessWidget {
           DetailInfoRow(
             icon: Icons.water_drop_outlined,
             label: 'Consommation',
-            value: '${_fmt(equipment.consumptionLH!)} L/h',
+            value: '${formatQuantity(equipment.consumptionLH!)} L/h',
           ),
         );
       }
@@ -185,7 +186,7 @@ class EquipmentDetailScreen extends StatelessWidget {
 
     rows.add(
       DetailInfoRow(
-        icon: Icons.chat_bubble_outline,
+        icon: Icons.health_and_safety_outlined,
         label: 'État',
         value: '',
         trailing: DetailStateBadge(
@@ -196,11 +197,6 @@ class EquipmentDetailScreen extends StatelessWidget {
     );
 
     return rows;
-  }
-
-  String _fmt(double value) {
-    if (value == value.roundToDouble()) return value.toStringAsFixed(0);
-    return value.toStringAsFixed(2);
   }
 
   String _stateLabel(String state) {
@@ -223,51 +219,16 @@ class EquipmentDetailScreen extends StatelessWidget {
   Color _stateColor(String state) {
     switch (state.toLowerCase()) {
       case 'bon':
-        return const Color(0xFF12A36F); // vert AgriPilot
+        return AppColors.success; // vert AgriPilot
       case 'moyen':
-        return const Color(0xFFE9A23B);
+        return AppColors.warning;
       case 'mauvais':
       case 'a_reparer':
       case 'à réparer':
-        return const Color(0xFFD64545);
+        return AppColors.error;
       default:
-        return const Color(0xFF12A36F);
+        return AppColors.success;
     }
-  }
-}
-
-class _Header extends StatelessWidget {
-  const _Header({required this.user, required this.onBack});
-
-  final AppUser user;
-  final VoidCallback onBack;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-      child: Row(
-        children: [
-          IconButton(
-            tooltip: 'Retour',
-            onPressed: onBack,
-            icon: const Icon(Icons.arrow_back, color: AppColors.text),
-          ),
-          const Expanded(
-            child: Text(
-              'Equipement & Matériels',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: AppColors.text,
-                fontSize: 22,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ),
-          SizedBox(width: 48, child: ProfileIconButton(user: user)),
-        ],
-      ),
-    );
   }
 }
 
@@ -279,28 +240,13 @@ class _Avatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 130,
-      height: 130,
+      width: 72,
+      height: 72,
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            visual.background,
-            Color.lerp(visual.background, Colors.black, 0.18) ??
-                visual.background,
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: visual.background.withValues(alpha: 0.35),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
-          ),
-        ],
+        color: AppColors.primaryLight,
+        borderRadius: BorderRadius.circular(6),
       ),
-      child: Icon(visual.icon, size: 64, color: visual.foreground),
+      child: Icon(visual.icon, size: 36, color: AppColors.primaryDark),
     );
   }
 }

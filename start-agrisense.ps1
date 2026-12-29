@@ -11,6 +11,7 @@ $backend = Join-Path $root "agrisense-backend"
 $frontend = Join-Path $root "agrisense_mobile_clean"
 $logs = Join-Path $root "logs"
 $frontendBuild = Join-Path $frontend "build\web\index.html"
+$frontendBuildScript = Join-Path $frontend "tools\build-web.ps1"
 $backendDist = Join-Path $backend "dist\main.js"
 $frontendCertScript = Join-Path $frontend "tools\create-local-https-cert.ps1"
 $frontendCaCert = Join-Path $frontend "tools\certs\agrisense-local-ca.cer"
@@ -172,14 +173,9 @@ if (-not (Wait-Http "http://localhost:3002/api-docs" 90)) {
 
 if ($BuildFrontend -or -not (Test-Path $frontendBuild)) {
   Write-Host "Compilation frontend Flutter Web..."
-  Push-Location $frontend
-  try {
-    & flutter build web --release
-    if ($LASTEXITCODE -ne 0) {
-      throw "Compilation frontend echouee."
-    }
-  } finally {
-    Pop-Location
+  & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $frontendBuildScript
+  if ($LASTEXITCODE -ne 0) {
+    throw "Compilation frontend echouee."
   }
 }
 

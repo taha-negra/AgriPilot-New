@@ -66,8 +66,10 @@ class AgriWeatherIcon extends StatelessWidget {
             onDarkBackground: onDarkBackground,
           ),
           _WeatherVisualType.cloud => _CloudIcon(
+            // Code 3 : ciel couvert, rien ne dépasse du nuage.
+            hidden: code == null || code == 3,
+            daylight: _isDayWeather(dateTime, isDay),
             size: size,
-            t: t,
             compact: compact,
             onDarkBackground: onDarkBackground,
           ),
@@ -196,14 +198,17 @@ class _ClearNightIcon extends StatelessWidget {
 
 class _CloudIcon extends StatelessWidget {
   const _CloudIcon({
+    required this.hidden,
+    required this.daylight,
     required this.size,
-    required this.t,
     required this.compact,
     required this.onDarkBackground,
   });
 
+  /// Le soleil ou la lune ne se voit pas.
+  final bool hidden;
+  final bool daylight;
   final double size;
-  final double t;
   final bool compact;
   final bool onDarkBackground;
 
@@ -213,15 +218,20 @@ class _CloudIcon extends StatelessWidget {
     return Stack(
       alignment: Alignment.center,
       children: [
-        Positioned(
-          right: size * 0.1,
-          top: size * 0.12,
-          child: Icon(
-            Icons.wb_sunny_rounded,
-            color: const Color(0xFFFFC83D).withValues(alpha: 0.75),
-            size: size * (compact ? 0.34 : 0.42),
+        if (!hidden)
+          Positioned(
+            right: size * 0.1,
+            top: size * 0.12,
+            child: Icon(
+              daylight ? Icons.wb_sunny_rounded : Icons.nightlight_round,
+              color: daylight
+                  ? const Color(0xFFFFC83D).withValues(alpha: 0.75)
+                  : onDarkBackground
+                  ? const Color(0xFFEAF0FF)
+                  : const Color(0xFF5368C7),
+              size: size * (compact ? 0.34 : 0.42),
+            ),
           ),
-        ),
         Transform.translate(
           offset: Offset(dx, size * 0.03),
           child: Icon(

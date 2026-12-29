@@ -2,10 +2,11 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'api_client.dart';
 import 'auth_api.dart';
 
 class ChatbotApi {
-  ChatbotApi({http.Client? client}) : _client = client ?? http.Client();
+  ChatbotApi({http.Client? client}) : _client = client ?? ApiClient();
 
   final http.Client _client;
 
@@ -14,11 +15,13 @@ class ChatbotApi {
     required int exploitationId,
     required String question,
     String? conversationId,
+    int? parcelId,
   }) async {
     final payload = <String, dynamic>{
       'id_exploitant': exploitantId,
       'id_exploitation': exploitationId,
       'question_utilisateur': question,
+      'id_parcelle': ?parcelId,
     };
     if (conversationId != null && conversationId.trim().isNotEmpty) {
       payload['conversation_id'] = conversationId;
@@ -31,6 +34,13 @@ class ChatbotApi {
     final data = _decodeObject(response.body);
     if (response.statusCode >= 200 && response.statusCode < 300) {
       return ChatbotInteraction.fromJson(data);
+    }
+    // Au-delà de 500, le message du serveur est technique : ne pas le montrer.
+    if (response.statusCode >= 500) {
+      throw ChatbotApiException(
+        'L’assistant n’a pas réussi à répondre.',
+        response.statusCode,
+      );
     }
     final message = data['message'];
     if (message is String && message.trim().isNotEmpty) {
@@ -80,6 +90,17 @@ class ChatbotApi {
     }
     throw ChatbotApiException(
       'Chargement de la conversation impossible.',
+      response.statusCode,
+    );
+  }
+
+  Future<void> deleteConversation(String conversationId) async {
+    final response = await _client.delete(
+      Uri.parse('${AuthApi.baseUrl}/chatbot/conversations/$conversationId'),
+    );
+    if (response.statusCode >= 200 && response.statusCode < 300) return;
+    throw ChatbotApiException(
+      'La conversation n’a pas pu être supprimée.',
       response.statusCode,
     );
   }
@@ -156,10 +177,7 @@ class ChatbotInteraction {
       conversationId: _optionalText(json['conversation_id']),
       conversationTitle: _optionalText(json['conversation_title']),
       question: _text(json['question_utilisateur'], ''),
-      answer: _text(
-        json['reponse_chatbot'],
-        'Aucune reponse recue du chatbot.',
-      ),
+      answer: _text(json['reponse_chatbot'], 'L’assistant n’a pas répondu.'),
       date: _optionalText(json['date_interaction']),
     );
   }

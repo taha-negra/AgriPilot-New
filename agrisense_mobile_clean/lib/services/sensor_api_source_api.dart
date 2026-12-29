@@ -2,10 +2,11 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'api_client.dart';
 import 'auth_api.dart';
 
 class SensorApiSourceApi {
-  SensorApiSourceApi({http.Client? client}) : _client = client ?? http.Client();
+  SensorApiSourceApi({http.Client? client}) : _client = client ?? ApiClient();
 
   final http.Client _client;
 
@@ -118,7 +119,7 @@ class SensorApiSourceApi {
     final message = map['message'];
     if (message is String && message.trim().isNotEmpty) return message;
     if (message is List && message.isNotEmpty) return message.join(', ');
-    return 'Operation capteurs impossible';
+    return 'Opération capteurs impossible';
   }
 }
 
@@ -248,7 +249,7 @@ class SensorDataItem {
 
   String get displayValue {
     final current = value;
-    if (current == null) return 'Aucune donnee';
+    if (current == null) return 'Aucune donnée';
     final formatted = current % 1 == 0
         ? current.toInt().toString()
         : current.toStringAsFixed(2);
