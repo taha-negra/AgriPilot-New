@@ -5,15 +5,15 @@ Backend complet NestJS + PostgreSQL utilisant TypeORM uniquement pour la connexi
 ## Commandes demandées
 
 ```bash
-nest new agrisense-backend
-cd agrisense-backend
+nest new backend
+cd backend
 npm install @nestjs/typeorm typeorm pg @nestjs/swagger swagger-ui-express @nestjs/schedule axios
 ```
 
 ## Commandes pour ce projet généré
 
 ```bash
-cd agrisense-backend
+cd backend
 npm install
 npm run start:dev
 ```

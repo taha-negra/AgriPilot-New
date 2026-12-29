@@ -11,8 +11,8 @@ gardent ce nom.
 
 | Dossier ou fichier | Contenu |
 |---|---|
-| `agrisense-backend/` | Serveur : API REST NestJS 11, TypeScript, PostgreSQL |
-| `agrisense_mobile_clean/` | Application Flutter (web en priorité, puis mobile) |
+| `backend/` | Serveur : API REST NestJS 11, TypeScript, PostgreSQL |
+| `frontend/` | Application Flutter (web en priorité, puis mobile) |
 | `docs/` | Guides, rapports et archives du projet ([sommaire](./docs/README.md)) |
 | `tools/` | Export de la base locale et import vers une base en ligne |
 | `start-agrisense.ps1` | Démarre la base, le serveur et l'interface sous Windows |
@@ -49,13 +49,13 @@ Depuis le dossier du dépôt :
 
 ```powershell
 # Serveur
-cd agrisense-backend
+cd backend
 npm install
 Copy-Item .env.example .env   # puis remplir les valeurs
 .\scripts\apply-migrations.ps1
 
 # Interface
-cd ..\agrisense_mobile_clean
+cd ..\frontend
 flutter pub get
 ```
 
@@ -77,12 +77,12 @@ jamais être envoyé sur GitHub.
 Pour développer avec rechargement automatique, dans deux terminaux :
 
 ```powershell
-cd agrisense-backend
+cd backend
 npm run start:dev
 ```
 
 ```powershell
-cd agrisense_mobile_clean
+cd frontend
 flutter run -d chrome --web-port 5556 --dart-define=API_BASE_URL=http://localhost:3002
 ```
 
@@ -129,13 +129,13 @@ Changer `JWT_SECRET` dans `.env` déconnecte tous les utilisateurs.
 
 Les fermes, les personnes et les ventes sont fictives. Le serveur doit être lancé.
 
-| Script (`agrisense-backend/scripts/`) | Contenu | Mot de passe |
+| Script (`backend/scripts/`) | Contenu | Mot de passe |
 |---|---|---|
 | `create-demo-account.js` | Deux saisons, 6 parcelles : certaines clôturées avec leur bilan, d'autres en cours. **Pour faire découvrir l'application.** | `DEMO_PASSWORD` dans `.env` |
 | `create-linkedin-demo-account.js` | Une saison, 6 parcelles. Pour des captures ou une vidéo. | `DEMO_LINKEDIN_PASSWORD` dans `.env` |
 
 ```powershell
-cd agrisense-backend
+cd backend
 node scripts/create-demo-account.js --simulation  # vérifie les données, n'écrit rien
 node scripts/create-demo-account.js               # crée le compte
 node scripts/create-demo-account.js --refaire     # supprime ce compte et le recrée
@@ -151,14 +151,14 @@ premières versions et servent aux essais sur une base locale.
 
 ```powershell
 # Serveur
-cd agrisense-backend
+cd backend
 npm run typecheck
 npm test                # tests unitaires, dont les règles d'accès de chaque route
 npm run test:e2e        # crée puis supprime un compte dans la base de .env
 npm run test:a-a-z      # toute l'application, sur une base vide et temporaire
 
 # Interface
-cd ..\agrisense_mobile_clean
+cd ..\frontend
 flutter analyze
 flutter test
 powershell -ExecutionPolicy Bypass -File tools\build-web.ps1   # recompile build\web
@@ -178,7 +178,7 @@ jointe.
 ```
 ┌──────────────────────────┐        HTTP/JSON        ┌──────────────────────────┐
 │   Application Flutter    │ ──────────────────────► │  Serveur NestJS (3002)   │
-│   agrisense_mobile_clean │                         │  agrisense-backend       │
+│   frontend               │                         │  backend                 │
 └──────────────────────────┘                         └────────────┬─────────────┘
                                                                   │
                          ┌──────────────────────┬─────────────────┴──────┐
@@ -198,8 +198,8 @@ jointe.
 
 Pour aller plus loin :
 
-- [Architecture technique](./agrisense-backend/ARCHITECTURE.md)
-- [Règles de calcul de la planification](./agrisense-backend/CALCULS_LOGIQUES.md)
-- [Routes utilisées par l'interface](./agrisense-backend/API_FRONTEND_SIMPLE.md)
-- [Installer PostgreSQL sans Docker](./agrisense-backend/POSTGRES_LOCAL_SANS_DOCKER.md)
+- [Architecture technique](./backend/ARCHITECTURE.md)
+- [Règles de calcul de la planification](./backend/CALCULS_LOGIQUES.md)
+- [Routes utilisées par l'interface](./backend/API_FRONTEND_SIMPLE.md)
+- [Installer PostgreSQL sans Docker](./backend/POSTGRES_LOCAL_SANS_DOCKER.md)
 - [Mettre l'application en ligne](./docs/guides/DEPLOIEMENT_CLOUD_AGRIPILOT.md)

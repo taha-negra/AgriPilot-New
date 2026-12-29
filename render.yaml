@@ -5,9 +5,9 @@ services:
     plan: free
     region: frankfurt
     branch: main
-    rootDir: agrisense-backend
-    dockerfilePath: ./agrisense-backend/Dockerfile
-    dockerContext: ./agrisense-backend
+    rootDir: backend
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
     healthCheckPath: /api-docs
     autoDeploy: true
     envVars:

@@ -18,8 +18,8 @@ Une API externe gratuite (Open-Meteo) est appelée par le backend pour récupér
 
 ```
 ┌────────────────────┐         HTTP/JSON         ┌──────────────────────┐
-│  Flutter (Web/Mobile) │ ───────────────────────►  │  Backend NestJS      │
-│  agrisense_mobile_clean │                            │  agrisense-backend   │
+│ Flutter (Web/Mobile)│ ───────────────────────►  │  Backend NestJS      │
+│ frontend           │                           │  backend             │
 └────────────────────┘                            └──────────┬───────────┘
                                                              │ SQL
                                                              ▼
@@ -74,10 +74,10 @@ Une API externe gratuite (Open-Meteo) est appelée par le backend pour récupér
 
 ## 3. Organisation des fichiers
 
-### Backend (`agrisense-backend/`)
+### Backend (`backend/`)
 
 ```
-agrisense-backend/
+backend/
 ├─ src/
 │  ├─ main.ts                       # Point d'entree, ValidationPipe + filter global
 │  ├─ app.module.ts                 # Module racine (ConfigModule + TypeOrmModule async)
@@ -111,10 +111,10 @@ agrisense-backend/
 
 **Convention** : chaque module métier suit le pattern NestJS (`X.module.ts`, `X.controller.ts`, `X.service.ts`, `dto/`).
 
-### Frontend Flutter (`agrisense_mobile_clean/`)
+### Frontend Flutter (`frontend/`)
 
 ```
-agrisense_mobile_clean/
+frontend/
 ├─ lib/
 │  ├─ main.dart                     # Point d'entree, theme Material 3
 │  ├─ models/
@@ -199,11 +199,11 @@ Exemple : *un utilisateur consulte la météo de son exploitation*.
 .\start-agrisense.ps1
 
 # Ou manuellement :
-cd agrisense-backend
+cd backend
 npm install
 npm run start:dev          # Backend en watch sur http://localhost:3002
 
-cd ..\agrisense_mobile_clean
+cd ..\frontend
 flutter pub get
 flutter run -d chrome --web-port 5556 `
   --dart-define=API_BASE_URL=http://localhost:3002
@@ -213,13 +213,13 @@ flutter run -d chrome --web-port 5556 `
 
 ```powershell
 # Backend
-cd agrisense-backend
+cd backend
 npm run typecheck          # Verification TypeScript
 npm run build              # Compilation production
 npm run format             # Prettier sur src/
 
 # Frontend
-cd agrisense_mobile_clean
+cd frontend
 flutter analyze            # Linter
 flutter test               # Tests unitaires
 flutter build web --release --dart-define=API_BASE_URL=http://localhost:3002
@@ -229,7 +229,7 @@ flutter build web --release --dart-define=API_BASE_URL=http://localhost:3002
 
 ```powershell
 # Reinitialiser la base de demo
-cd agrisense-backend
+cd backend
 node scripts/refresh-test-db.js
 node scripts/create-rich-demo-account.js
 

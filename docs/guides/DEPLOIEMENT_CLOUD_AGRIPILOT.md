@@ -61,7 +61,7 @@ OPENROUTER_API_KEY=cle_openrouter
 Un modele complet existe dans:
 
 ```text
-agrisense-backend/.env.cloud.example
+backend/.env.cloud.example
 ```
 
 ## 4. Exporter la base locale
@@ -98,12 +98,12 @@ L'option `-Clean` supprime les objets existants avant restauration. Ne l'utilise
 Le backend contient un `Dockerfile`:
 
 ```text
-agrisense-backend/Dockerfile
+backend/Dockerfile
 ```
 
 Sur Render, Railway, Fly.io ou autre:
 
-1. choisir `agrisense-backend` comme dossier du service;
+1. choisir `backend` comme dossier du service;
 2. construire avec Docker;
 3. exposer le port `3002` ou utiliser la variable `PORT` fournie par la plateforme;
 4. ajouter les variables d'environnement cloud;
@@ -119,7 +119,7 @@ https://ton-backend-cloud.example.com/pdg-sensors/sensors
 Quand le backend cloud est disponible:
 
 ```powershell
-cd agrisense_mobile_clean
+cd frontend
 flutter build web --release --dart-define=API_BASE_URL=https://ton-backend-cloud.example.com
 ```
 
@@ -148,7 +148,7 @@ Si seule la base cloud pose probleme:
 
 ## 9. Points de securite
 
-- Ne jamais envoyer `agrisense-backend/.env`.
+- Ne jamais envoyer `backend/.env`.
 - Ne jamais mettre `PDG_API_KEY`, `OPENROUTER_API_KEY`, `JWT_SECRET` ou `DATABASE_URL` dans GitHub public.
 - Utiliser `DB_SSL=true` avec les bases cloud.
 - Garder une copie exportee de la base locale avant tout import cloud.

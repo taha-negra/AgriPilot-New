@@ -12,22 +12,22 @@ coverage/
 .idea/
 .vscode/
 
-agrisense-backend/.env
-agrisense-backend/node_modules/
-agrisense-backend/dist/
-agrisense-backend/coverage/
-agrisense-backend/*.log
+backend/.env
+backend/node_modules/
+backend/dist/
+backend/coverage/
+backend/*.log
 
-agrisense_mobile_clean/.dart_tool/
-agrisense_mobile_clean/build/
-agrisense_mobile_clean/.flutter-plugins-dependencies
-agrisense_mobile_clean/.pub-cache/
-agrisense_mobile_clean/.pub/
-agrisense_mobile_clean/*.log
+frontend/.dart_tool/
+frontend/build/
+frontend/.flutter-plugins-dependencies
+frontend/.pub-cache/
+frontend/.pub/
+frontend/*.log
 
 # Propres a chaque ordinateur. Les certificats sont recrees par
-# agrisense_mobile_clean/tools/create-local-https-cert.ps1.
-agrisense_mobile_clean/tools/certs/
+# frontend/tools/create-local-https-cert.ps1.
+frontend/tools/certs/
 .claude/settings.local.json
 
 captures-agripilot-mobile/

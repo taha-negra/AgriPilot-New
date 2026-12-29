@@ -7,8 +7,8 @@
 $ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$backend = Join-Path $root "agrisense-backend"
-$frontend = Join-Path $root "agrisense_mobile_clean"
+$backend = Join-Path $root "backend"
+$frontend = Join-Path $root "frontend"
 $logs = Join-Path $root "logs"
 $frontendBuild = Join-Path $frontend "build\web\index.html"
 $frontendBuildScript = Join-Path $frontend "tools\build-web.ps1"

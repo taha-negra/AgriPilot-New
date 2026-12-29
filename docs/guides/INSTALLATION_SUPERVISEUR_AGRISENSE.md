@@ -8,8 +8,8 @@ Le dossier envoye doit contenir au minimum :
 
 ```text
 AgriSense_PFE/
-  agrisense-backend/
-  agrisense_mobile_clean/
+  backend/
+  frontend/
   agrisense-base-actuelle-superviseur-20260611.zip
   INSTALLATION_SUPERVISEUR_AGRISENSE.md
 ```
@@ -122,7 +122,7 @@ meteo
 Aller dans le dossier backend :
 
 ```powershell
-cd agrisense-backend
+cd backend
 ```
 
 Creer un fichier `.env` a partir de `.env.example`.
@@ -149,7 +149,7 @@ Important :
 Depuis le dossier :
 
 ```powershell
-cd agrisense-backend
+cd backend
 ```
 
 Installer les dependances :
@@ -189,7 +189,7 @@ Ouvrir un deuxieme terminal PowerShell.
 Aller dans le dossier de l'application :
 
 ```powershell
-cd agrisense_mobile_clean
+cd frontend
 ```
 
 Installer les dependances Flutter :
@@ -262,7 +262,7 @@ Adapter `18` selon la version installee.
 Verifier le mot de passe dans :
 
 ```text
-agrisense-backend/.env
+backend/.env
 ```
 
 La valeur de `DB_PASSWORD` doit etre celle du PostgreSQL local du superviseur.
@@ -300,7 +300,7 @@ Si le port `3002` ou `5556` est deja utilise, fermer l'ancien processus ou chang
 ### Backend
 
 ```powershell
-cd agrisense-backend
+cd backend
 npm install
 npm run build
 node dist/main.js
@@ -309,7 +309,7 @@ node dist/main.js
 ### Frontend Flutter Web
 
 ```powershell
-cd agrisense_mobile_clean
+cd frontend
 flutter pub get
 flutter build web --release
 node tools/serve-web.mjs

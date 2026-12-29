@@ -14,7 +14,7 @@ import { startThrowawayServer } from "./serveur-jetable.mjs";
 
 const app =
   process.env.APP_FLUTTER ??
-  fileURLToPath(new URL("../../../agrisense_mobile_clean", import.meta.url));
+  fileURLToPath(new URL("../../../frontend", import.meta.url));
 
 function flutterCommand() {
   if (process.env.FLUTTER) return process.env.FLUTTER;

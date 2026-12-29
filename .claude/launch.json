@@ -4,7 +4,7 @@
     {
       "name": "agrisense-web",
       "runtimeExecutable": "node",
-      "runtimeArgs": ["agrisense_mobile_clean/tools/serve-web.mjs"],
+      "runtimeArgs": ["frontend/tools/serve-web.mjs"],
       "port": 5556
     }
   ]
