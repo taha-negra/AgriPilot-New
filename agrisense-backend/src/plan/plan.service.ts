@@ -3,8 +3,11 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  OnModuleInit,
 } from "@nestjs/common";
 import { DataSource } from "typeorm";
+import { countryCode } from "../common/utils/country";
+import { prepareAtStart, runOnce } from "../common/utils/once";
 import { CreatePlanDto } from "./dto/create-plan.dto";
 import { GeneratePlanDto } from "./dto/generate-plan.dto";
 import { UpdatePlanDto } from "./dto/update-plan.dto";
@@ -19,6 +22,8 @@ import {
   technicalItineraryTemplates,
   tomatoTemplate,
 } from "./technical-itinerary.templates";
+import { returnedRows } from "../common/utils/returned-rows";
+import { frenchTemplate } from "./french-itineraries";
 
 type ParcelPlanningContext = {
   id_parcelle: number;
@@ -33,6 +38,7 @@ type ParcelPlanningContext = {
   precedent_cultural: string | null;
   exploitation_latitude: number | null;
   exploitation_longitude: number | null;
+  pays?: string | null;
 };
 
 type DateWindow = {
@@ -51,7 +57,7 @@ type SetupDateAssessment = {
 };
 
 @Injectable()
-export class PlanService {
+export class PlanService implements OnModuleInit {
   private readonly logger = new Logger(PlanService.name);
   private readonly createColumns = [
     "id_parcelle_culture",
@@ -65,9 +71,12 @@ export class PlanService {
     "date_operation",
     "etat",
   ];
-  private generatedSchemaReady?: Promise<void>;
 
   constructor(private readonly dataSource: DataSource) {}
+
+  onModuleInit() {
+    prepareAtStart(this.logger, () => this.ensureGeneratedPlanningSchema());
+  }
 
   private preparePayload(dto: Record<string, any>): Record<string, any> {
     return { ...dto };
@@ -129,9 +138,11 @@ export class PlanService {
       .map((column, index) => `${column} = $${index + 1}`)
       .join(", ");
     const values = fields.map((column) => data[column] ?? null);
-    const result = await this.dataSource.query(
-      `UPDATE plan_operatoire SET ${assignments} WHERE id_plan = $${fields.length + 1} RETURNING *`,
-      [...values, id],
+    const result = returnedRows(
+      await this.dataSource.query(
+        `UPDATE plan_operatoire SET ${assignments} WHERE id_plan = $${fields.length + 1} RETURNING *`,
+        [...values, id],
+      ),
     );
     if (!result[0]) {
       throw new NotFoundException("Plan opératoire introuvable");
@@ -141,15 +152,19 @@ export class PlanService {
 
   async remove(id: number) {
     await this.ensureGeneratedPlanningSchema();
-    const generated = await this.dataSource.query(
-      `UPDATE plan_cultural SET actif = FALSE, updated_at = CURRENT_TIMESTAMP WHERE id_plan = $1 RETURNING *`,
-      [id],
+    const generated = returnedRows(
+      await this.dataSource.query(
+        `UPDATE plan_cultural SET actif = FALSE, updated_at = CURRENT_TIMESTAMP WHERE id_plan = $1 RETURNING *`,
+        [id],
+      ),
     );
     if (generated[0]) return generated[0];
 
-    const result = await this.dataSource.query(
-      `DELETE FROM plan_operatoire WHERE id_plan = $1 RETURNING *`,
-      [id],
+    const result = returnedRows(
+      await this.dataSource.query(
+        `DELETE FROM plan_operatoire WHERE id_plan = $1 RETURNING *`,
+        [id],
+      ),
     );
     if (!result[0]) {
       throw new NotFoundException("Plan opératoire introuvable");
@@ -173,8 +188,12 @@ export class PlanService {
 
     const situation = this.normalizeSituation(dto.situation_culture);
     const j0 = this.parseDateOnly(dto.date_j0_choisie);
-    const template = this.resolveTemplate(parcel, dto.sous_type_courge);
     const agronomicZone = this.inferAgronomicZoneFromParcelLocation(parcel);
+    const template = this.localTemplate(
+      this.resolveTemplate(parcel, dto.sous_type_courge),
+      agronomicZone,
+      j0,
+    );
     const windows = this.windowsForTemplate(template, agronomicZone);
     const assessment = this.assessSetupDate(j0, windows);
     const minimumDateForPreparation = this.minimumDateForPreparation(template);
@@ -200,9 +219,11 @@ export class PlanService {
       ? "Cette date se situe dans une période généralement recommandée pour cette culture."
       : "La date choisie est en dehors de la période généralement recommandée pour cette culture. Vous pouvez tout de même continuer : l'itinéraire sera généré à partir de votre date.";
     const locationNote =
-      template.key === tomatoTemplate.key
-        ? "La zone de production a été estimée automatiquement à partir de la localisation de la parcelle."
-        : null;
+      agronomicZone === "france"
+        ? template.note
+        : template.key === tomatoTemplate.key
+          ? "La zone de production a été estimée automatiquement à partir de la localisation de la parcelle."
+          : null;
 
     if (dto.preview === true) {
       const previewPlan = {
@@ -340,8 +361,12 @@ export class PlanService {
     }
 
     const requestedDate = this.parseDateOnly(dto.date_j0_choisie);
-    const template = this.resolveTemplate(parcel, dto.sous_type_courge);
     const agronomicZone = this.inferAgronomicZoneFromParcelLocation(parcel);
+    const template = this.localTemplate(
+      this.resolveTemplate(parcel, dto.sous_type_courge),
+      agronomicZone,
+      requestedDate,
+    );
     const windows = this.windowsForTemplate(template, agronomicZone);
     const minimumDateForPreparation = this.minimumDateForPreparation(template);
     const optimalDate = this.findAcceptableSetupDate(
@@ -362,6 +387,7 @@ export class PlanService {
       id_parcelle: parcel.id_parcelle,
       culture: parcel.nom_culture,
       variete: parcel.variete,
+      libelle_date: template.j0Label,
       date_reference: this.formatDateOnly(requestedDate),
       date_optimale_suggeree: this.formatDateOnly(suggestedDate),
       respecte_fenetre_optimale: assessment.isInside,
@@ -844,14 +870,16 @@ export class PlanService {
         "Cette opération est déjà réalisée. Elle ne peut plus être retirée du planning.",
       );
     }
-    const rows = await this.dataSource.query(
-      `UPDATE operation_planifiee
+    const rows = returnedRows(
+      await this.dataSource.query(
+        `UPDATE operation_planifiee
        SET actif_dans_plan = FALSE,
            visible_accueil = FALSE,
            updated_at = CURRENT_TIMESTAMP
        WHERE id_operation_planifiee = $1
        RETURNING *`,
-      [idOperation],
+        [idOperation],
+      ),
     );
     if (!rows[0])
       throw new NotFoundException("Opération planifiée introuvable");
@@ -868,8 +896,9 @@ export class PlanService {
         "Cette opération est déjà réalisée. Elle ne peut plus être réinitialisée.",
       );
     }
-    const rows = await this.dataSource.query(
-      `UPDATE operation_planifiee
+    const rows = returnedRows(
+      await this.dataSource.query(
+        `UPDATE operation_planifiee
        SET date_planifiee_utilisateur = COALESCE(date_cible_suggeree, date_cible_calculee),
            fenetre_planifiee_debut = COALESCE(fenetre_recommandee_debut, date_debut_calculee),
            fenetre_planifiee_fin = COALESCE(fenetre_recommandee_fin, date_fin_calculee),
@@ -883,7 +912,8 @@ export class PlanService {
            updated_at = CURRENT_TIMESTAMP
        WHERE id_operation_planifiee = $1
        RETURNING *`,
-      [idOperation],
+        [idOperation],
+      ),
     );
     if (!rows[0])
       throw new NotFoundException("Opération planifiée introuvable");
@@ -929,9 +959,8 @@ export class PlanService {
     };
   }
 
-  private async ensureGeneratedPlanningSchema() {
-    this.generatedSchemaReady ??= (async () => {
-      await this.dataSource.query(`
+  private readonly ensureGeneratedPlanningSchema = runOnce(async () => {
+    await this.dataSource.query(`
         CREATE TABLE IF NOT EXISTS plan_cultural (
           id_plan SERIAL PRIMARY KEY,
           id_parcelle INT NOT NULL REFERENCES parcelle(id_parcelle) ON DELETE CASCADE,
@@ -953,7 +982,7 @@ export class PlanService {
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )`);
-      await this.dataSource.query(`
+    await this.dataSource.query(`
         CREATE TABLE IF NOT EXISTS operation_planifiee (
           id_operation_planifiee SERIAL PRIMARY KEY,
           id_plan INT NOT NULL REFERENCES plan_cultural(id_plan) ON DELETE CASCADE,
@@ -1000,7 +1029,7 @@ export class PlanService {
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )`);
-      await this.dataSource.query(`
+    await this.dataSource.query(`
         CREATE TABLE IF NOT EXISTS referentiel_heures_main_oeuvre (
           id SERIAL PRIMARY KEY,
           culture VARCHAR(150) NOT NULL,
@@ -1016,77 +1045,77 @@ export class PlanService {
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )`);
-      await this.dataSource.query(
-        `ALTER TABLE plan_cultural ADD COLUMN IF NOT EXISTS type_plan VARCHAR(40) DEFAULT 'itineraire_suggere'`,
-      );
-      await this.dataSource.query(
-        `ALTER TABLE plan_cultural ADD COLUMN IF NOT EXISTS origine_plan VARCHAR(40)`,
-      );
-      await this.dataSource.query(
-        `ALTER TABLE plan_cultural ALTER COLUMN date_j0_choisie DROP NOT NULL`,
-      );
-      await this.dataSource.query(
-        `ALTER TABLE plan_cultural ALTER COLUMN situation_culture DROP NOT NULL`,
-      );
-      await this.dataSource.query(
-        `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS source_operation VARCHAR(40) DEFAULT 'suggeree_modele'`,
-      );
-      await this.dataSource.query(
-        `ALTER TABLE operation_planifiee ALTER COLUMN type_declenchement DROP NOT NULL`,
-      );
-      await this.dataSource.query(
-        `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS date_cible_suggeree DATE`,
-      );
-      await this.dataSource.query(
-        `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS fenetre_recommandee_debut DATE`,
-      );
-      await this.dataSource.query(
-        `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS fenetre_recommandee_fin DATE`,
-      );
-      await this.dataSource.query(
-        `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS date_planifiee_utilisateur DATE`,
-      );
-      await this.dataSource.query(
-        `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS fenetre_planifiee_debut DATE`,
-      );
-      await this.dataSource.query(
-        `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS fenetre_planifiee_fin DATE`,
-      );
-      await this.dataSource.query(
-        `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS est_modifiee_par_utilisateur BOOLEAN DEFAULT FALSE`,
-      );
-      await this.dataSource.query(
-        `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS date_modifiee_par_utilisateur BOOLEAN DEFAULT FALSE`,
-      );
-      await this.dataSource.query(
-        `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS est_hors_fenetre_recommandee BOOLEAN DEFAULT FALSE`,
-      );
-      await this.dataSource.query(
-        `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS date_hors_fenetre_recommandee BOOLEAN DEFAULT FALSE`,
-      );
-      await this.dataSource.query(
-        `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS note_utilisateur TEXT`,
-      );
-      await this.dataSource.query(
-        `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS actif_dans_plan BOOLEAN DEFAULT TRUE`,
-      );
-      await this.dataSource.query(
-        `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS ordre_affichage INT`,
-      );
-      await this.dataSource.query(
-        `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS statut_execution VARCHAR(40) DEFAULT 'non_executee'`,
-      );
-      await this.dataSource.query(
-        `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS id_operation_reelle INT`,
-      );
-      await this.dataSource.query(
-        `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS date_execution_reelle DATE`,
-      );
-      await this.dataSource.query(
-        `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS ecart_jours_execution INT`,
-      );
-      await this.dataSource.query(
-        `ALTER TABLE operation_planifiee
+    await this.dataSource.query(
+      `ALTER TABLE plan_cultural ADD COLUMN IF NOT EXISTS type_plan VARCHAR(40) DEFAULT 'itineraire_suggere'`,
+    );
+    await this.dataSource.query(
+      `ALTER TABLE plan_cultural ADD COLUMN IF NOT EXISTS origine_plan VARCHAR(40)`,
+    );
+    await this.dataSource.query(
+      `ALTER TABLE plan_cultural ALTER COLUMN date_j0_choisie DROP NOT NULL`,
+    );
+    await this.dataSource.query(
+      `ALTER TABLE plan_cultural ALTER COLUMN situation_culture DROP NOT NULL`,
+    );
+    await this.dataSource.query(
+      `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS source_operation VARCHAR(40) DEFAULT 'suggeree_modele'`,
+    );
+    await this.dataSource.query(
+      `ALTER TABLE operation_planifiee ALTER COLUMN type_declenchement DROP NOT NULL`,
+    );
+    await this.dataSource.query(
+      `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS date_cible_suggeree DATE`,
+    );
+    await this.dataSource.query(
+      `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS fenetre_recommandee_debut DATE`,
+    );
+    await this.dataSource.query(
+      `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS fenetre_recommandee_fin DATE`,
+    );
+    await this.dataSource.query(
+      `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS date_planifiee_utilisateur DATE`,
+    );
+    await this.dataSource.query(
+      `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS fenetre_planifiee_debut DATE`,
+    );
+    await this.dataSource.query(
+      `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS fenetre_planifiee_fin DATE`,
+    );
+    await this.dataSource.query(
+      `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS est_modifiee_par_utilisateur BOOLEAN DEFAULT FALSE`,
+    );
+    await this.dataSource.query(
+      `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS date_modifiee_par_utilisateur BOOLEAN DEFAULT FALSE`,
+    );
+    await this.dataSource.query(
+      `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS est_hors_fenetre_recommandee BOOLEAN DEFAULT FALSE`,
+    );
+    await this.dataSource.query(
+      `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS date_hors_fenetre_recommandee BOOLEAN DEFAULT FALSE`,
+    );
+    await this.dataSource.query(
+      `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS note_utilisateur TEXT`,
+    );
+    await this.dataSource.query(
+      `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS actif_dans_plan BOOLEAN DEFAULT TRUE`,
+    );
+    await this.dataSource.query(
+      `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS ordre_affichage INT`,
+    );
+    await this.dataSource.query(
+      `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS statut_execution VARCHAR(40) DEFAULT 'non_executee'`,
+    );
+    await this.dataSource.query(
+      `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS id_operation_reelle INT`,
+    );
+    await this.dataSource.query(
+      `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS date_execution_reelle DATE`,
+    );
+    await this.dataSource.query(
+      `ALTER TABLE operation_planifiee ADD COLUMN IF NOT EXISTS ecart_jours_execution INT`,
+    );
+    await this.dataSource.query(
+      `ALTER TABLE operation_planifiee
          ADD COLUMN IF NOT EXISTS heures_reference_par_ha NUMERIC(10,2),
          ADD COLUMN IF NOT EXISTS heures_estimees_utilisateur_par_ha NUMERIC(10,2),
          ADD COLUMN IF NOT EXISTS heures_utilisees_par_ha NUMERIC(10,2),
@@ -1096,17 +1125,17 @@ export class PlanService {
          ADD COLUMN IF NOT EXISTS statut_heures VARCHAR(60),
          ADD COLUMN IF NOT EXISTS heures_travail_par_ha NUMERIC(10,2),
          ADD COLUMN IF NOT EXISTS heures_main_oeuvre_par_ha NUMERIC(10,2)`,
-      );
-      await this.dataSource.query(
-        `ALTER TABLE referentiel_heures_main_oeuvre
+    );
+    await this.dataSource.query(
+      `ALTER TABLE referentiel_heures_main_oeuvre
          ADD COLUMN IF NOT EXISTS heures_reference_par_ha NUMERIC(10,2),
          ADD COLUMN IF NOT EXISTS operation_type VARCHAR(180)`,
-      );
-      await this.dataSource.query(
-        `CREATE INDEX IF NOT EXISTS idx_ref_heures_mo_lookup
+    );
+    await this.dataSource.query(
+      `CREATE INDEX IF NOT EXISTS idx_ref_heures_mo_lookup
          ON referentiel_heures_main_oeuvre(LOWER(culture), LOWER(operation), COALESCE(LOWER(systeme_conduite), ''))`,
-      );
-      await this.dataSource.query(`
+    );
+    await this.dataSource.query(`
         UPDATE operation_planifiee
         SET date_cible_suggeree = COALESCE(date_cible_suggeree, date_cible_calculee),
             fenetre_recommandee_debut = COALESCE(fenetre_recommandee_debut, date_debut_calculee),
@@ -1120,12 +1149,12 @@ export class PlanService {
             actif_dans_plan = COALESCE(actif_dans_plan, TRUE),
             statut_execution = COALESCE(statut_execution, 'non_executee')
       `);
-      await this.dataSource.query(`
+    await this.dataSource.query(`
         UPDATE operation_planifiee
         SET source_operation = 'ajoutee_par_utilisateur'
         WHERE source_operation IN ('ajoutee_manuellement', 'planification_manuelle')
       `);
-      await this.dataSource.query(`
+    await this.dataSource.query(`
         UPDATE plan_cultural
         SET origine_plan = COALESCE(
           origine_plan,
@@ -1135,7 +1164,7 @@ export class PlanService {
           END
         )
       `);
-      await this.dataSource.query(`
+    await this.dataSource.query(`
         CREATE TABLE IF NOT EXISTS stade_planifie (
           id_stade_planifie SERIAL PRIMARY KEY,
           id_plan INT NOT NULL REFERENCES plan_cultural(id_plan) ON DELETE CASCADE,
@@ -1149,21 +1178,19 @@ export class PlanService {
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )`);
-      await this.dataSource.query(
-        `CREATE INDEX IF NOT EXISTS idx_plan_cultural_parcelle_actif ON plan_cultural(id_parcelle, actif)`,
-      );
-      await this.dataSource.query(
-        `CREATE INDEX IF NOT EXISTS idx_operation_planifiee_plan ON operation_planifiee(id_plan)`,
-      );
-      await this.dataSource.query(
-        `CREATE INDEX IF NOT EXISTS idx_operation_planifiee_operation_reelle ON operation_planifiee(id_operation_reelle)`,
-      );
-      await this.dataSource.query(
-        `CREATE INDEX IF NOT EXISTS idx_stade_planifie_plan ON stade_planifie(id_plan)`,
-      );
-    })();
-    return this.generatedSchemaReady;
-  }
+    await this.dataSource.query(
+      `CREATE INDEX IF NOT EXISTS idx_plan_cultural_parcelle_actif ON plan_cultural(id_parcelle, actif)`,
+    );
+    await this.dataSource.query(
+      `CREATE INDEX IF NOT EXISTS idx_operation_planifiee_plan ON operation_planifiee(id_plan)`,
+    );
+    await this.dataSource.query(
+      `CREATE INDEX IF NOT EXISTS idx_operation_planifiee_operation_reelle ON operation_planifiee(id_operation_reelle)`,
+    );
+    await this.dataSource.query(
+      `CREATE INDEX IF NOT EXISTS idx_stade_planifie_plan ON stade_planifie(id_plan)`,
+    );
+  });
 
   private async findGeneratedPlanRow(idPlan: number) {
     const rows = await this.dataSource.query(
@@ -1365,7 +1392,26 @@ export class PlanService {
     };
   }
 
+  /** L'itineraire aux dates du pays : la France a ses propres calendriers. */
+  private localTemplate(
+    template: TechnicalItineraryTemplate,
+    agronomicZone: string | null,
+    j0: Date,
+  ) {
+    return agronomicZone === "france" ? frenchTemplate(template, j0) : template;
+  }
+
   private templateFromPlan(plan: Record<string, any>) {
+    return this.localTemplate(
+      this.cropTemplateFromPlan(plan),
+      plan.zone_agronomique_estimee ?? null,
+      plan.date_j0_choisie
+        ? this.parseDateOnly(plan.date_j0_choisie)
+        : this.todayDate(),
+    );
+  }
+
+  private cropTemplateFromPlan(plan: Record<string, any>) {
     const culture = this.normalizeText(plan.culture ?? "");
     if (this.matchesTemplate(potatoTemplate, culture)) return potatoTemplate;
     if (this.matchesTemplate(tomatoTemplate, culture)) return tomatoTemplate;
@@ -1417,12 +1463,14 @@ export class PlanService {
               p.coordonnees_polygone,
               e.latitude AS exploitation_latitude,
               e.longitude AS exploitation_longitude,
+              ex.pays,
               pc.id_parcelle_culture,
               pc.precedent_cultural,
               c.nom_culture,
               c.variete
        FROM parcelle p
        JOIN exploitation e ON e.id_exploitation = p.id_exploitation
+       JOIN exploitant ex ON ex.id_exploitant = e.id_exploitant
        LEFT JOIN LATERAL (
          SELECT *
          FROM parcelle_culture pc
@@ -1498,7 +1546,10 @@ export class PlanService {
     template: TechnicalItineraryTemplate,
     agronomicZone: string | null,
   ) {
-    if (template.key === tomatoTemplate.key) {
+    if (
+      agronomicZone !== "france" &&
+      template.key === tomatoTemplate.key
+    ) {
       if (agronomicZone === "zone_littorale") {
         return template.setupWindows.filter((window) =>
           this.normalizeText(window.scenario ?? "").includes("littorale"),
@@ -1648,6 +1699,7 @@ export class PlanService {
     if (template.key === potatoTemplate.key) {
       return assessment.scenario ?? "Campagne estimée";
     }
+    if (agronomicZone === "france") return assessment.scenario ?? null;
     if (template.key === tomatoTemplate.key) {
       if (agronomicZone === "zone_littorale") return "Zone littorale estimée";
       if (agronomicZone === "zone_interieure") {
@@ -1659,6 +1711,7 @@ export class PlanService {
   }
 
   private inferAgronomicZoneFromParcelLocation(parcel: ParcelPlanningContext) {
+    if (countryCode(parcel.pays) === "FR") return "france";
     const point = this.centroidFromPolygon(parcel.coordonnees_polygone);
     const longitude = point?.longitude ?? parcel.exploitation_longitude;
     if (longitude == null || Number.isNaN(Number(longitude)))
@@ -2240,7 +2293,11 @@ export class PlanService {
     next.heures_estimees_utilisateur_par_ha = user;
     next.heures_utilisees_par_ha = used;
     next.source_heures =
-      user !== null ? "UTILISATEUR" : reference !== null ? "REFERENCE" : "MANQUANTE";
+      user !== null
+        ? "UTILISATEUR"
+        : reference !== null
+          ? "REFERENCE"
+          : "MANQUANTE";
     next.surface_concernee = surface;
     next.heures_prevues_totales =
       used !== null && surface !== null && surface > 0
