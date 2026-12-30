@@ -7,6 +7,7 @@ import '../agri_columns.dart';
 import 'parcel_record.dart';
 import 'terrain_view.dart';
 import 'welcome_hero.dart';
+import 'welcome_layout.dart';
 
 /// Le dossier d'une parcelle, puis ce que l'application suit autour d'elle.
 class WelcomeFeatures extends StatelessWidget {
@@ -26,7 +27,7 @@ class WelcomeFeatures extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _Section(
+    return WelcomeSection(
       wide: wide,
       color: AppColors.white,
       child: Column(
@@ -38,7 +39,7 @@ class WelcomeFeatures extends StatelessWidget {
             minWidth: 220,
             gap: wide ? 32 : 20,
             children: [
-              for (final (title, text) in _others) _Point(title, text),
+              for (final (title, text) in _others) WelcomePoint(title, text),
             ],
           ),
         ],
@@ -70,28 +71,20 @@ class WelcomeSteps extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _Section(
+    return WelcomeSection(
       wide: wide,
       color: AppColors.background,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Semantics(
-            header: true,
-            child: Text(
-              'Commencer en trois étapes',
-              style: AppTextStyles.displayMedium.copyWith(
-                fontSize: wide ? 30 : 24,
-              ),
-            ),
-          ),
+          WelcomeHeading('Commencer en trois étapes', wide: wide),
           const SizedBox(height: 28),
           AgriColumns(
             minWidth: 260,
             gap: wide ? 40 : 20,
             children: [
               for (final (index, (title, text)) in _steps.indexed)
-                _Point('${index + 1}. $title', text),
+                WelcomePoint('${index + 1}. $title', text),
             ],
           ),
         ],
@@ -130,7 +123,7 @@ class WelcomeClosing extends StatelessWidget {
             ),
           ),
         ),
-        _PageWidth(
+        WelcomePageWidth(
           wide: wide,
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 400),
@@ -195,81 +188,17 @@ class WelcomeFooter extends StatelessWidget {
       color: AppColors.white,
       child: SafeArea(
         top: false,
-        child: _PageWidth(
+        child: WelcomePageWidth(
           wide: wide,
           child: const Padding(
             padding: EdgeInsets.symmetric(vertical: 20),
             child: Text(
-              'AgriPilot, gestion d’exploitation agricole',
+              'ENA-AgriPilot, gestion d’exploitation agricole',
               style: AppTextStyles.bodySmall,
             ),
           ),
         ),
       ),
-    );
-  }
-}
-
-/// Largeur et marges communes à toutes les sections.
-class _PageWidth extends StatelessWidget {
-  const _PageWidth({required this.wide, required this.child});
-
-  final bool wide;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      heightFactor: 1,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1264),
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: wide ? 32 : 20),
-          child: SizedBox(width: double.infinity, child: child),
-        ),
-      ),
-    );
-  }
-}
-
-class _Section extends StatelessWidget {
-  const _Section({
-    required this.wide,
-    required this.color,
-    required this.child,
-  });
-
-  final bool wide;
-  final Color color;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return ColoredBox(
-      color: color,
-      child: Padding(
-        padding: EdgeInsets.symmetric(vertical: wide ? 80 : 48),
-        child: _PageWidth(wide: wide, child: child),
-      ),
-    );
-  }
-}
-
-class _Point extends StatelessWidget {
-  const _Point(this.title, this.text);
-
-  final String title;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(title, style: AppTextStyles.headlineSmall.copyWith(fontSize: 16)),
-        const SizedBox(height: 4),
-        Text(text, style: AppTextStyles.bodyLarge),
-      ],
     );
   }
 }

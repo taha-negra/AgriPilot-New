@@ -118,7 +118,7 @@ function Get-BackendEnvValue {
 }
 
 Write-Host ""
-Write-Host "=== Demarrage AgriPilot ==="
+Write-Host "=== Demarrage ENA-AgriPilot ==="
 
 $databaseUrl = Get-BackendEnvValue "DATABASE_URL"
 if ($databaseUrl) {
@@ -127,7 +127,7 @@ if ($databaseUrl) {
   Ensure-Postgres
 }
 
-Write-Host "Arret des anciens serveurs AgriPilot..."
+Write-Host "Arret des anciens serveurs ENA-AgriPilot..."
 Stop-Port 3002
 Stop-Port 5556
 
@@ -202,7 +202,7 @@ if ($OpenBrowser) {
 }
 
 Write-Host ""
-Write-Host "AgriPilot est lance."
+Write-Host "ENA-AgriPilot est lance."
 Write-Host "Application locale:    https://localhost:5556"
 Write-Host "Application telephone: https://$($env:COMPUTERNAME):5556"
 Write-Host "Certificat telephone:  $frontendCaCert"

@@ -25,20 +25,8 @@ services:
         generateValue: true
       - key: JWT_EXPIRATION
         value: 7d
-      - key: SENSOR_API_ENCRYPTION_KEY
-        generateValue: true
-      - key: DEFAULT_SENSOR_API_TIMEOUT
-        value: 10000
       - key: OPEN_METEO_URL
         value: https://api.open-meteo.com/v1/forecast
-      - key: PDG_API_KEY
-        sync: false
-      - key: PDG_API_BASE_URL
-        value: https://api.visiogreenafrica.com/api/clients/pdg
-      - key: PDG_FARM_ID
-        value: 18
-      - key: PDG_API_TIMEOUT
-        value: 30000
       - key: OPENROUTER_API_KEY
         sync: false
       - key: OPENROUTER_MODEL
@@ -48,4 +36,4 @@ services:
       - key: OPENROUTER_HTTP_REFERER
         value: https://agripilot-backend.onrender.com
       - key: OPENROUTER_APP_TITLE
-        value: AgriPilot
+        value: ENA-AgriPilot

@@ -64,7 +64,7 @@ Une API externe gratuite (Open-Meteo) est appelée par le backend pour récupér
 
 ### Base de données : PostgreSQL
 
-- Schéma normalisé : 35+ tables couvrant exploitant, exploitation, parcelle, culture, plans, opérations, stocks, main d'œuvre, équipements, météo, capteurs IoT, ventes
+- Schéma normalisé : 35+ tables couvrant exploitant, exploitation, parcelle, culture, plans, opérations, stocks, main d'œuvre, équipements, météo, ventes
 - Clés étrangères avec `ON DELETE CASCADE` / `ON DELETE SET NULL` pour préserver la cohérence
 - Polygones GPS des parcelles stockés en JSONB (pas de PostGIS pour l'instant)
 - 12 migrations versionnées dans `migrations/` + schéma de référence `database.sql`
@@ -98,7 +98,6 @@ backend/
 │  ├─ main-oeuvre/, equipement/, fournisseur/    # Ressources humaines/materielles
 │  ├─ stock/, semence/, fertilisant/, produit-phyto/   # Stocks d'intrants
 │  ├─ meteo/                        # Integration Open-Meteo + previsions
-│  ├─ capteur/, mesure/             # IoT (extension future)
 │  ├─ chatbot/                      # Contexte conversationnel
 │  ├─ dashboard/                    # Vues agregees
 │  └─ geo/                          # Recherche de lieux

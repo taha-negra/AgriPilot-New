@@ -1,6 +1,6 @@
 {
-    "name": "AgriPilot",
-    "short_name": "AgriPilot",
+    "name": "ENA-AgriPilot",
+    "short_name": "ENA-AgriPilot",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#15382D",

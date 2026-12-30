@@ -41,11 +41,9 @@ const apiPrefixes = new Set([
   "operations",
   "parcelle-cultures",
   "parcelles",
-  "pdg-sensors",
   "plans",
   "productions",
   "recoltes",
-  "sensor-api-sources",
   "stocks",
   "ventes",
 ]);
@@ -120,7 +118,7 @@ function proxyApiRequest(request, response) {
     });
     response.end(
       JSON.stringify({
-        message: "Backend AgriPilot indisponible",
+        message: "Backend ENA-AgriPilot indisponible",
         detail: error.message,
       }),
     );
@@ -176,6 +174,6 @@ const server = httpsEnabled
 
 server.listen(port, host, () => {
   const protocol = httpsEnabled ? "https" : "http";
-  console.log(`AgriPilot web served at ${protocol}://${host}:${port}`);
-  console.log(`AgriPilot API proxied to ${backendUrl.origin}`);
+  console.log(`ENA-AgriPilot web served at ${protocol}://${host}:${port}`);
+  console.log(`ENA-AgriPilot API proxied to ${backendUrl.origin}`);
 });

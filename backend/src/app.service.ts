@@ -4,7 +4,7 @@
 export class AppService {
   getHealth() {
     return {
-      app: "AgriPilot",
+      app: "ENA-AgriPilot",
       status: "ok",
       swagger: "/api-docs",
     };

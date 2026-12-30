@@ -6,6 +6,7 @@ import 'package:agrisense_mobile_clean/theme/app_theme.dart';
 import 'package:agrisense_mobile_clean/widgets/satellite_photo.dart';
 import 'package:agrisense_mobile_clean/widgets/welcome/parcel_record.dart';
 import 'package:agrisense_mobile_clean/widgets/welcome/terrain_view.dart';
+import 'package:agrisense_mobile_clean/widgets/welcome/welcome_about.dart';
 import 'package:agrisense_mobile_clean/widgets/welcome/welcome_hero.dart';
 import 'package:agrisense_mobile_clean/widgets/welcome/welcome_page.dart';
 import 'package:agrisense_mobile_clean/widgets/welcome/welcome_sections.dart';
@@ -97,6 +98,36 @@ void main() {
       expect(tester.getRect(find.byType(WelcomeFeatures)).top, lessThan(800));
     });
 
+    for (final size in const [Size(320, 568), Size(1280, 800)]) {
+      testWidgets('présente le projet en ${size.width.round()} px', (
+        tester,
+      ) async {
+        await _pump(tester, _page(), size: size);
+        final about = find.byType(WelcomeAbout);
+        for (final text in [
+          'ENA Meknès',
+          'quatre ans',
+          'Pr. Hajib EL KASMI',
+          'Taha Negra',
+          'Génération Green',
+          'Google Play',
+          'aucune mesure de capteur réelle',
+        ]) {
+          expect(
+            find.descendant(of: about, matching: find.textContaining(text)),
+            findsWidgets,
+            reason: text,
+          );
+        }
+        if (size.width > 900) {
+          await tester.tap(find.text('À propos'));
+          await tester.pumpAndSettle();
+          expect(tester.getRect(about).top, closeTo(0, 1));
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
+
     testWidgets('défile, même en partant de la photo', (tester) async {
       await _pump(tester, _page(), size: const Size(375, 760));
       final before = tester.getTopLeft(find.byType(WelcomeFeatures)).dy;
@@ -109,7 +140,11 @@ void main() {
     });
 
     testWidgets('reste utilisable avec un texte très agrandi', (tester) async {
-      for (final size in const [Size(375, 667), Size(1280, 800)]) {
+      for (final size in const [
+        Size(375, 667),
+        Size(900, 600),
+        Size(1280, 800),
+      ]) {
         await _pump(tester, _page(), size: size, textScale: 2);
         expect(tester.takeException(), isNull);
       }
@@ -253,7 +288,7 @@ void main() {
     testWidgets('ne montre les données d’aucune ferme', (tester) async {
       await _pump(tester, _page(), size: const Size(1280, 800));
       expect(find.textContaining('MAD'), findsNothing);
-      expect(find.textContaining('démonstration'), findsNothing);
+      expect(find.textContaining('ferme de démonstration'), findsNothing);
       expect(find.text('Images Esri'), findsWidgets);
     });
   });

@@ -4,7 +4,6 @@ import '../models/app_user.dart';
 import '../models/farm_parcel.dart';
 import '../screens/add_parcels_screen.dart';
 import '../screens/agricultural_operations_screen.dart';
-import '../screens/connected_sensors_screen.dart';
 import '../screens/cost_details_screen.dart';
 import '../screens/equipment_screen.dart';
 import '../screens/labor_economy_screen.dart';
@@ -13,6 +12,7 @@ import '../screens/margins_screen.dart';
 import '../screens/parcel_comparison_screen.dart';
 import '../screens/planning_screen.dart';
 import '../screens/sales_screen.dart';
+import '../screens/sensors_screen.dart';
 import '../screens/stock_hub_screen.dart';
 import '../services/exploitation_api.dart';
 import '../services/parcelle_api.dart';
@@ -105,7 +105,7 @@ class _ModulePageState extends State<ModulePage> with LiveServerData {
       case AppModule.stocks:
         return StockHubScreen(user: user, exploitation: farm);
       case AppModule.sensors:
-        return ConnectedSensorsScreen(user: user, exploitation: farm);
+        return const SensorsScreen();
       case AppModule.workforce:
         return MainOeuvreScreen(user: user, exploitation: farm);
       case AppModule.equipment:

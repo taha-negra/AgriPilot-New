@@ -23,7 +23,7 @@ class ApiSession {
   static void Function()? onExpired;
 }
 
-/// Client HTTP des services AgriPilot : ajoute le jeton de connexion aux appels
+/// Client HTTP des services ENA-AgriPilot : ajoute le jeton de connexion aux appels
 /// de l'API, et seulement a ceux-la, puis signale les sessions expirees.
 ///
 /// Les lectures passent par [ApiCache] : une page deja ouverte s'affiche sans
@@ -71,8 +71,8 @@ class ApiClient extends http.BaseClient {
     if (token != null) request.headers['Authorization'] = 'Bearer $token';
     final response = await _inner.send(request);
 
-    // Un 401 peut aussi venir d'un mauvais mot de passe ou d'un fournisseur de
-    // capteurs. Seule une session refusee porte l'en-tete `WWW-Authenticate`.
+    // Un 401 peut aussi venir d'un mauvais mot de passe. Seule une session
+    // refusee porte l'en-tete `WWW-Authenticate`.
     final sessionRefused =
         response.statusCode == 401 &&
         response.headers.containsKey('www-authenticate');

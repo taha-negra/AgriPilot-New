@@ -44,7 +44,7 @@ enum AppModule {
   ),
   sensors(
     'Capteurs',
-    'Mesures du sol et du climat',
+    'Exemple de suivi du sol et du climat',
     Icons.sensors_outlined,
     AppSection.crops,
   ),

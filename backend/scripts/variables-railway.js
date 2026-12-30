@@ -17,7 +17,7 @@ const READ_ONLY =
   "utilisateur.demo@gmail.com,demo*@agrisense.test,test*@agrisense.test";
 
 /** Repris du fichier .env. Sans la clé de l'assistant, le reste fonctionne. */
-const REQUIRED = ["DATABASE_URL", "SENSOR_API_ENCRYPTION_KEY"];
+const REQUIRED = ["DATABASE_URL"];
 const OPTIONAL = ["OPENROUTER_API_KEY", "OPENROUTER_MODEL"];
 
 function main() {

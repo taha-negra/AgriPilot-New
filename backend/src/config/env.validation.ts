@@ -35,24 +35,6 @@ export const envValidationSchema = Joi.object({
     .uri()
     .default("https://api.open-meteo.com/v1/forecast"),
 
-  // La valeur par defaut est publique : en ligne, il en faut une vraie.
-  SENSOR_API_ENCRYPTION_KEY: Joi.string()
-    .min(24)
-    .when("NODE_ENV", {
-      is: "production",
-      then: Joi.required(),
-      otherwise: Joi.string().default(
-        "agri-pilot-dev-sensor-api-key-change-me",
-      ),
-    }),
-  DEFAULT_SENSOR_API_TIMEOUT: Joi.number().integer().min(1000).default(10000),
-  PDG_API_KEY: Joi.string().allow("").optional(),
-  PDG_API_BASE_URL: Joi.string()
-    .uri()
-    .default("https://api.visiogreenafrica.com/api/clients/pdg"),
-  PDG_FARM_ID: Joi.number().integer().positive().default(18),
-  PDG_API_TIMEOUT: Joi.number().integer().min(1000).default(30000),
-
   OPENROUTER_API_KEY: Joi.string().allow("").optional(),
   OPENROUTER_MODEL: Joi.string().default(DEFAULT_OPENROUTER_MODELS),
   OPENROUTER_BASE_URL: Joi.string()
@@ -61,7 +43,7 @@ export const envValidationSchema = Joi.object({
   OPENROUTER_HTTP_REFERER: Joi.string()
     .uri({ allowRelative: false })
     .default("http://localhost:5556"),
-  OPENROUTER_APP_TITLE: Joi.string().default("AgriPilot"),
+  OPENROUTER_APP_TITLE: Joi.string().default("ENA-AgriPilot"),
 
   // Sites autorises a appeler l'API. En ligne, l'interface est a la meme
   // adresse que l'API : aucun autre site n'en a besoin.
@@ -89,12 +71,6 @@ export interface AgriPilotEnv {
   DB_SSL: boolean;
   DB_SSL_REJECT_UNAUTHORIZED: boolean;
   OPEN_METEO_URL: string;
-  SENSOR_API_ENCRYPTION_KEY: string;
-  DEFAULT_SENSOR_API_TIMEOUT: number;
-  PDG_API_KEY?: string;
-  PDG_API_BASE_URL: string;
-  PDG_FARM_ID: number;
-  PDG_API_TIMEOUT: number;
   OPENROUTER_API_KEY?: string;
   OPENROUTER_MODEL: string;
   OPENROUTER_BASE_URL: string;

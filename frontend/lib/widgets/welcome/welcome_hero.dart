@@ -26,6 +26,7 @@ class WelcomeHero extends StatefulWidget {
     required this.onRegister,
     required this.onFeatures,
     required this.onSteps,
+    required this.onAbout,
   });
 
   final double height;
@@ -34,6 +35,7 @@ class WelcomeHero extends StatefulWidget {
   final VoidCallback onRegister;
   final VoidCallback onFeatures;
   final VoidCallback onSteps;
+  final VoidCallback onAbout;
 
   @override
   State<WelcomeHero> createState() => _WelcomeHeroState();
@@ -147,6 +149,7 @@ class _WelcomeHeroState extends State<WelcomeHero> with PhotoTour {
                         onRegister: widget.onRegister,
                         onFeatures: widget.onFeatures,
                         onSteps: widget.onSteps,
+                        onAbout: widget.onAbout,
                       ),
                       IgnorePointer(
                         ignoring: hidePitch,
@@ -441,6 +444,7 @@ class _Header extends StatelessWidget {
     required this.onRegister,
     required this.onFeatures,
     required this.onSteps,
+    required this.onAbout,
   });
 
   final bool wide;
@@ -448,6 +452,7 @@ class _Header extends StatelessWidget {
   final VoidCallback onRegister;
   final VoidCallback onFeatures;
   final VoidCallback onSteps;
+  final VoidCallback onAbout;
 
   @override
   Widget build(BuildContext context) {
@@ -456,6 +461,10 @@ class _Header extends StatelessWidget {
       textStyle: AppTextStyles.titleSmall,
     );
     const brand = AgriPilotBrand(color: AppColors.white);
+    // Les liens s'effacent quand la barre n'a plus la place de les montrer.
+    final showLinks =
+        MediaQuery.sizeOf(context).width >=
+        MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3).scale(960);
     // Une barre de navigation garde sa hauteur : son texte grandit peu.
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.3,
@@ -474,7 +483,7 @@ class _Header extends StatelessWidget {
                     child: FittedBox(fit: BoxFit.scaleDown, child: brand),
                   ),
                 ),
-              if (wide) ...[
+              if (wide && showLinks) ...[
                 const SizedBox(width: 24),
                 TextButton(
                   onPressed: onFeatures,
@@ -485,6 +494,11 @@ class _Header extends StatelessWidget {
                   onPressed: onSteps,
                   style: link,
                   child: const Text('Comment commencer'),
+                ),
+                TextButton(
+                  onPressed: onAbout,
+                  style: link,
+                  child: const Text('À propos'),
                 ),
               ],
               if (wide) const Spacer(),
@@ -559,7 +573,7 @@ class _Pitch extends StatelessWidget {
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 480),
             child: Text(
-              'Tracez vos champs sur la photo satellite. AgriPilot y rattache les travaux, les dépenses et les ventes.',
+              'Tracez vos champs sur la photo satellite. L’application y rattache les travaux, les dépenses et les ventes.',
               style: AppTextStyles.bodyLarge.copyWith(
                 color: AppColors.white.withValues(alpha: 0.9),
                 fontSize: wide ? 18 : 15,

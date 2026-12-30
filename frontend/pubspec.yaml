@@ -1,5 +1,5 @@
 name: agrisense_mobile_clean
-description: "AgriPilot agricultural management application."
+description: "ENA-AgriPilot agricultural management application."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -43,7 +43,6 @@ dependencies:
   provider: ^6.1.2
   shared_preferences: ^2.3.5
   image_picker: ^1.2.2
-  fl_chart: ^0.70.0
   pdf: ^3.12.0
   # Pour pdf : image 4.11.0 appelle une fonction absente de archive 4.0.9.
   image: ">=4.3.0 <4.11.0"

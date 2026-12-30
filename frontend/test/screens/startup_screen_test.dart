@@ -9,10 +9,12 @@ import 'package:agrisense_mobile_clean/services/auth_token_storage.dart';
 import 'package:agrisense_mobile_clean/services/exploitation_api.dart';
 import 'package:agrisense_mobile_clean/state/auth_state.dart';
 import 'package:agrisense_mobile_clean/state/main_navigation_state.dart';
+import 'package:agrisense_mobile_clean/theme/app_fonts.dart';
 import 'package:agrisense_mobile_clean/theme/app_theme.dart';
 import 'package:agrisense_mobile_clean/widgets/agripilot_mark.dart';
 import 'package:agrisense_mobile_clean/widgets/welcome/welcome_page.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -31,6 +33,16 @@ class _MemoryStorage extends AuthTokenStorage {
 }
 
 void main() {
+  // La barre du haut se mesure avec la vraie police : celle des tests est bien
+  // plus large.
+  setUpAll(() async {
+    final loader = FontLoader(AppFonts.family);
+    for (final name in ['Regular', 'Medium', 'SemiBold']) {
+      loader.addFont(rootBundle.load('assets/fonts/Montserrat-$name.ttf'));
+    }
+    await loader.load();
+  });
+
   late Completer<http.Response> server;
 
   setUp(() => SharedPreferences.setMockInitialValues({}));

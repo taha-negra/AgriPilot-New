@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../theme/app_spacing.dart';
+import 'welcome_about.dart';
 import 'welcome_hero.dart';
 import 'welcome_sections.dart';
 
 /// Page d'accueil publique, pour qui n'est pas connecté : la photo où mesurer
-/// un champ, ce que fait l'application, puis comment commencer.
+/// un champ, ce que fait l'application, comment commencer, puis le projet.
 class WelcomePage extends StatefulWidget {
   const WelcomePage({
     super.key,
@@ -24,6 +25,7 @@ class WelcomePage extends StatefulWidget {
 class _WelcomePageState extends State<WelcomePage> {
   final _features = GlobalKey();
   final _steps = GlobalKey();
+  final _about = GlobalKey();
 
   void _goTo(GlobalKey section) {
     final target = section.currentContext;
@@ -57,9 +59,11 @@ class _WelcomePageState extends State<WelcomePage> {
                 onRegister: widget.onRegister,
                 onFeatures: () => _goTo(_features),
                 onSteps: () => _goTo(_steps),
+                onAbout: () => _goTo(_about),
               ),
               WelcomeFeatures(key: _features, wide: wide),
               WelcomeSteps(key: _steps, wide: wide),
+              WelcomeAbout(key: _about, wide: wide),
               WelcomeClosing(wide: wide, onRegister: widget.onRegister),
               WelcomeFooter(wide: wide),
             ],

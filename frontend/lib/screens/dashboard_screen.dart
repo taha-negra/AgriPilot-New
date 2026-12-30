@@ -69,7 +69,7 @@ class _DashboardScreenState extends State<DashboardScreen> with LiveServerData {
         if (!mounted) return;
         AgriSnackBar.show(
           context,
-          'Votre inscription est complète. Bienvenue dans AgriPilot.',
+          'Votre inscription est complète. Bienvenue dans ENA-AgriPilot.',
           type: AgriSnackType.success,
         );
       });

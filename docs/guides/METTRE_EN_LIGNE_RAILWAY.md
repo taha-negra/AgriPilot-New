@@ -1,4 +1,4 @@
-# Mettre AgriPilot en ligne avec Railway
+# Mettre ENA-AgriPilot en ligne avec Railway
 
 À la fin, l'application a une adresse du type `https://agripilot-….up.railway.app`, à mettre dans
 une publication LinkedIn. La base de données ne bouge pas : elle reste chez Neon.
@@ -48,14 +48,9 @@ sur LinkedIn peu après la mise en ligne**, pas trois semaines plus tard.
 | Réglage | À quoi il sert |
 |---|---|
 | `DATABASE_URL` | Joindre la base Neon |
-| `SENSOR_API_ENCRYPTION_KEY` | Relire les clés de capteurs déjà enregistrées : la même que sur l'ordinateur |
 | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` | L'assistant |
 | `JWT_SECRET` | Signer les connexions. Nouvelle valeur à chaque copie : la changer déconnecte tout le monde |
 | `READ_ONLY_ACCOUNTS` | Les comptes que l'on peut visiter sans rien modifier |
-
-**Capteurs VisioGreen.** `PDG_API_KEY` n'est pas copiée : avec elle, chaque visiteur verrait les
-mesures de la ferme partenaire. Sans elle, la page Capteurs indique que les mesures ne sont pas
-disponibles. Pour l'ajouter, il faut une clé neuve et l'accord de VisioGreen.
 
 ## 4. Régler le service
 
@@ -102,7 +97,6 @@ passe dans la publication : en ligne, ce compte se visite mais ne se modifie pas
 | Comptes créés en masse | 30 par heure et par visiteur |
 | Assistant épuisé par une personne | 15 questions par jour et par compte, 40 par visiteur |
 | Compte de démonstration abîmé | Lecture seule ; les questions d'un visiteur ne sont pas montrées aux autres |
-| Accès au réseau interne par une adresse de capteurs | Adresse refusée |
 
 Ces compteurs repartent de zéro quand l'application redémarre.
 

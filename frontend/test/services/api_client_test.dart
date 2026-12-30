@@ -63,7 +63,7 @@ void main() {
     expect(expired, 1);
   });
 
-  test('un autre 401 ne deconnecte pas (mot de passe, capteurs)', () async {
+  test('un autre 401 ne deconnecte pas (mot de passe)', () async {
     ApiSession.accessToken = 'jeton';
     await clientAnswering(401).get(apiUrl);
     expect(expired, 0);

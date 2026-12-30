@@ -23,7 +23,6 @@ import 'package:agrisense_mobile_clean/services/operation_api.dart';
 import 'package:agrisense_mobile_clean/services/parcelle_api.dart';
 import 'package:agrisense_mobile_clean/services/planning_api.dart';
 import 'package:agrisense_mobile_clean/services/recolte_api.dart';
-import 'package:agrisense_mobile_clean/services/sensor_api_source_api.dart';
 import 'package:agrisense_mobile_clean/services/vente_api.dart';
 import 'package:agrisense_mobile_clean/utils/form_input.dart';
 import 'package:agrisense_mobile_clean/utils/json_read.dart';
@@ -105,7 +104,6 @@ void main() {
   final margins = EconomicMarginApi();
   final home = HomeApi();
   final chatbot = ChatbotApi();
-  final sensors = SensorApiSourceApi();
 
   late String tokenOfMorocco;
   late AppUser moroccan;
@@ -1200,7 +1198,7 @@ void main() {
     });
   });
 
-  group('Météo, assistant et capteurs', () {
+  group('Météo et assistant', () {
     test('météo du jour et prévisions', () async {
       final now = await home.importWeather(farmId);
       expect(now, isNotNull);
@@ -1233,13 +1231,6 @@ void main() {
       );
       await chatbot.deleteConversation(first.conversationId!);
       expect(await chatbot.conversations(exploitantId: moroccan.id), isEmpty);
-    });
-
-    test('aucun capteur au départ', () async {
-      expect(
-        await sensors.findAll(exploitationId: farmId, userId: moroccan.id),
-        isEmpty,
-      );
     });
   });
 

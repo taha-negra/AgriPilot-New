@@ -589,13 +589,13 @@ export class ChatbotService implements OnModuleInit {
       "Question utilisateur:",
       question,
       "",
-      "Contexte AgriPilot disponible:",
+      "Contexte ENA-AgriPilot disponible:",
       this.contextJson(context),
       "",
       "Consignes de reponse:",
       "- Repondre en francais simple, utile pour un agriculteur.",
       "- Repondre seulement a la question posee : ne pas parler d'argent si elle porte sur autre chose.",
-      "- S'appuyer sur les donnees AgriPilot ci-dessus quand elles existent.",
+      "- S'appuyer sur les donnees ENA-AgriPilot ci-dessus quand elles existent.",
       "- Si la question demande les taches a faire sans citer de parcelle, analyser toutes les parcelles. Reprendre la situation donnee pour chaque tache : d'abord toutes celles en retard, puis celles du jour, puis celles des deux prochaines semaines. Resumer les suivantes en une ligne par parcelle.",
       `- L'exploitation est situee dans ce pays : ${country}. Adapter les periodes de culture, les organismes et la reglementation a ce pays.`,
       `- Les montants sont en ${currency}.`,
@@ -621,7 +621,7 @@ export class ChatbotService implements OnModuleInit {
   ) {
     // Sans les donnees, l'IA inventerait la suite.
     return [
-      "Contexte AgriPilot disponible:",
+      "Contexte ENA-AgriPilot disponible:",
       this.contextJson(context),
       "",
       "N'utilise que ces donnees, sans rien inventer.",
@@ -678,7 +678,7 @@ export class ChatbotService implements OnModuleInit {
           {
             role: "system",
             content:
-              "Tu es l'assistant agricole d'AgriPilot. Tu aides a comprendre les parcelles, operations, stocks, meteo, ventes, couts et marges. Tu ne remplaces pas un expert terrain. Reponds avec des titres courts et des listes, sans tableau Markdown et sans HTML.",
+              "Tu es l'assistant agricole d'ENA-AgriPilot. Tu aides a comprendre les parcelles, operations, stocks, meteo, ventes, couts et marges. Tu ne remplaces pas un expert terrain. Reponds avec des titres courts et des listes, sans tableau Markdown et sans HTML.",
           },
           {
             role: "user",
@@ -698,7 +698,7 @@ export class ChatbotService implements OnModuleInit {
             ) ?? "http://localhost:5556",
           "X-Title":
             this.text(this.configService.get<string>("OPENROUTER_APP_TITLE")) ??
-            "AgriPilot",
+            "ENA-AgriPilot",
         },
         timeout: 90000,
       },

@@ -109,10 +109,6 @@ const definitions = {
     label: "Lot de récolte",
     sql: byExploitation("lot_recolte", "id_lot_recolte"),
   },
-  sourceCapteurs: {
-    label: "Source API",
-    sql: byExploitation("sensor_api_source", "id", "exploitation_id"),
-  },
 
   stock: { label: "Stock", sql: byExploitation("stock", "id_stock") },
   semence: { label: "Semence", sql: byStock("semence", "id_semence") },
@@ -249,7 +245,6 @@ const FIELD_RESOURCES = new Map<string, OwnedResource>(
       ["cin", "mainOeuvre"],
       ["main_oeuvre_cins", "mainOeuvre"],
       ["id_main_oeuvre", "mainOeuvreNumero"],
-      ["source_id", "sourceCapteurs"],
     ] as Array<[string, OwnedResource]>
   ).map(([name, resource]) => [normalizeName(name), resource]),
 );

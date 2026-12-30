@@ -99,12 +99,12 @@ void main() {
     expect(asked, hasLength(2));
   });
 
-  test('ni erreur, ni mesure en direct, ni visiteur ne sont gardés', () async {
+  test('ni erreur, ni météo importée, ni visiteur ne sont gardés', () async {
     await client.get(at('/panne'));
     await client.get(at('/panne'));
     expect(asked, hasLength(2));
-    await client.get(at('/pdg-sensors/latest'));
-    await client.get(at('/pdg-sensors/latest'));
+    await client.get(at('/meteo/import/3'));
+    await client.get(at('/meteo/import/3'));
     expect(asked, hasLength(4));
     ApiSession.accessToken = null;
     await client.get(at('/stocks'));

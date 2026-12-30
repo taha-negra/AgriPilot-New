@@ -142,29 +142,6 @@ Utilisation frontend:
 - intrants disponibles;
 - alertes stock.
 
-### 9. IoT parcelle version actuelle
-
-Route:
-
-```http
-GET /dashboard/parcelle/1/iot
-```
-
-Utilisation frontend:
-
-- liste des capteurs;
-- derniere mesure;
-- moyenne;
-- alertes avec seuil simple `30`.
-
-Important: pour l'instant les mesures viennent du seed ou de saisies manuelles via:
-
-```http
-POST /mesures
-```
-
-Quand tu auras les APIs des capteurs, elles pourront simplement envoyer leurs valeurs vers `POST /mesures`.
-
 ## Routes CRUD utiles pour les formulaires
 
 ### Exploitation et parcelles

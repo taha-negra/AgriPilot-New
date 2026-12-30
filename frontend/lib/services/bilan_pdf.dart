@@ -27,7 +27,7 @@ Future<Uint8List> buildBilanPdf(
   final date = formatDateTimeFr(today ?? DateTime.now());
   final document = pw.Document(
     title: 'Bilan de campagne, ${bilan.parcelName}',
-    creator: 'AgriPilot',
+    creator: 'ENA-AgriPilot',
     theme: pw.ThemeData.withFont(
       base: pw.Font.ttf(regular),
       bold: pw.Font.ttf(semiBold),
@@ -122,7 +122,7 @@ pw.Widget _pageHeader() => pw.Container(
             '<svg viewBox="0 0 24 24"><path fill="#15382D" d="M11 13.2C10.6 8.9 7.6 6.4 2.5 6.5C2.4 11.4 5.5 14.1 11 13.2Z M12.6 11.2C11.9 6.2 15.2 2.9 21.6 3C21.7 9.2 18.4 12.3 12.6 11.2Z M10.8 14.5L12.8 14.5L12.8 21L10.8 21Z"/></svg>',
       ),
       pw.SizedBox(width: 6),
-      pw.Text('AgriPilot', style: _text(11, bold: true, color: _green)),
+      pw.Text('ENA-AgriPilot', style: _text(11, bold: true, color: _green)),
       pw.Spacer(),
       pw.Text('Bilan de campagne', style: _text(9, color: _soft)),
     ],

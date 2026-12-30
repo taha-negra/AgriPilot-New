@@ -1,11 +1,12 @@
-# AgriPilot
+# ENA-AgriPilot
 
 Application de gestion d'exploitation agricole, pour le Maroc et la France. Elle réunit les
 parcelles sur image satellite, le planning, les opérations, les stocks et la marge de chaque
 culture.
 
-Projet de fin d'études, commencé sous le nom AgriSense : certains dossiers et la base
-gardent ce nom.
+Projet collectif de l'ENA Meknès (Département d'économie rurale, filière Ingénierie
+agroéconomique), encadré par le Pr. Hajib EL KASMI, fédéré et développé par Taha Negra. Il a
+porté les noms AgriSense puis AgriPilot : certains dossiers et la base les gardent.
 
 ## Organisation du dépôt
 
@@ -29,7 +30,7 @@ gardent ce nom.
 - **Main d'œuvre et matériel** : salariés permanents, occasionnels et prestataires ; amortissement et entretien par heure.
 - **Récoltes, ventes et marges** : coût de production, marge par parcelle et bilan de campagne en PDF.
 - **Météo** : prévisions Open-Meteo.
-- **Capteurs** : lecture d'une source de capteurs propre à chaque exploitation.
+- **Capteurs** : page d'illustration, avec des valeurs d'exemple. Aucun capteur n'est relié.
 - **Assistant** : réponses en français à partir des données de l'exploitation (OpenRouter).
 
 ---
@@ -187,7 +188,7 @@ jointe.
                          ┌──────────────────────┬─────────────────┴──────┐
                          ▼                      ▼                        ▼
               ┌────────────────────┐  ┌──────────────────┐  ┌────────────────────────┐
-              │ PostgreSQL         │  │ Open-Meteo       │  │ OpenRouter, capteurs   │
+              │ PostgreSQL         │  │ Open-Meteo       │  │ OpenRouter             │
               │ local ou en ligne  │  │ météo            │  │ facultatifs            │
               └────────────────────┘  └──────────────────┘  └────────────────────────┘
 ```

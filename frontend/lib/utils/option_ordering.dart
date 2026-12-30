@@ -1,6 +1,6 @@
 ﻿/// Helpers d'ordre d'affichage pour les listes de choix.
 ///
-/// Regle UX AgriPilot : les options "Autre", "Autres", "Autre unite",
+/// Regle UX ENA-AgriPilot : les options "Autre", "Autres", "Autre unite",
 /// "Autre materiel", etc. doivent toujours rester en bas de liste.
 bool isOtherChoiceLabel(String? label) {
   final normalized = _normalizeChoice(label);

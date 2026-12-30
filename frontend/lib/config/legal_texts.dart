@@ -112,10 +112,6 @@ const _privacy = [
         'Assistant (OpenRouter et les modèles d’IA qu’il utilise)',
         'votre question, la conversation en cours et un résumé de votre exploitation : position, parcelles, travaux, coûts et ventes. Vos coordonnées ne sont pas jointes, et l’identité des ouvriers est retirée. Ces services peuvent conserver les messages : n’y écrivez rien de confidentiel.',
       ),
-      (
-        'Capteurs',
-        'si vous reliez les vôtres, leur fournisseur reçoit la clé d’accès et le numéro de ferme que vous avez saisis.',
-      ),
     ],
   ),
   LegalSection('Sur votre appareil', [

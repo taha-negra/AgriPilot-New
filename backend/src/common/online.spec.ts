@@ -26,11 +26,6 @@ import {
   readOnlyAccounts,
 } from "./auth/read-only";
 import { Limited, LimitsInterceptor, visitorAddress } from "./limits/limits";
-import {
-  assertPublicHost,
-  isInternalAddress,
-  PUBLIC_ONLY,
-} from "./utils/public-address";
 import { serveInterface } from "./web/interface";
 
 @Controller("essai")
@@ -101,7 +96,7 @@ describe("Mise en ligne", () => {
 
   beforeEach(async () => {
     folder = mkdtempSync(join(tmpdir(), "agripilot-interface-"));
-    writeFileSync(join(folder, "index.html"), "<title>AgriPilot</title>");
+    writeFileSync(join(folder, "index.html"), "<title>ENA-AgriPilot</title>");
     writeFileSync(join(folder, "main.dart.js"), "demarrer()");
     writeFileSync(join(folder, "logo.png"), "image");
 
@@ -240,7 +235,7 @@ describe("Mise en ligne", () => {
           .get(path)
           .set("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
           .expect(200);
-        expect(page.text).toContain("AgriPilot");
+        expect(page.text).toContain("ENA-AgriPilot");
         expect(page.headers["cache-control"]).toBe("no-cache");
       }
     });
@@ -268,54 +263,6 @@ describe("Mise en ligne", () => {
   });
 });
 
-describe("Adresses saisies par l'utilisateur", () => {
-  it("refuse le reseau interne", () => {
-    for (const address of [
-      "127.0.0.1",
-      "10.1.2.3",
-      "172.20.0.1",
-      "192.168.1.1",
-      "169.254.169.254",
-      "100.64.0.1",
-      "0.0.0.0",
-      "::1",
-      "fd12::1",
-      "fe80::1",
-      "::ffff:127.0.0.1",
-    ]) {
-      expect([address, isInternalAddress(address)]).toEqual([address, true]);
-    }
-    for (const address of ["8.8.8.8", "172.32.0.1", "2606:4700::1111"]) {
-      expect([address, isInternalAddress(address)]).toEqual([address, false]);
-    }
-  });
-
-  it("refuse aussi les autres ecritures d'une adresse interne", () => {
-    for (const url of [
-      "http://127.0.0.1/",
-      "http://2130706433/",
-      "http://0x7f.1/",
-      "http://[::1]/",
-    ]) {
-      expect(() => assertPublicHost(new URL(url).hostname)).toThrow();
-      expect(() =>
-        PUBLIC_ONLY.beforeRedirect({ hostname: new URL(url).hostname }),
-      ).toThrow();
-    }
-    expect(() => assertPublicHost("api.exemple.fr")).not.toThrow();
-  });
-
-  it("refuse un nom qui mene au reseau interne", async () => {
-    const lookup = (PUBLIC_ONLY.httpAgent as any).options.lookup;
-    for (const all of [true, false]) {
-      const error = await new Promise((resolve) =>
-        lookup("localhost", { all }, resolve),
-      );
-      expect(error).toBeInstanceOf(Error);
-    }
-  });
-});
-
 describe("Reglages de mise en ligne", () => {
   const check = (settings: Record<string, string>) =>
     envValidationSchema.validate(
@@ -325,7 +272,6 @@ describe("Reglages de mise en ligne", () => {
   const online = {
     NODE_ENV: "production",
     DATABASE_URL: "postgresql://a:b@exemple.test/base",
-    SENSOR_API_ENCRYPTION_KEY: "y".repeat(24),
   };
 
   it("se contente de l'adresse de la base", () => {
@@ -335,14 +281,5 @@ describe("Reglages de mise en ligne", () => {
     );
     expect(check({}).error?.message).toContain("DB_PASSWORD");
     expect(check({ DB_PASSWORD: "p" }).error).toBeUndefined();
-  });
-
-  it("exige une vraie cle de chiffrement en ligne seulement", () => {
-    const { SENSOR_API_ENCRYPTION_KEY: _key, ...without } = online;
-    expect(check(without).error?.message).toContain(
-      "SENSOR_API_ENCRYPTION_KEY",
-    );
-    const local = check({ DB_PASSWORD: "p" });
-    expect(local.value.SENSOR_API_ENCRYPTION_KEY).toHaveLength(39);
   });
 });

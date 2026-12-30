@@ -238,30 +238,6 @@ Aucun body JSON.
 ## 27. GET /meteo/import/1
 Aucun body JSON.
 
-## 28. POST /capteurs
-```json
-{
-  "id_parcelle": 1,
-  "type_capteur": "humidite_sol",
-  "localisation": "Secteur Nord, ligne goutte-a-goutte 3"
-}
-```
-
-## 29. POST /mesures
-```json
-{
-  "id_capteur": 1,
-  "date_mesure": "2026-05-06T10:15:00Z",
-  "valeur_mesure": 42.5
-}
-```
-
-## 30. GET /mesures/capteur/1/latest
-Aucun body JSON.
-
-## 31. GET /mesures/capteur/1/moyenne
-Aucun body JSON.
-
 ## 32. POST /chatbot
 ```json
 {

@@ -35,8 +35,6 @@ import { OperationIntrantModule } from "./operation-intrant/operation-intrant.mo
 import { MeteoModule } from "./meteo/meteo.module";
 import { DashboardModule } from "./dashboard/dashboard.module";
 import { GeoModule } from "./geo/geo.module";
-import { SensorApiSourceModule } from "./sensor-api-source/sensor-api-source.module";
-import { PdgSensorsModule } from "./pdg-sensors/pdg-sensors.module";
 
 /**
  * Garde les connexions ouvertes deux minutes au lieu de dix secondes : en ouvrir
@@ -134,8 +132,6 @@ const OPEN_CONNECTIONS = {
     MeteoModule,
     DashboardModule,
     GeoModule,
-    SensorApiSourceModule,
-    PdgSensorsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

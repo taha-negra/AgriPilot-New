@@ -30,7 +30,7 @@ class AgriPilotBrand extends StatelessWidget {
         AgriPilotMark(color: color),
         const SizedBox(width: 9),
         Text(
-          'AgriPilot',
+          'ENA-AgriPilot',
           // Un logo garde sa taille à côté de son dessin.
           textScaler: MediaQuery.textScalerOf(
             context,

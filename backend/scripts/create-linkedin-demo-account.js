@@ -2,7 +2,7 @@
 /**
  * create-linkedin-demo-account.js
  * -----------------------------------------------------------------------------
- * Cree le premier compte "vitrine" d'AgriPilot : une ferme fictive avec des
+ * Cree le premier compte "vitrine" d'ENA-AgriPilot : une ferme fictive avec des
  * donnees soignees, pour des captures d'ecran ou une video de presentation.
  *
  * Le planning vieillit avec le temps : relancer avec --refaire juste avant une
@@ -25,6 +25,6 @@ lancer({
   motDePasse: process.env.DEMO_LINKEDIN_PASSWORD,
   prenom: "Karim",
   nom: "Démo",
-  ferme: "Ferme Démo AgriPilot",
+  ferme: "Ferme Démo ENA-AgriPilot",
   prefixeCin: "DEMO-LI",
 });

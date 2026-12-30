@@ -12,7 +12,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump(const Duration(milliseconds: 600));
 
-    expect(find.text('AgriPilot'), findsOneWidget);
+    expect(find.text('ENA-AgriPilot'), findsOneWidget);
     expect(find.textContaining('Gérez votre exploitation'), findsOneWidget);
     expect(find.text('Créer un compte'), findsWidgets);
 

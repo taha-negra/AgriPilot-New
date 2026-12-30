@@ -1,9 +1,9 @@
-# Deploiement cloud AgriPilot
+# Deploiement cloud ENA-AgriPilot
 
 > Pour mettre l'application en ligne, suivre [METTRE_EN_LIGNE_RAILWAY.md](./METTRE_EN_LIGNE_RAILWAY.md).
 > Ce guide-ci reste utile pour copier la base locale vers une base en ligne (parties 4 et 5).
 
-Ce guide prepare AgriPilot pour fonctionner avec:
+Ce guide prepare ENA-AgriPilot pour fonctionner avec:
 
 - backend NestJS dans le cloud;
 - base PostgreSQL dans le cloud;
@@ -56,8 +56,6 @@ DB_SSL_REJECT_UNAUTHORIZED=false
 CORS_ORIGIN=https://ton-frontend.example.com
 JWT_SECRET=un_secret_long_de_plus_de_32_caracteres
 JWT_EXPIRATION=7d
-SENSOR_API_ENCRYPTION_KEY=une_cle_longue_pour_chiffrer_les_sources_capteurs
-PDG_API_KEY=cle_visiogreen
 OPENROUTER_API_KEY=cle_openrouter
 ```
 
@@ -114,7 +112,6 @@ Sur Render, Railway, Fly.io ou autre:
 
 ```text
 https://ton-backend-cloud.example.com/api-docs
-https://ton-backend-cloud.example.com/pdg-sensors/sensors
 ```
 
 ## 7. Builder Flutter Web pour le backend cloud
@@ -152,6 +149,6 @@ Si seule la base cloud pose probleme:
 ## 9. Points de securite
 
 - Ne jamais envoyer `backend/.env`.
-- Ne jamais mettre `PDG_API_KEY`, `OPENROUTER_API_KEY`, `JWT_SECRET` ou `DATABASE_URL` dans GitHub public.
+- Ne jamais mettre `OPENROUTER_API_KEY`, `JWT_SECRET` ou `DATABASE_URL` dans GitHub public.
 - Utiliser `DB_SSL=true` avec les bases cloud.
 - Garder une copie exportee de la base locale avant tout import cloud.

@@ -43,8 +43,7 @@ export class JwtAuthGuard implements CanActivate {
     const token = readSessionToken(request);
     const user = token ? await this.verifiedUser(token) : null;
     if (user === null) {
-      // Distingue une session refusee des autres erreurs 401 (mot de passe
-      // incorrect, cle d'un fournisseur de capteurs...).
+      // Distingue une session refusee d'un mot de passe incorrect.
       context
         .switchToHttp()
         .getResponse<Response>()

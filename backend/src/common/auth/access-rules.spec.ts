@@ -131,15 +131,10 @@ describe("Regles d'acces des routes", () => {
       "GET /itineraires",
       "GET /itineraires/:id",
       "GET /main-oeuvre-permanente/referentiel-heures",
-      "GET /pdg-sensors/latest",
-      "GET /pdg-sensors/reading-values",
-      "GET /pdg-sensors/readings",
-      "GET /pdg-sensors/sensors",
       "GET /stocks/fertilisants/references",
       "GET /stocks/fertilisants/references/grouped",
       "POST /cultures",
       "POST /itineraires",
-      "POST /sensor-api-sources/test-connection",
     ]);
     expect(namesWithMode("self")).toEqual([
       "DELETE /chatbot/conversations/:conversationId",

@@ -1,4 +1,4 @@
-name: Contrôles AgriPilot
+name: Contrôles ENA-AgriPilot
 
 on:
   push:
@@ -130,7 +130,6 @@ jobs:
             --env DATABASE_URL=postgresql://postgres:essai@localhost:5432/postgres \
             --env DB_SSL=false \
             --env JWT_SECRET="$(openssl rand -hex 32)" \
-            --env SENSOR_API_ENCRYPTION_KEY="$(openssl rand -hex 32)" \
             agripilot
           curl --silent --show-error --fail --retry 30 --retry-delay 1 --retry-all-errors \
             http://localhost:8080/health

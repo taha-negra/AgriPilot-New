@@ -38,7 +38,7 @@ class AgriPilotApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => MainNavigationState()),
       ],
       child: MaterialApp(
-        title: 'AgriPilot',
+        title: 'ENA-AgriPilot',
         navigatorKey: _navigatorKey,
         debugShowCheckedModeBanner: false,
         theme: buildAppTheme(),

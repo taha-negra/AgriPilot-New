@@ -50,7 +50,7 @@ Le fichier `seed-data.sql` vide les tables puis insere un jeu de donnees complet
 - 100 parcelle-cultures
 - 100 plans
 - 300 operations agricoles
-- main-d'oeuvre, equipements, stocks, intrants, productions, ventes, analyses, meteo, capteurs, mesures et chatbot
+- main-d'oeuvre, equipements, stocks, intrants, productions, ventes, analyses, meteo et chatbot
 
 Commande PowerShell:
 

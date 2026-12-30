@@ -160,7 +160,6 @@ export async function startThrowawayServer({ port, settings: extra } = {}) {
         DB_PASSWORD: password,
         DB_DATABASE: settings.database,
         JWT_SECRET: randomBytes(32).toString("hex"),
-        SENSOR_API_ENCRYPTION_KEY: randomBytes(32).toString("hex"),
         OPENROUTER_API_KEY: "essai",
         OPENROUTER_BASE_URL: `http://127.0.0.1:${assistant.address().port}`,
         ...extra,

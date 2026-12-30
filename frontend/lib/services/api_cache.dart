@@ -60,12 +60,8 @@ class ApiCache {
 
   Stream<String> get updates => _updates.stream;
 
-  /// Les capteurs donnent des mesures en direct, et cette lecture de la météo
-  /// en fait venir une nouvelle : jamais de copie.
-  static bool keeps(String path) =>
-      !path.startsWith('/pdg-sensors/') &&
-      !path.startsWith('/meteo/import/') &&
-      !RegExp(r'^/sensor-api-sources/\d+/').hasMatch(path);
+  /// Cette lecture de la météo en fait venir une nouvelle : jamais de copie.
+  static bool keeps(String path) => !path.startsWith('/meteo/import/');
 
   /// Listes communes à toutes les exploitations : aucune saisie ne les change.
   static bool _isReference(String path) =>
@@ -127,11 +123,7 @@ class ApiCache {
 
     final topic = path.split('/')[1];
     // Ces parties de l'app ne modifient aucune autre donnée.
-    final isApart = const {
-      'chatbot',
-      'meteo',
-      'sensor-api-sources',
-    }.contains(topic);
+    final isApart = const {'chatbot', 'meteo'}.contains(topic);
     final outdated = <String>[];
     for (final MapEntry(key: other, value: page) in _pages.entries) {
       final sameTopic = other.split('/')[1] == topic;
