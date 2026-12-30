@@ -66,6 +66,20 @@ void main() {
     expect(_pages(await buildBilanPdf(_bilan(empty: true))), 1);
   });
 
+  test('une vente sans client laisse un tiret, pas le produit', () {
+    EconomicMarginSaleDetail sale(String? client) =>
+        EconomicMarginSaleDetail.fromJson({
+          'date': '2026-08-10',
+          'produit': 'Tomate',
+          'quantite': 44000,
+          'prixUnitaire': 2.1,
+          'montantTotal': 92400,
+          'client': client,
+        });
+    expect(saleCells(sale(null))[1], '–');
+    expect(saleCells(sale('Marché de gros'))[1], 'Marché de gros');
+  });
+
   test('le nom du fichier est accepté partout', () {
     expect(bilanFileName(_bilan()), 'Bilan Grand Chemin 2026.pdf');
     expect(

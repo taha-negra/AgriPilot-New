@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'dart:ui' show Color;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -334,19 +335,20 @@ List<pw.Widget> _sales(EconomicFinalBilan bilan) => [
       columns: const ['Date', 'Client', 'Quantité', 'Prix', 'Montant'],
       widths: const [16, 34, 20, 18, 18],
       firstNumber: 2,
-      rows: [
-        for (final sale in bilan.sales)
-          [
-            formatDateFr(sale.date),
-            sale.client ?? sale.product,
-            '${formatQuantity(sale.quantity)} ${sale.unit}',
-            formatNumber(sale.unitPrice, decimals: 2),
-            _amount(sale.totalAmount),
-          ],
-      ],
+      rows: [for (final sale in bilan.sales) saleCells(sale)],
       total: ['Total', '', '', '', _amount(bilan.summary.revenue)],
     ),
   ],
+];
+
+/// Une vente sans client laisse un tiret, comme un montant nul.
+@visibleForTesting
+List<String> saleCells(EconomicMarginSaleDetail sale) => [
+  formatDateFr(sale.date),
+  sale.client ?? '–',
+  '${formatQuantity(sale.quantity)} ${sale.unit}',
+  formatNumber(sale.unitPrice, decimals: 2),
+  _amount(sale.totalAmount),
 ];
 
 List<pw.Widget> _operations(EconomicFinalBilan bilan) {

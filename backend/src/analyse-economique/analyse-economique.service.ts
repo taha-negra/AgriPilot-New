@@ -27,6 +27,27 @@ import { UpdateAnalyseEconomiqueDto } from "./dto/update-analyse-economique.dto"
 import { returnedRows } from "../common/utils/returned-rows";
 import { operationCampaignColumn } from "../common/campaigns";
 
+const HARVEST_NAMES: Record<string, string> = {
+  manuelle: "Récolte manuelle",
+  mecanisee: "Récolte mécanisée",
+  mixte: "Récolte manuelle et mécanisée",
+};
+
+/**
+ * Le detail enregistre d'une recolte n'est que la facon de faire : « Manuelle »
+ * seul ne dirait pas de quel travail il s'agit.
+ */
+function costOperationName(row: { operation: string; categorie?: string }) {
+  const plain = (text?: string) =>
+    String(text ?? "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .trim()
+      .toLowerCase();
+  if (plain(row.categorie) !== "recolte") return row.operation;
+  return HARVEST_NAMES[plain(row.operation)] ?? row.operation;
+}
+
 @Injectable()
 export class AnalyseEconomiqueService implements OnModuleInit {
   private readonly logger = new Logger(AnalyseEconomiqueService.name);
@@ -2827,6 +2848,7 @@ export class AnalyseEconomiqueService implements OnModuleInit {
       `SELECT
          oa.date_operation AS date,
          COALESCE(NULLIF(oa.type_detaille, ''), NULLIF(oa.type_operation, ''), NULLIF(oa.categorie_operation, ''), 'Operation agricole') AS operation,
+         oa.categorie_operation AS categorie,
          COALESCE(oa.cout_intrants, 0) AS cout_intrants,
          COALESCE(oa.cout_equipement, 0) AS cout_equipements,
          COALESCE(oa.cout_carburant_mad, 0) AS cout_carburant,
@@ -2841,7 +2863,7 @@ export class AnalyseEconomiqueService implements OnModuleInit {
     );
     return rows.map((row: any) => ({
       date: row.date,
-      operation: row.operation,
+      operation: costOperationName(row),
       coutIntrants: this.round(this.number(row.cout_intrants)),
       coutEquipements: this.round(this.number(row.cout_equipements)),
       coutCarburant: this.round(this.number(row.cout_carburant)),

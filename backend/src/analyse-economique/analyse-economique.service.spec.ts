@@ -346,4 +346,26 @@ describe("AnalyseEconomiqueService - marge d'une campagne cloturee", () => {
     expect(fixed.cout).toBe(2000.5);
     expect(fixed.disponible).toBe(true);
   });
+
+  it("nomme la recolte en entier, pas seulement la facon de faire", async () => {
+    const service = serviceWithMocks();
+    service.dataSource.query.mockResolvedValue([
+      { categorie: "Recolte", operation: "Manuelle" },
+      { categorie: "Récolte", operation: "Mecanisee" },
+      { categorie: "Recolte", operation: "Mixte" },
+      { categorie: "Recolte", operation: "Deuxième récolte" },
+      { categorie: "Fertilisation", operation: "Manuelle" },
+      { categorie: null, operation: "Fumure de fond" },
+    ]);
+    const costs = await service.marginDetailCosts(1, {});
+
+    expect(costs.map((cost: any) => cost.operation)).toEqual([
+      "Récolte manuelle",
+      "Récolte mécanisée",
+      "Récolte manuelle et mécanisée",
+      "Deuxième récolte",
+      "Manuelle",
+      "Fumure de fond",
+    ]);
+  });
 });

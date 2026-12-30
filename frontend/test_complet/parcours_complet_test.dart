@@ -987,6 +987,10 @@ void main() {
       expect(bilan.production.harvestedQuantity, _about(4000));
       expect(bilan.production.remainingQuantity, _about(1000));
       expect(bilan.summary.operationsCount, 4);
+      expect(
+        bilan.costs.map((line) => line.operation),
+        contains('Récolte manuelle'),
+      );
       // Même marge nette dans Marges, dans le détail et dans le bilan.
       final margin = await marginOf(tomato);
       expect(margin.revenue, _about(15000));
