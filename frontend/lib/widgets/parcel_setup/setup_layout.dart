@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
-import '../agripilot_mark.dart';
+import '../filahapilot_mark.dart';
 import 'setup_map.dart';
 
 /// Carte et panneau d'une étape de l'inscription : côte à côte sur ordinateur,
@@ -163,7 +163,7 @@ class SetupHeader extends StatelessWidget {
                   color: AppColors.text,
                 ),
               if (wide) ...[
-                const AgriPilotBrand(color: AppColors.primary),
+                const FilahaPilotBrand(color: AppColors.primary),
                 const Spacer(),
               ] else if (onBack != null)
                 const SizedBox(width: 4),

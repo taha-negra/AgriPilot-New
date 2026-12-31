@@ -6,7 +6,7 @@ import '../services/app_session_storage.dart';
 import '../state/auth_state.dart';
 import '../state/main_navigation_state.dart';
 import '../theme/app_colors.dart';
-import '../widgets/agripilot_mark.dart';
+import '../widgets/filahapilot_mark.dart';
 import '../widgets/welcome/welcome_page.dart';
 import 'login_screen.dart';
 import 'register_screen.dart';
@@ -74,7 +74,7 @@ class _StartupScreenState extends State<StartupScreen> {
               onLogin: () => _replaceWith(const LoginScreen()),
               onRegister: () => _replaceWith(const RegisterScreen()),
             )
-          : const Center(child: AgriPilotBrand(color: AppColors.white)),
+          : const Center(child: FilahaPilotBrand(color: AppColors.white)),
     );
   }
 }

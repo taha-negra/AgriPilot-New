@@ -1,12 +1,17 @@
-# ENA-AgriPilot
+# FilahaPilot
 
-Application de gestion d'exploitation agricole, pour le Maroc et la France. Elle réunit les
-parcelles sur image satellite, le planning, les opérations, les stocks et la marge de chaque
-culture.
+Application de gestion d'exploitation agricole, pour le Maroc. Elle réunit les parcelles
+sur image satellite, le planning, les opérations, les stocks et la marge de chaque culture.
 
-Projet collectif de l'ENA Meknès (Département d'économie rurale, filière Ingénierie
-agroéconomique), encadré par le Pr. Hajib EL KASMI, fédéré et développé par Taha Negra. Il a
-porté les noms AgriSense puis AgriPilot : certains dossiers et la base les gardent.
+Travail collectif mené dans le cadre de projets de fin d'études au Département d'Économie
+Rurale de l'ENA Meknès, sous l'encadrement du Pr. Hajib EL KASMI. L'application s'appuie sur
+cinq projets : ceux d'Abdelghani AIT SAID (promotion 74), de Khaoula BOUKAICI, Nassima
+EL HILALI et Dina LAHLALI (promotion 76), et de Mohamed Reda FARD (promotion 77). Taha Negra
+(promotion 78) a finalisé le projet et développé l'application.
+
+Le pays se règle dans `frontend/lib/models/country.dart` : la France y est prête, mais fermée à
+l'inscription. Le projet a porté les noms AgriSense, AgriPilot puis ENA-AgriPilot :
+certains dossiers et la base les gardent.
 
 ## Organisation du dépôt
 
@@ -24,7 +29,7 @@ porté les noms AgriSense puis AgriPilot : certains dossiers et la base les gard
 ## Fonctions
 
 - **Parcelles** : contour tracé sur image satellite, surface calculée, sol, irrigation et historique des cultures.
-- **Planning** : calendrier des travaux proposé selon la culture et la date de départ, avec des itinéraires marocains et français.
+- **Planning** : calendrier des travaux proposé selon la culture et la date de départ, pour cinq cultures.
 - **Opérations** : travaux prévus et réalisés, avec le coût de la main d'œuvre, du matériel et des intrants.
 - **Stocks** : achats, consommations et seuils d'alerte.
 - **Main d'œuvre et matériel** : salariés permanents, occasionnels et prestataires ; amortissement et entretien par heure.
@@ -207,4 +212,4 @@ Pour aller plus loin :
 - [Routes utilisées par l'interface](./backend/API_FRONTEND_SIMPLE.md)
 - [Installer PostgreSQL sans Docker](./backend/POSTGRES_LOCAL_SANS_DOCKER.md)
 - [Mettre l'application en ligne avec Railway](./docs/guides/METTRE_EN_LIGNE_RAILWAY.md)
-- [Copier la base locale vers une base en ligne](./docs/guides/DEPLOIEMENT_CLOUD_AGRIPILOT.md)
+- [Copier la base locale vers une base en ligne](./docs/guides/DEPLOIEMENT_CLOUD.md)

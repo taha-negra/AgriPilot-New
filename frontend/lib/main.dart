@@ -10,11 +10,11 @@ import 'theme/app_theme.dart';
 import 'widgets/agri_fade.dart';
 
 void main() {
-  runApp(const AgriPilotApp());
+  runApp(const FilahaPilotApp());
 }
 
-class AgriPilotApp extends StatelessWidget {
-  const AgriPilotApp({super.key});
+class FilahaPilotApp extends StatelessWidget {
+  const FilahaPilotApp({super.key});
 
   static final _navigatorKey = GlobalKey<NavigatorState>();
 
@@ -38,7 +38,7 @@ class AgriPilotApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => MainNavigationState()),
       ],
       child: MaterialApp(
-        title: 'ENA-AgriPilot',
+        title: 'FilahaPilot',
         navigatorKey: _navigatorKey,
         debugShowCheckedModeBanner: false,
         theme: buildAppTheme(),

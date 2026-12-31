@@ -12,7 +12,7 @@ import type { CookieOptions, Request, Response } from "express";
  * Les autres clients (mobile, scripts, Swagger) utilisent l'en-tete
  * `Authorization: Bearer <access_token>`.
  */
-export const SESSION_COOKIE = "agripilot_session";
+export const SESSION_COOKIE = "filahapilot_session";
 
 function cookieOptions(request: Request): CookieOptions {
   const forwardedProto = String(request.headers["x-forwarded-proto"] ?? "")

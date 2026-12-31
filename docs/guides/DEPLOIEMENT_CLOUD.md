@@ -1,9 +1,9 @@
-# Deploiement cloud ENA-AgriPilot
+# Deploiement cloud FilahaPilot
 
 > Pour mettre l'application en ligne, suivre [METTRE_EN_LIGNE_RAILWAY.md](./METTRE_EN_LIGNE_RAILWAY.md).
 > Ce guide-ci reste utile pour copier la base locale vers une base en ligne (parties 4 et 5).
 
-Ce guide prepare ENA-AgriPilot pour fonctionner avec:
+Ce guide prepare FilahaPilot pour fonctionner avec:
 
 - backend NestJS dans le cloud;
 - base PostgreSQL dans le cloud;
@@ -87,7 +87,7 @@ Utiliser la connection string directe de la base cloud. Pour Neon/Supabase, evit
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\tools\import-db-to-cloud.ps1 `
-  -DumpPath ".\exports-superviseur\agripilot-local-db-YYYYMMDD-HHMMSS.dump" `
+  -DumpPath ".\exports-superviseur\filahapilot-local-db-YYYYMMDD-HHMMSS.dump" `
   -DatabaseUrl "postgresql://USER:PASSWORD@HOST:5432/DATABASE?sslmode=require" `
   -Clean
 ```

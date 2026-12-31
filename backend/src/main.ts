@@ -72,13 +72,13 @@ async function bootstrap() {
   server.keepAliveTimeout = 65_000;
   server.headersTimeout = 66_000;
   console.log(
-    `ENA-AgriPilot running on http://localhost:${port}${hasInterface ? "" : "/api-docs"}`,
+    `FilahaPilot running on http://localhost:${port}${hasInterface ? "" : "/api-docs"}`,
   );
 }
 
 function describeApi(app: NestExpressApplication) {
   const swaggerConfig = new DocumentBuilder()
-    .setTitle("ENA-AgriPilot API")
+    .setTitle("FilahaPilot API")
     .setDescription(
       "API REST agricole pour exploitations, parcelles, operations, stocks, meteo et chatbot.",
     )

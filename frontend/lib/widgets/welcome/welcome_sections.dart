@@ -193,7 +193,7 @@ class WelcomeFooter extends StatelessWidget {
           child: const Padding(
             padding: EdgeInsets.symmetric(vertical: 20),
             child: Text(
-              'ENA-AgriPilot, gestion d’exploitation agricole',
+              'FilahaPilot, gestion d’exploitation agricole',
               style: AppTextStyles.bodySmall,
             ),
           ),

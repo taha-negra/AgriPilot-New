@@ -1,4 +1,4 @@
-# ENA-AgriPilot en ligne : l'interface et le serveur dans une seule image, à la même
+# FilahaPilot en ligne : l'interface et le serveur dans une seule image, à la même
 # adresse. Voir docs/guides/METTRE_EN_LIGNE_RAILWAY.md.
 
 # 1. L'interface (Flutter)

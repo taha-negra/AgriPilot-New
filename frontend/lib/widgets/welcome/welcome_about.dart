@@ -7,7 +7,7 @@ import '../agri_notice.dart';
 import '../agri_panel.dart';
 import 'welcome_layout.dart';
 
-/// À propos : d'où vient ENA-AgriPilot, qui l'a fait, à qui il sert et ce
+/// À propos : d'où vient FilahaPilot, qui l'a fait, à qui il sert et ce
 /// qu'il contient.
 class WelcomeAbout extends StatelessWidget {
   const WelcomeAbout({super.key, required this.wide});
@@ -16,12 +16,12 @@ class WelcomeAbout extends StatelessWidget {
 
   static const _story = [
     (
-      'Un travail commencé à plusieurs',
-      'Pendant quatre ans, plusieurs projets de fin d’études se succèdent sur le sujet, dans une démarche collective.',
+      'Cinq projets de fin d’études',
+      'Des étudiants du Département d’Économie Rurale travaillent sur le sujet, promotion après promotion.',
     ),
     (
       'Une seule application',
-      'Taha Negra fédère ces travaux, finalise le projet et développe l’application.',
+      'Dans la continuité de leurs travaux, Taha Negra finalise le projet et développe l’application.',
     ),
     (
       'Une version en ligne',
@@ -35,10 +35,19 @@ class WelcomeAbout extends StatelessWidget {
 
   static const _identity = [
     ('Établissement', 'École nationale d’agriculture de Meknès'),
-    ('Département', 'Économie rurale'),
+    ('Département', 'Économie Rurale'),
     ('Filière', 'Ingénierie agroéconomique'),
     ('Encadrement', 'Pr. Hajib EL KASMI'),
-    ('Développement', 'Taha Negra'),
+    ('Développement', 'Taha Negra, promotion 78'),
+  ];
+
+  /// Auteurs des projets qui ont précédé l'application, avec leur accord.
+  static const _authors = [
+    ('Abdelghani AIT SAID', 'Promotion 74'),
+    ('Khaoula BOUKAICI', 'Promotion 76'),
+    ('Nassima EL HILALI', 'Promotion 76'),
+    ('Dina LAHLALI', 'Promotion 76'),
+    ('Mohamed Reda FARD', 'Promotion 77'),
   ];
 
   static const _readers = [
@@ -58,7 +67,7 @@ class WelcomeAbout extends StatelessWidget {
 
   static const _figures = [
     ('Cultures avec leur calendrier de travaux', '5'),
-    ('Pays, chacun avec ses repères', '2'),
+    ('Cultures proposées à la saisie', '57'),
     ('Machines et outils de référence', '75'),
     ('Fertilisants de référence', '66'),
   ];
@@ -88,6 +97,10 @@ class WelcomeAbout extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _Rows(_identity),
+        const SizedBox(height: 28),
+        const AgriPanelTitle('Merci aux auteurs des cinq projets'),
+        const SizedBox(height: 12),
+        _Rows(_authors),
         const SizedBox(height: 20),
         const Text(
           'Le projet s’inscrit dans la stratégie Génération Green 2020-2030, avec une idée simple : mettre un outil de gestion numérique entre les mains des agriculteurs.',
@@ -112,7 +125,7 @@ class WelcomeAbout extends StatelessWidget {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 680),
                   child: Text(
-                    'ENA-AgriPilot réunit sur un même écran les parcelles, les travaux, les dépenses et les marges d’une exploitation. Il est le fruit de quatre ans de travail collectif.',
+                    'FilahaPilot réunit sur un même écran les parcelles, les travaux, les dépenses et les marges d’une exploitation. C’est le fruit d’un travail collectif, mené dans le cadre de projets de fin d’études.',
                     style: AppTextStyles.bodyLarge.copyWith(
                       fontSize: wide ? 17 : 15,
                     ),

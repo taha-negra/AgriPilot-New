@@ -340,7 +340,7 @@ export class MeteoService {
           },
           timeout: 5000,
           headers: {
-            "User-Agent": "AgriPilot-PFE/1.0",
+            "User-Agent": "FilahaPilot-PFE/1.0",
             "Accept-Language": "fr",
           },
         },
@@ -466,12 +466,12 @@ export class MeteoService {
       location.latitude,
       location.longitude,
     );
-    const [openWeatherAlerts, agriPilotAlerts] = await Promise.all([
+    const [openWeatherAlerts, filahaPilotAlerts] = await Promise.all([
       this.fetchOpenWeatherAlerts(location.latitude, location.longitude),
       this.buildAgronomicWeatherAlerts(idExploitation),
     ]);
 
-    const alerts = [...openWeatherAlerts, ...agriPilotAlerts].sort((a, b) => {
+    const alerts = [...openWeatherAlerts, ...filahaPilotAlerts].sort((a, b) => {
       const severityOrder: Record<WeatherAlertSeverity, number> = {
         danger: 0,
         warning: 1,

@@ -4,8 +4,8 @@ import '../theme/app_text_styles.dart';
 
 /// Les deux feuilles du logo, dessinées d'une seule couleur : lisibles à petite
 /// taille, là où le logo complet ne l'est plus.
-class AgriPilotMark extends StatelessWidget {
-  const AgriPilotMark({super.key, this.size = 22, required this.color});
+class FilahaPilotMark extends StatelessWidget {
+  const FilahaPilotMark({super.key, this.size = 22, required this.color});
 
   final double size;
   final Color color;
@@ -17,8 +17,8 @@ class AgriPilotMark extends StatelessWidget {
 }
 
 /// Feuilles et nom, sur une ligne.
-class AgriPilotBrand extends StatelessWidget {
-  const AgriPilotBrand({super.key, required this.color});
+class FilahaPilotBrand extends StatelessWidget {
+  const FilahaPilotBrand({super.key, required this.color});
 
   final Color color;
 
@@ -27,10 +27,10 @@ class AgriPilotBrand extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        AgriPilotMark(color: color),
+        FilahaPilotMark(color: color),
         const SizedBox(width: 9),
         Text(
-          'ENA-AgriPilot',
+          'FilahaPilot',
           // Un logo garde sa taille à côté de son dessin.
           textScaler: MediaQuery.textScalerOf(
             context,

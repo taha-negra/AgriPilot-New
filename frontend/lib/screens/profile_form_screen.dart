@@ -139,17 +139,18 @@ class _ProfileFormScreenState extends State<ProfileFormScreen> {
         AgriFormSection(
           title: 'Votre exploitation',
           children: [
-            AgriChoices<Country>(
-              label: 'Pays',
-              value: _country,
-              options: {
-                for (final country in Country.values) country: country.label,
-              },
-              helper: _country == widget.user.country
-                  ? null
-                  : 'Les montants s’afficheront en ${_country.currency}. Ceux déjà saisis ne sont pas convertis.',
-              onChanged: (country) => setState(() => _country = country),
-            ),
+            if (Country.offered.length > 1)
+              AgriChoices<Country>(
+                label: 'Pays',
+                value: _country,
+                options: {
+                  for (final country in Country.offered) country: country.label,
+                },
+                helper: _country == widget.user.country
+                    ? null
+                    : 'Les montants s’afficheront en ${_country.currency}. Ceux déjà saisis ne sont pas convertis.',
+                onChanged: (country) => setState(() => _country = country),
+              ),
             AgriTextField(
               controller: _address,
               label: 'Adresse',

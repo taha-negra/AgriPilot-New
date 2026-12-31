@@ -5,7 +5,7 @@
 $ErrorActionPreference = "Stop"
 
 $frontend = Split-Path -Parent $PSScriptRoot
-$work = Join-Path $env:TEMP "agripilot-build-web"
+$work = Join-Path $env:TEMP "filahapilot-build-web"
 
 function Find-Tool {
   param(

@@ -107,7 +107,7 @@ class _HomeScreenState extends State<HomeScreen> with LiveServerData {
         if (!mounted) return;
         AgriSnackBar.show(
           context,
-          'Votre inscription est complète. Bienvenue dans ENA-AgriPilot.',
+          'Votre inscription est complète. Bienvenue dans FilahaPilot.',
           type: AgriSnackType.success,
         );
       });

@@ -18,7 +18,7 @@ class AppLocationService {
 
     if (permission == LocationPermission.deniedForever) {
       throw const AppLocationException(
-        'La localisation est bloquée. Autorisez ENA-AgriPilot dans les paramètres.',
+        'La localisation est bloquée. Autorisez FilahaPilot dans les paramètres.',
       );
     }
 

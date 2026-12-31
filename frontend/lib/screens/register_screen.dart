@@ -191,8 +191,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
         ),
         onHome: () => _replaceWith(const StartupScreen()),
         children: [
-          _CountryChoice(value: _country, onChanged: _chooseCountry),
-          const SizedBox(height: 16),
+          if (Country.offered.length > 1) ...[
+            _CountryChoice(value: _country, onChanged: _chooseCountry),
+            const SizedBox(height: 16),
+          ],
           AuthTextField(
             controller: _fullNameController,
             label: 'Nom et prénom',
@@ -286,7 +288,7 @@ class _CountryChoice extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             spacing: 8,
             children: [
-              for (final country in Country.values)
+              for (final country in Country.offered)
                 AgriChoice(
                   label: country.label,
                   isSelected: country == value,

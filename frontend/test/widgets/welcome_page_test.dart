@@ -106,7 +106,13 @@ void main() {
         final about = find.byType(WelcomeAbout);
         for (final text in [
           'ENA Meknès',
-          'quatre ans',
+          'travail collectif',
+          'Département',
+          'Abdelghani AIT SAID',
+          'Khaoula BOUKAICI',
+          'Nassima EL HILALI',
+          'Dina LAHLALI',
+          'Mohamed Reda FARD',
           'Pr. Hajib EL KASMI',
           'Taha Negra',
           'Génération Green',
@@ -310,6 +316,10 @@ void main() {
     ) async {
       await _pump(tester, const RegisterScreen(), size: const Size(1280, 900));
       expect(find.byType(TextField), findsNWidgets(4));
+      // Un seul pays est ouvert : il n'y a rien à choisir.
+      expect(find.textContaining('Pays'), findsNothing);
+      expect(find.textContaining('France'), findsNothing);
+      expect(find.textContaining('+212'), findsOneWidget);
       await tester.enterText(find.byType(TextField).last, 'court');
       await tester.ensureVisible(find.text('Créer mon compte'));
       await tester.tap(find.text('Créer mon compte'));

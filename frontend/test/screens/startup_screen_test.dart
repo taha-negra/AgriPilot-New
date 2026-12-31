@@ -11,7 +11,7 @@ import 'package:agrisense_mobile_clean/state/auth_state.dart';
 import 'package:agrisense_mobile_clean/state/main_navigation_state.dart';
 import 'package:agrisense_mobile_clean/theme/app_fonts.dart';
 import 'package:agrisense_mobile_clean/theme/app_theme.dart';
-import 'package:agrisense_mobile_clean/widgets/agripilot_mark.dart';
+import 'package:agrisense_mobile_clean/widgets/filahapilot_mark.dart';
 import 'package:agrisense_mobile_clean/widgets/welcome/welcome_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -99,7 +99,7 @@ void main() {
       activeIndex: 0,
     );
     await open(tester);
-    expect(find.byType(AgriPilotBrand), findsOneWidget);
+    expect(find.byType(FilahaPilotBrand), findsOneWidget);
     expect(find.byType(WelcomePage), findsNothing);
 
     // Session refusée par le serveur : la page publique prend la suite.

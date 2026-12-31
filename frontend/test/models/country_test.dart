@@ -14,12 +14,23 @@ import 'package:http/testing.dart';
 
 void main() {
   setUp(() => Country.current = Country.morocco);
-  tearDown(() => Country.current = Country.morocco);
+  tearDown(() {
+    Country.current = Country.morocco;
+    Country.offered = const [Country.morocco];
+  });
 
   test('un compte sans pays est marocain', () {
     expect(Country.fromCode(null), Country.morocco);
     expect(Country.fromCode('fr'), Country.france);
     expect(AppUser.fromJson({'id_exploitant': 1}).country, Country.morocco);
+  });
+
+  test('un appareil réglé en France reste au Maroc', () {
+    const french = Locale('fr', 'FR');
+    expect(Country.ofDevice(french), Country.morocco);
+    // Le jour où la France est ouverte, le même appareil la propose.
+    Country.offered = Country.values;
+    expect(Country.ofDevice(french), Country.france);
   });
 
   test('les montants suivent le pays du compte', () {
@@ -44,6 +55,7 @@ void main() {
   testWidgets('changer de pays dans le profil change la monnaie', (
     tester,
   ) async {
+    Country.offered = Country.values;
     tester.view.physicalSize = const Size(390, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);

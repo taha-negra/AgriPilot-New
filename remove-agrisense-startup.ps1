@@ -1,7 +1,7 @@
 ﻿$ErrorActionPreference = "Stop"
 
 $startupFolder = [Environment]::GetFolderPath("Startup")
-$shortcutPath = Join-Path $startupFolder "AgriPilot.lnk"
+$shortcutPath = Join-Path $startupFolder "FilahaPilot.lnk"
 $oldShortcutPath = Join-Path $startupFolder "AgriSense.lnk"
 $removed = $false
 
@@ -20,7 +20,7 @@ if (Test-Path $oldShortcutPath) {
 }
 
 if (-not $removed) {
-  Write-Host "Aucun raccourci AgriPilot trouve dans le dossier de demarrage."
+  Write-Host "Aucun raccourci FilahaPilot trouve dans le dossier de demarrage."
 } else {
   Write-Host "Suppression terminee."
 }

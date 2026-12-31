@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Couleurs d'ENA-AgriPilot.
+/// Couleurs de FilahaPilot.
 ///
 /// Les teintes vives sont réservées aux cultures (voir `crop_colors.dart`).
 /// L'interface reste sobre : vert cèdre, encre, fond gris clair. Le safran

@@ -7,12 +7,12 @@ void main() {
     WidgetTester tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
-    await tester.pumpWidget(const AgriPilotApp());
+    await tester.pumpWidget(const FilahaPilotApp());
     // Le temps de lire l'appareil : aucune session, donc la page publique.
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump(const Duration(milliseconds: 600));
 
-    expect(find.text('ENA-AgriPilot'), findsOneWidget);
+    expect(find.text('FilahaPilot'), findsOneWidget);
     expect(find.textContaining('Gérez votre exploitation'), findsOneWidget);
     expect(find.text('Créer un compte'), findsWidgets);
 

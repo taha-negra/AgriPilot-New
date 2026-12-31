@@ -23,7 +23,7 @@ class ApiSession {
   static void Function()? onExpired;
 }
 
-/// Client HTTP des services ENA-AgriPilot : ajoute le jeton de connexion aux appels
+/// Client HTTP des services FilahaPilot : ajoute le jeton de connexion aux appels
 /// de l'API, et seulement a ceux-la, puis signale les sessions expirees.
 ///
 /// Les lectures passent par [ApiCache] : une page deja ouverte s'affiche sans

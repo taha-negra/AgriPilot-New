@@ -1,6 +1,6 @@
 {
-    "name": "ENA-AgriPilot",
-    "short_name": "ENA-AgriPilot",
+    "name": "FilahaPilot",
+    "short_name": "FilahaPilot",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#15382D",

@@ -118,7 +118,7 @@ function proxyApiRequest(request, response) {
     });
     response.end(
       JSON.stringify({
-        message: "Backend ENA-AgriPilot indisponible",
+        message: "Backend FilahaPilot indisponible",
         detail: error.message,
       }),
     );
@@ -174,6 +174,6 @@ const server = httpsEnabled
 
 server.listen(port, host, () => {
   const protocol = httpsEnabled ? "https" : "http";
-  console.log(`ENA-AgriPilot web served at ${protocol}://${host}:${port}`);
-  console.log(`ENA-AgriPilot API proxied to ${backendUrl.origin}`);
+  console.log(`FilahaPilot web served at ${protocol}://${host}:${port}`);
+  console.log(`FilahaPilot API proxied to ${backendUrl.origin}`);
 });

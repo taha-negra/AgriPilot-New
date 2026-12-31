@@ -34,7 +34,7 @@ class SensorsScreen extends StatelessWidget {
                 padding: AppSpacing.page,
                 children: [
                   const AgriNotice(
-                    'Ces valeurs sont inventées : elles montrent à quoi ressemblerait le suivi d’une parcelle. Aucun capteur n’est relié à ENA-AgriPilot.',
+                    'Ces valeurs sont inventées : elles montrent à quoi ressemblerait le suivi d’une parcelle. Aucun capteur n’est relié à FilahaPilot.',
                     title: 'Page d’illustration',
                   ),
                   const SizedBox(height: 28),

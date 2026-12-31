@@ -1,8 +1,8 @@
-import 'dart:ui' show PlatformDispatcher;
+import 'dart:ui' show Locale, PlatformDispatcher;
 
 import 'package:latlong2/latlong.dart';
 
-/// Pays de l'exploitation, choisi à l'inscription. Il décide de tout ce qui
+/// Pays de l'exploitation, enregistré à l'inscription. Il décide de tout ce qui
 /// change d'un pays à l'autre : monnaie, téléphone, organisme social, cultures
 /// proposées, départ de la carte.
 enum Country {
@@ -67,9 +67,19 @@ enum Country {
   /// Pays du compte ouvert. `AuthState` le met à jour.
   static Country current = ofDevice();
 
-  /// Avant l'inscription, la région du téléphone ou du navigateur.
-  static Country ofDevice() =>
-      fromCode(PlatformDispatcher.instance.locale.countryCode);
+  /// Pays ouverts à l'inscription. L'application s'adresse pour l'instant au
+  /// Maroc. Ajouter [france] ici suffit à faire revenir le choix du pays : ses
+  /// cultures et ses calendriers sont déjà prêts.
+  static List<Country> offered = const [morocco];
+
+  /// Avant l'inscription, la région du téléphone ou du navigateur, si son pays
+  /// est ouvert.
+  static Country ofDevice([Locale? device]) {
+    final country = fromCode(
+      (device ?? PlatformDispatcher.instance.locale).countryCode,
+    );
+    return offered.contains(country) ? country : offered.first;
+  }
 
   /// Les comptes sans réponse datent d'avant ce choix : ils sont marocains.
   static Country fromCode(Object? code) =>

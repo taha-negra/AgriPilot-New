@@ -22,7 +22,7 @@ enum LegalText {
 
   const LegalText(this.title, this.sections);
 
-  static const updated = '29 décembre 2026';
+  static const updated = '31 décembre 2026';
 
   final String title;
   final List<LegalSection> sections;
@@ -125,6 +125,6 @@ const _privacy = [
   ]),
   LegalSection('Vos droits', [
     'Vous pouvez consulter, corriger et supprimer vos données dans l’application, et vous opposer à leur utilisation en fermant votre compte.$_contact',
-    'Au Maroc, la loi 09-08 vous protège et la CNDP reçoit les réclamations. En France, c’est le règlement européen (RGPD) et la CNIL.',
+    'La loi 09-08 vous protège et la CNDP reçoit les réclamations.',
   ]),
 ];

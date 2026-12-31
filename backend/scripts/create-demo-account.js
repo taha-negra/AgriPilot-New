@@ -2,7 +2,7 @@
 /**
  * create-demo-account.js
  * -----------------------------------------------------------------------------
- * Cree le compte de decouverte d'ENA-AgriPilot, a donner a ceux qui veulent essayer
+ * Cree le compte de decouverte de FilahaPilot, a donner a ceux qui veulent essayer
  * l'application : deux saisons, des parcelles cloturees avec leur bilan final et
  * d'autres en cours de campagne.
  *

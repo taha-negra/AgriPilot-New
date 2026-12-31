@@ -172,11 +172,11 @@ describe("Protection de l'API", () => {
     it("accepte aussi le cookie de session", async () => {
       await request(app.getHttpServer())
         .get("/parcelles/10")
-        .set("Cookie", `autre=1; agripilot_session=${token}`)
+        .set("Cookie", `autre=1; filahapilot_session=${token}`)
         .expect(200);
       await request(app.getHttpServer())
         .get("/parcelles/10")
-        .set("Cookie", `faux_agripilot_session=${token}`)
+        .set("Cookie", `faux_filahapilot_session=${token}`)
         .expect(401);
     });
   });

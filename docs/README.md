@@ -6,7 +6,7 @@ actuel, voir le [README principal](../README.md).
 ## Guides
 
 - [Mettre l'application en ligne avec Railway](./guides/METTRE_EN_LIGNE_RAILWAY.md)
-- [Copier la base locale vers une base en ligne](./guides/DEPLOIEMENT_CLOUD_AGRIPILOT.md)
+- [Copier la base locale vers une base en ligne](./guides/DEPLOIEMENT_CLOUD.md)
 - [Installer et tester l'application](./guides/INSTALLATION_SUPERVISEUR_AGRISENSE.md)
 
 ## Rapports

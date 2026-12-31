@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
-import 'agripilot_mark.dart';
+import 'filahapilot_mark.dart';
 
 /// Bord droit du panneau de saisie, sur ordinateur. La photo passe dessous.
 const authPanelEnd = 500.0;
@@ -181,7 +181,7 @@ class _HomeLink extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
         child: Padding(
           padding: const EdgeInsets.all(8),
-          child: AgriPilotBrand(color: color),
+          child: FilahaPilotBrand(color: color),
         ),
       ),
     );

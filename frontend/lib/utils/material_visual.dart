@@ -18,7 +18,7 @@ class MaterialVisual {
 ///
 /// La selection se fait d'abord par nom precis (catalogue connu), puis par
 /// famille en fallback. Les couleurs sont reglees pour rester coherentes avec
-/// la charte ENA-AgriPilot (degrades de vert + accents thematiques).
+/// la charte FilahaPilot (degrades de vert + accents thematiques).
 MaterialVisual resolveMaterialVisual({
   required String referenceName,
   required String family,

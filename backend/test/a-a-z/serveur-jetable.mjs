@@ -1,5 +1,5 @@
 // Démarre une base PostgreSQL vide sur cet ordinateur, puis le serveur
-// AgriPilot branché dessus. Tout disparaît à l'arrêt.
+// FilahaPilot branché dessus. Tout disparaît à l'arrêt.
 //
 // La vraie base n'est jamais jointe : le serveur part d'un dossier sans fichier
 // .env et ne reçoit que les réglages écrits ici.
@@ -97,7 +97,7 @@ async function countRows(settings) {
 
 /** @returns {Promise<{ url: string, countRows: () => Promise<Record<string, number>>, database: object, logs: () => string, stop: () => Promise<void> }>} */
 export async function startThrowawayServer({ port, settings: extra } = {}) {
-  const folder = mkdtempSync(join(tmpdir(), "agripilot-test-"));
+  const folder = mkdtempSync(join(tmpdir(), "filahapilot-test-"));
   const password = randomBytes(12).toString("hex");
   const [databasePort, serverPort] = [
     await freePort(),

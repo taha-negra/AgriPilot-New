@@ -1209,12 +1209,12 @@ class _PlanningScreenState extends State<PlanningScreen> with LiveServerData {
           _TemplateSummary(template: template, startDate: _startDate)
         else if (isGenerated)
           const Text(
-            'ENA-AgriPilot calcule les opérations et les stades de la culture à partir de cette date.',
+            'FilahaPilot calcule les opérations et les stades de la culture à partir de cette date.',
             style: AppTextStyles.bodyMedium,
           )
         else if (parcel.culture?.trim().isNotEmpty ?? false)
           AgriNotice(
-            'ENA-AgriPilot ne propose pas encore d’itinéraire pour ${parcel.culture}. Vous pouvez créer le vôtre.',
+            'FilahaPilot ne propose pas encore d’itinéraire pour ${parcel.culture}. Vous pouvez créer le vôtre.',
           )
         else
           const AgriNotice(
@@ -3440,7 +3440,7 @@ class _OperationFormState extends State<_OperationForm> {
             optional: true,
             helper: reference == null
                 ? 'Sert à répartir le coût de la main-d’œuvre.'
-                : 'Référence ENA-AgriPilot : ${_formatCompactNumber(reference)} h par hectare.',
+                : 'Référence FilahaPilot : ${_formatCompactNumber(reference)} h par hectare.',
             validator: (value) =>
                 checkOptionalNumber(value) ??
                 (parseNumber(value!) == 0 ? 'Indiquez plus de 0 heure.' : null),
@@ -3855,7 +3855,7 @@ class _PlanningOperation {
   String get sourceLabel {
     switch (sourceOperation) {
       case 'suggeree_modele':
-        return 'Suggestion ENA-AgriPilot';
+        return 'Suggestion FilahaPilot';
       case 'ajoutee_par_utilisateur':
       case 'ajoutee_manuellement':
         return 'Ajoutée au calendrier';
@@ -5470,7 +5470,7 @@ _StartDateValidationResult _validateStartDate({
     return _StartDateValidationResult(
       isValid: false,
       message:
-          "ENA-AgriPilot n’a pas encore de période agronomique configurée pour ce choix. Essayez un autre type de campagne ou créez votre itinéraire manuellement.",
+          "FilahaPilot n’a pas encore de période agronomique configurée pour ce choix. Essayez un autre type de campagne ou créez votre itinéraire manuellement.",
       suggestedDate: null,
       windows: windows,
     );
@@ -5641,7 +5641,7 @@ String? _timelineCoherenceIssue({
   required List<_CropStage> stages,
 }) {
   if (operations.isEmpty) {
-    return 'ENA-AgriPilot ne peut pas créer de calendrier avec cette date car aucune opération réalisable n’est disponible.';
+    return 'FilahaPilot ne peut pas créer de calendrier avec cette date car aucune opération réalisable n’est disponible.';
   }
 
   final today = _todayDate();

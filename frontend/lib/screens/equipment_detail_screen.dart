@@ -219,7 +219,7 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
   Color _stateColor(String state) {
     switch (state.toLowerCase()) {
       case 'bon':
-        return AppColors.success; // vert ENA-AgriPilot
+        return AppColors.success; // vert FilahaPilot
       case 'moyen':
         return AppColors.warning;
       case 'mauvais':

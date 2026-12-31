@@ -7,7 +7,7 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 import '../../utils/format_helpers.dart';
-import '../agripilot_mark.dart';
+import '../filahapilot_mark.dart';
 import '../satellite_photo.dart';
 import 'sample_farm.dart';
 import 'terrain_notes.dart';
@@ -460,7 +460,7 @@ class _Header extends StatelessWidget {
       foregroundColor: AppColors.white,
       textStyle: AppTextStyles.titleSmall,
     );
-    const brand = AgriPilotBrand(color: AppColors.white);
+    const brand = FilahaPilotBrand(color: AppColors.white);
     // Les liens s'effacent quand la barre n'a plus la place de les montrer.
     final showLinks =
         MediaQuery.sizeOf(context).width >=

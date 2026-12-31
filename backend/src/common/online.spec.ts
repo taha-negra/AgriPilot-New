@@ -95,8 +95,8 @@ describe("Mise en ligne", () => {
   const environment = process.env.NODE_ENV;
 
   beforeEach(async () => {
-    folder = mkdtempSync(join(tmpdir(), "agripilot-interface-"));
-    writeFileSync(join(folder, "index.html"), "<title>ENA-AgriPilot</title>");
+    folder = mkdtempSync(join(tmpdir(), "filahapilot-interface-"));
+    writeFileSync(join(folder, "index.html"), "<title>FilahaPilot</title>");
     writeFileSync(join(folder, "main.dart.js"), "demarrer()");
     writeFileSync(join(folder, "logo.png"), "image");
 
@@ -235,7 +235,7 @@ describe("Mise en ligne", () => {
           .get(path)
           .set("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
           .expect(200);
-        expect(page.text).toContain("ENA-AgriPilot");
+        expect(page.text).toContain("FilahaPilot");
         expect(page.headers["cache-control"]).toBe("no-cache");
       }
     });

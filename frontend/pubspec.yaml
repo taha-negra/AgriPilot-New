@@ -1,5 +1,5 @@
 name: agrisense_mobile_clean
-description: "ENA-AgriPilot agricultural management application."
+description: "FilahaPilot agricultural management application."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -71,7 +71,6 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/brand/agripilot_logo.png
     # Licence libre des polices : elle doit être livrée avec elles.
     - assets/fonts/OFL.txt
 

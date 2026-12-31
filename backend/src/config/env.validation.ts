@@ -43,7 +43,7 @@ export const envValidationSchema = Joi.object({
   OPENROUTER_HTTP_REFERER: Joi.string()
     .uri({ allowRelative: false })
     .default("http://localhost:5556"),
-  OPENROUTER_APP_TITLE: Joi.string().default("ENA-AgriPilot"),
+  OPENROUTER_APP_TITLE: Joi.string().default("FilahaPilot"),
 
   // Sites autorises a appeler l'API. En ligne, l'interface est a la meme
   // adresse que l'API : aucun autre site n'en a besoin.
@@ -59,7 +59,7 @@ export const envValidationSchema = Joi.object({
   JWT_EXPIRATION: Joi.string().default("7d"),
 }).unknown(true);
 
-export interface AgriPilotEnv {
+export interface FilahaPilotEnv {
   NODE_ENV: "development" | "production" | "test";
   PORT: number;
   DB_HOST: string;

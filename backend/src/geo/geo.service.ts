@@ -103,7 +103,7 @@ export class GeoService {
           },
           timeout: 6500,
           headers: {
-            "User-Agent": "AgriPilot-PFE/1.0",
+            "User-Agent": "FilahaPilot-PFE/1.0",
             "Accept-Language": "fr",
           },
         },

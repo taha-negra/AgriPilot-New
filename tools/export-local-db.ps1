@@ -14,7 +14,7 @@ New-Item -ItemType Directory -Force -Path $exportsDir | Out-Null
 
 if (-not $OutputPath) {
   $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
-  $OutputPath = Join-Path $exportsDir "agripilot-local-db-$stamp.dump"
+  $OutputPath = Join-Path $exportsDir "filahapilot-local-db-$stamp.dump"
 }
 
 $pgDump = Get-Command pg_dump.exe -ErrorAction SilentlyContinue
