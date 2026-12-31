@@ -26,7 +26,7 @@ sur LinkedIn peu après la mise en ligne**, pas trois semaines plus tard.
 
 ## 2. Créer le projet
 
-1. Cliquez sur **New Project**, puis choisissez le dépôt GitHub `AgriPilot-New`. Railway demande
+1. Cliquez sur **New Project**, puis choisissez le dépôt GitHub `Filahapilot`. Railway demande
    l'autorisation de le lire : vous pouvez la donner pour ce seul dépôt.
 2. Railway trouve tout seul le fichier `Dockerfile` à la racine. Il n'y a pas de dossier à indiquer.
 3. S'il commence à construire tout de suite, l'essai échouera : il manque encore les réglages.
